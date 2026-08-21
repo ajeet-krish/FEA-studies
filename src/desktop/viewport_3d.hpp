@@ -16,6 +16,7 @@ public:
     void setContourField(const QString& field);
     void setDisplacementScale(double scale);
     void resetView();
+    void clearMeshAndResults();
 
 signals:
     void pointProbed(int nodeId, double x, double y, double z);

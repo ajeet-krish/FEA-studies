@@ -134,6 +134,38 @@ void ViewportWidget::resetView() {
     update();
 }
 
+void ViewportWidget::clearMeshAndResults() {
+    m_mesh = Mesh();
+    m_result = fea::SolveResult();
+    m_hasData = false;
+    m_hasMesh = false;
+
+    // Reset view
+    m_panX = 0.5;
+    m_panY = 0.5;
+    m_zoom = 1.0;
+    m_fieldMin = 0.0;
+    m_fieldMax = 1.0;
+
+    // Reset animation
+    m_animPlaying = false;
+    m_animActive = false;
+    m_animProgress = 0.0;
+    m_animPausedElapsed = 0.0;
+    if (m_animTimer) m_animTimer->stop();
+
+    // Reset mode shape animation
+    m_modeAnimPlaying = false;
+    m_currentModeIndex = -1;
+    m_modeTime = 0.0;
+    if (m_modeAnimTimer) m_modeAnimTimer->stop();
+
+    // Clear streamlines
+    m_streamlineResult.paths.clear();
+
+    update();
+}
+
 // ------------------------------------------------------------------
 // Deformation animation
 // ------------------------------------------------------------------
@@ -1214,6 +1246,8 @@ void ViewportWidget::paintEvent(QPaintEvent*) {
     }
 
     if (m_showDeformed && !m_result.displacement.empty()) {
+        bool isStressField = (m_field != ContourField::DISPLACEMENT_MAG);
+
         for (int e = 0; e < m_mesh.num_quads(); ++e) {
             const auto& elem = m_mesh.quad_elements[e];
             painter.setPen(Qt::NoPen);
@@ -1226,12 +1260,16 @@ void ViewportWidget::paintEvent(QPaintEvent*) {
                 poly << worldToWidget(m_mesh.nodes[n].x + ux * effectiveScale,
                                        m_mesh.nodes[n].y + uy * effectiveScale);
             }
-            // Use average nodal value for element color
+            // For stress fields, use element-centered value; for displacement, average nodal values
             double val = 0.0;
-            for (int i = 0; i < 4; ++i) {
-                val += getFieldValueForNode(elem[i]);
+            if (isStressField) {
+                val = getFieldValueForElement(e);
+            } else {
+                for (int i = 0; i < 4; ++i) {
+                    val += getFieldValueForNode(elem[i]);
+                }
+                val /= 4.0;
             }
-            val /= 4.0;
             QColor c = getColorForValue(val);
             painter.setBrush(QBrush(c));
             painter.drawPolygon(poly);
@@ -1249,12 +1287,16 @@ void ViewportWidget::paintEvent(QPaintEvent*) {
                 poly << worldToWidget(m_mesh.nodes[n].x + ux * effectiveScale,
                                        m_mesh.nodes[n].y + uy * effectiveScale);
             }
-            // Use average nodal value for element color
+            // For stress fields, use element-centered value; for displacement, average nodal values
             double val = 0.0;
-            for (int i = 0; i < 3; ++i) {
-                val += getFieldValueForNode(elem[i]);
+            if (isStressField) {
+                val = getFieldValueForElement(m_mesh.num_quads() + e);
+            } else {
+                for (int i = 0; i < 3; ++i) {
+                    val += getFieldValueForNode(elem[i]);
+                }
+                val /= 3.0;
             }
-            val /= 3.0;
             QColor c = getColorForValue(val);
             painter.setBrush(QBrush(c));
             painter.drawPolygon(poly);

@@ -42,6 +42,9 @@ public:
 
     void resetView();
 
+    // Clear mesh and results
+    void clearMeshAndResults();
+
     // Mode shape animation
     void setModalResult(const dynamics::ModalResult& result);
     void startModeAnimation(int modeIndex);

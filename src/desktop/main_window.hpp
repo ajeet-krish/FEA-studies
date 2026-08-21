@@ -51,6 +51,7 @@ private slots:
     void onQuickSave();
     void onExportPNG();
     void onResetView();
+    void onClearAll();
     void onContourFieldChanged(int index);
     void onColormapChanged(int index);
     void onDisplacementScaleChanged(int value);

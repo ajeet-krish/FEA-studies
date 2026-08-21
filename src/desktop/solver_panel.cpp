@@ -48,9 +48,11 @@ void SolverPanel::createSolverControls() {
     auto* runLayout = new QHBoxLayout();
     m_runButton = new QPushButton("Run Solver", this);
     m_resetButton = new QPushButton("Reset View", this);
+    m_clearAllButton = new QPushButton("Clear All", this);
     m_modalButton = new QPushButton("Modal Analysis", this);
     runLayout->addWidget(m_runButton);
     runLayout->addWidget(m_resetButton);
+    runLayout->addWidget(m_clearAllButton);
     m_mainLayout->addLayout(runLayout);
 
     auto* modalLayout = new QHBoxLayout();
@@ -61,6 +63,8 @@ void SolverPanel::createSolverControls() {
             this, &SolverPanel::runClicked);
     connect(m_resetButton, &QPushButton::clicked,
             this, &SolverPanel::resetClicked);
+    connect(m_clearAllButton, &QPushButton::clicked,
+            this, &SolverPanel::clearAllClicked);
     connect(m_modalButton, &QPushButton::clicked,
             this, &SolverPanel::modalClicked);
 }
@@ -101,4 +105,9 @@ void SolverPanel::setResult(const fea::SolveResult& result) {
     stream << "Nodes: " << nodeCount << "\n";
     stream << "Elements: " << result.stresses.size() << "\n";
     m_resultsText->setPlainText(text);
+}
+
+void SolverPanel::clearResults() {
+    m_resultsText->clear();
+    m_progressBar->setVisible(false);
 }

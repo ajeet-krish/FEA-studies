@@ -39,6 +39,13 @@ void Viewport3DWidget::resetView() {
     m_webView->page()->runJavaScript("if(typeof fitView==='function')fitView();");
 }
 
+void Viewport3DWidget::clearMeshAndResults() {
+    m_mesh = Mesh();
+    m_result = fea::SolveResult();
+    m_hasData = false;
+    m_webView->page()->runJavaScript("if(typeof clearScene==='function')clearScene();");
+}
+
 void Viewport3DWidget::postMeshData() {
     if (!m_hasData) return;
 

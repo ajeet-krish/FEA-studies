@@ -69,6 +69,16 @@ void BCPanel::setupUI() {
     connect(m_rollerYBtn, &QPushButton::clicked, this, &BCPanel::onRollerYTool);
     connect(m_forceBtn, &QPushButton::clicked, this, &BCPanel::onForceTool);
 
+    // Keep EditorState force parameters in sync when spinboxes change
+    connect(m_forceMagSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+            this, [this](double val) {
+        m_state->pending_force_magnitude = val;
+    });
+    connect(m_forceAngleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+            this, [this](double val) {
+        m_state->pending_force_angle_deg = val;
+    });
+
     mainLayout->addWidget(toolsGroup);
 
     // ------------------------------------------------------------------
@@ -227,6 +237,7 @@ void BCPanel::onApplyBC() {
     bc.node_index = m_current_node;
     bc.type = type;
     bc.value = (type == BCType::FORCE) ? m_forceMagSpin->value() : 0.0;
+    bc.angle = (type == BCType::FORCE) ? m_forceAngleSpin->value() : 0.0;
     bc.group = m_groupCombo->currentText();
 
     if (m_undoStack) {

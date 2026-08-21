@@ -158,6 +158,8 @@ MainWindow::MainWindow(QWidget* parent)
             this, &MainWindow::onRunSolver);
     connect(m_solverPanel, &SolverPanel::resetClicked,
             this, &MainWindow::onResetView);
+    connect(m_solverPanel, &SolverPanel::clearAllClicked,
+            this, &MainWindow::onClearAll);
     connect(m_solverPanel, &SolverPanel::modalClicked,
             this, &MainWindow::onRunModalAnalysis);
     connectEditorSignals();
@@ -248,6 +250,7 @@ void MainWindow::createMenuBar() {
 
 void MainWindow::createToolbars() {
     QToolBar* viewToolbar = addToolBar("View");
+    viewToolbar->setMinimumWidth(0);
     viewToolbar->addAction("Reset View");
     viewToolbar->addSeparator();
 
@@ -275,7 +278,7 @@ void MainWindow::createToolbars() {
     QSlider* scaleSlider = new QSlider(Qt::Horizontal, this);
     scaleSlider->setRange(1, 10000);
     scaleSlider->setValue(100);
-    scaleSlider->setFixedWidth(120);
+    scaleSlider->setMinimumWidth(80);
     connect(scaleSlider, &QSlider::valueChanged,
             this, &MainWindow::onDisplacementScaleChanged);
     viewToolbar->addWidget(new QLabel("Scale:"));
@@ -768,6 +771,70 @@ void MainWindow::onResetView() {
     }
 }
 
+void MainWindow::onClearAll() {
+    // Clear viewport mesh and results
+    m_viewport->clearMeshAndResults();
+    if (m_viewport3d) {
+        m_viewport3d->clearMeshAndResults();
+    }
+
+    // Clear BC model
+    if (m_bcModel) {
+        m_bcModel->clear();
+    }
+
+    // Clear geometry model
+    if (m_geometryModel) {
+        m_geometryModel->clear();
+    }
+
+    // Clear selection
+    if (m_selectionModel) {
+        m_selectionModel->clearSelection();
+    }
+
+    // Reset editor state
+    if (m_editorState) {
+        m_editorState->selected_primitive_index = -1;
+        m_editorState->selected_node_index = -1;
+        m_editorState->selected_edge_index = -1;
+        m_editorState->is_drawing = false;
+        m_editorState->is_selecting = false;
+        m_editorState->is_dragging = false;
+    }
+
+    // Clear current mesh
+    m_currentMesh.reset();
+    m_lastMesh = Mesh();
+    m_lastResult = fea::SolveResult();
+
+    // Reset parametric engine
+    if (m_parametricEngine) {
+        m_parametricEngine->invalidate();
+    }
+
+    // Clear all analysis plots
+    m_stressHist->clear();
+    m_energyChart->clear();
+    m_dispLineChart->clear();
+    m_ldChart->clear();
+    m_errorHeatmap->clear();
+    m_convChart->clear();
+    m_analyticalPanel->clear();
+    m_resultModel->clear();
+
+    // Reset solver panel results text
+    m_solverPanel->clearResults();
+
+    // Reset geometry and BC panels
+    m_geometryPanel->updateWorktree();
+    m_bcPanel->updateBCList();
+
+    // Reset status
+    m_statusLabel->setText("Cleared all data");
+    m_progressBar->setVisible(false);
+}
+
 void MainWindow::switchViewport(bool is3d) {
     m_viewStack->setCurrentIndex(is3d ? 1 : 0);
 }
@@ -850,6 +917,7 @@ void MainWindow::createBottomPlots() {
 void MainWindow::createEditorToolbar() {
     m_editorToolbar = addToolBar("Editor");
     m_editorToolbar->setObjectName("EditorToolbar");
+    m_editorToolbar->setMinimumWidth(0);
 
     // Undo/Redo buttons
     m_editorToolbar->addAction(m_undoAction);
@@ -929,6 +997,7 @@ void MainWindow::createLeftDock() {
     m_leftDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
     m_leftTabs = new QTabWidget(this);
+    m_leftTabs->addTab(m_meshEditor, "Setup");
     m_leftTabs->addTab(m_geometryPanel, "Geometry");
     m_leftTabs->addTab(m_bcPanel, "Boundary Conditions");
 

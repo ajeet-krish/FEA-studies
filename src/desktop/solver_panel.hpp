@@ -21,10 +21,12 @@ public:
     bool useAdaptivity() const;
     int adaptiveIterations() const;
     void setResult(const fea::SolveResult& result);
+    void clearResults();
 
 signals:
     void runClicked();
     void resetClicked();
+    void clearAllClicked();
     void modalClicked();
 
 private:
@@ -37,6 +39,7 @@ private:
     QSpinBox* m_adaptIters = nullptr;
     QPushButton* m_runButton = nullptr;
     QPushButton* m_resetButton = nullptr;
+    QPushButton* m_clearAllButton = nullptr;
     QPushButton* m_modalButton = nullptr;
     QTextEdit* m_resultsText = nullptr;
     QProgressBar* m_progressBar = nullptr;
