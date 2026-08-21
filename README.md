@@ -143,34 +143,71 @@ Most FEA projects stop at a single element type or a handful of validation cases
 - **OpenMP**: Optional, for parallel assembly
 - **Python 3.8+**: For postprocessing scripts (optional)
 
-### Desktop Application (recommended)
+### Running the Desktop App
+
+#### Option 1: One-Command Build and Launch (macOS)
 
 ```bash
-# One command: build, install, and launch
 ./build-desktop.sh
 ```
 
-This script:
-1. Configures CMake with Qt 6 desktop app enabled
-2. Builds the release binary
-3. Installs to `/Applications/Crucible-FEA.app` (macOS)
-4. Launches the application
+This script configures, builds, installs to `/Applications/`, and launches the app in one step.
 
-**Manual build** (if you prefer step-by-step):
+#### Option 2: Build and Run Manually
 
 ```bash
-# Configure
-cmake -B build-desktop -DCRUCIBLE_FEA_DESKTOP=ON -DCMAKE_BUILD_TYPE=Release
+# 1. Configure (first time only)
+cmake -B build -DCRUCIBLE_FEA_DESKTOP=ON -DCMAKE_BUILD_TYPE=Release
 
+# 2. Build
+cmake --build build -j$(sysctl -n hw.ncpu)
+
+# 3. Run directly from build directory
+open build/crucible-fea-desktop.app
+```
+
+#### Option 3: Install to /Applications (macOS)
+
+```bash
 # Build
-cmake --build build-desktop -j$(sysctl -n hw.ncpu)
+cmake -B build -DCRUCIBLE_FEA_DESKTOP=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j$(sysctl -n hw.ncpu)
 
-# Install (macOS)
-cp -R build-desktop/crucible-fea-desktop.app /Applications/
+# Install
+cp -R build/crucible-fea-desktop.app /Applications/
 
 # Launch
 open /Applications/crucible-fea-desktop.app
 ```
+
+#### What You See When You Launch
+
+1. **Main window** opens with the 2D viewport in the center
+2. **Left dock** has two tabs: "Mesh Editor" (predefined cases) and "Editor" (custom geometry)
+3. **Right dock** has "Solver" and "Parametric Study" tabs
+4. **Bottom dock** has 7 analysis tabs: Stress Distribution, Energy Balance, Displacement Profile, Load-Displacement, Error Map, Convergence, and Validation
+5. **Toolbar** at the top has File, Edit, View, and Help menus
+
+#### First Run: Try a Validation Case
+
+1. In the left dock, select "Cantilever" from the Case dropdown
+2. Set nx=32, ny=8 for a good mesh
+3. Click "Run" in the right dock
+4. The viewport shows the deformed mesh with Von Mises stress contour
+5. The Validation tab shows expected vs. computed tip deflection (should be within 1% of analytical)
+6. Press the play button in the toolbar to animate the deformation
+
+#### Keyboard Shortcuts
+
+| Key | Action |
+|-----|--------|
+| I | Probe tool (click to query stress/displacement) |
+| Space | Play/pause deformation animation |
+| R | Reset view to fit mesh |
+| Ctrl+S | Save project |
+| Ctrl+O | Open project |
+| Ctrl+Z | Undo |
+| Ctrl+Y | Redo |
 
 ### Solver (command line)
 
@@ -192,7 +229,7 @@ cmake -B build && cmake --build build -j$(sysctl -n hw.ncpu)
 ./build/FEA_PlateHole3D                # 3D plate with hole (H8)
 ./build/FEA_Lame3D                     # 3D Lame problem (H8)
 
-# Run tests (86 tests)
+# Run tests (57 tests)
 ./build/FEA_Tests
 
 # Post-process (matplotlib PNGs)
@@ -600,17 +637,6 @@ fea-2d/
 
 ---
 
-## What This Demonstrates
-
-For Mechanical/Aerospace Engineering roles, this project demonstrates:
-
-- **FEA competency**: Element formulation (Q4, Q8, H8, T4), sparse assembly (COO to CSR), solver implementation (Cholesky + CG with preconditioners)
-- **Structural mechanics fundamentals**: Shape functions, Gauss quadrature, stress recovery, adaptive refinement, geometric nonlinearity, transient dynamics
-- **Software engineering**: C++20 header-only design, 86 Google Test cases, CI pipeline, cross-platform build
-- **Communication**: Interactive desktop GUI, portfolio website with Three.js viewers, validation documentation
-
----
-
 ## References
 
 1. Cook, R.D., Malkus, D.S., Plesha, M.E., and Witt, R.J., "Concepts and Applications of Finite Element Analysis", 4th ed., Wiley, 2001.
@@ -631,9 +657,3 @@ Contributions are welcome. Please see [CONTRIBUTING.md](CONTRIBUTING.md) for gui
 ## License
 
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
-
----
-
-<p align="center">
-  <i>Built for Mechanical/Aerospace Engineering roles at SpaceX, Lockheed Martin, Northrop Grumman, Boeing, and similar.</i>
-</p>
