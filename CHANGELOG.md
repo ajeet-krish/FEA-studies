@@ -1,9 +1,34 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Thermal solver: steady-state heat conduction with Dirichlet, Neumann, and Robin (convective) boundary conditions.
+- Thermal element formulation: Q4 thermal element (1 DOF per node, 2x2 Gauss quadrature).
+- Thermoelastic coupling: temperature field from thermal solver converted to equivalent structural loads.
+- 6 thermal benchmark cases with analytical solutions:
+  - 1D heat conduction (linear T(x), exact to machine precision).
+  - Annular cylinder thermal (logarithmic T(r), within 1%).
+  - Square plate with heat generation (Fourier series T_max, within 2%).
+  - Convective cooling fin (cosh profile, within 3%).
+  - Multi-material plate (interface T from flux continuity, within 1%).
+  - Thermal stress coupling (thermoelastic bending).
+- 3D element support: H8 trilinear hexahedron and T4 linear tetrahedron.
+- Advanced solver features: Jacobi, SSOR, IC(0), and Block Jacobi preconditioners for CG solver.
+- Nonlinear solver: Newton-Raphson with Total Lagrangian formulation.
+- Dynamics: Newmark-beta time integration and modal analysis.
+- Contact: Node-to-surface penalty method.
+- Locking mitigation: Selective Reduced Integration (SRI) and B-Bar methods.
+- 3D validation cases: cantilever (H8), plate with hole (H8), Lame thick cylinder (H8).
+
 ### Removed
 - Qt 6 desktop application code: `src/desktop/`, `desktop/`, `build-desktop.sh`, `build-desktop/`.
 - Desktop-specific CMake configuration (`CRUCIBLE_FEA_DESKTOP` option, Qt 6 dependencies, macOS bundle, convenience targets, benchmark executable).
+
+### Changed
+- Project scope pivoted from structural-only to structural + thermal solver.
+- Test count updated from 22 to 64 Google Test cases.
+- AGENTS.md updated: removed desktop application plan, added thermal solver architecture, updated verification checklist.
+- README.md updated: added thermal analysis section, 3D element documentation, advanced solver features.
 
 ## [0.9.0] - 2025-08-21
 ### Added
