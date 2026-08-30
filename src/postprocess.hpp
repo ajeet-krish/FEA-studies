@@ -841,7 +841,9 @@ inline void write_meta_json(
     f << "    \"nu\": " << m.mat.nu << ",\n";
     f << "    \"rho\": " << m.mat.rho << ",\n";
     f << "    \"t\": " << m.mat.t << ",\n";
-    f << "    \"alpha\": " << m.mat.alpha << "\n";
+    f << "    \"alpha\": " << m.mat.alpha << ",\n";
+    f << "    \"k\": " << m.mat.k << ",\n";
+    f << "    \"cp\": " << m.mat.cp << "\n";
     f << "  },\n";
     if (g_dim == 2) {
         f << "  \"plane\": \"" << (m.plane == PlaneType::STRESS ? "stress" : "strain") << "\",\n";
@@ -994,6 +996,83 @@ inline void write_mesh_json(
         f << "\n";
     }
     f << "  ]\n";
+    f << "}\n";
+}
+
+// ------------------------------------------------------------------
+// Write temperature field to JSON
+// ------------------------------------------------------------------
+inline void write_temperature_json(
+    const std::string& filename,
+    const std::vector<Node>& nodes,
+    const std::vector<double>& temperature) {
+
+    std::ofstream f(filename);
+    f << std::fixed << std::setprecision(6);
+    f << "{\n";
+    f << "  \"nodeCount\": " << nodes.size() << ",\n";
+    f << "  \"temperature\": [\n";
+    for (size_t i = 0; i < temperature.size(); ++i) {
+        f << "    " << temperature[i];
+        if (i < temperature.size() - 1) f << ",";
+        f << "\n";
+    }
+    f << "  ]\n";
+    f << "}\n";
+}
+
+// ------------------------------------------------------------------
+// Write heat flux to JSON
+// ------------------------------------------------------------------
+inline void write_heat_flux_json(
+    const std::string& filename,
+    const std::vector<double>& heat_flux_x,
+    const std::vector<double>& heat_flux_y) {
+
+    std::ofstream f(filename);
+    f << std::fixed << std::setprecision(6);
+    f << "{\n";
+    f << "  \"elementCount\": " << heat_flux_x.size() << ",\n";
+    f << "  \"heat_flux_x\": [\n";
+    for (size_t i = 0; i < heat_flux_x.size(); ++i) {
+        f << "    " << heat_flux_x[i];
+        if (i < heat_flux_x.size() - 1) f << ",";
+        f << "\n";
+    }
+    f << "  ],\n";
+    f << "  \"heat_flux_y\": [\n";
+    for (size_t i = 0; i < heat_flux_y.size(); ++i) {
+        f << "    " << heat_flux_y[i];
+        if (i < heat_flux_y.size() - 1) f << ",";
+        f << "\n";
+    }
+    f << "  ]\n";
+    f << "}\n";
+}
+
+// ------------------------------------------------------------------
+// Write thermal meta info
+// ------------------------------------------------------------------
+inline void write_thermal_meta_json(
+    const std::string& filename,
+    int num_nodes,
+    int num_elements,
+    double k,
+    double T_min,
+    double T_max,
+    double solve_time_ms,
+    int cg_iterations) {
+
+    std::ofstream f(filename);
+    f << std::fixed << std::setprecision(6);
+    f << "{\n";
+    f << "  \"nodes\": " << num_nodes << ",\n";
+    f << "  \"elements\": " << num_elements << ",\n";
+    f << "  \"thermalConductivity\": " << k << ",\n";
+    f << "  \"minTemperature\": " << T_min << ",\n";
+    f << "  \"maxTemperature\": " << T_max << ",\n";
+    f << "  \"solveTimeMs\": " << solve_time_ms << ",\n";
+    f << "  \"cgIterations\": " << cg_iterations << "\n";
     f << "}\n";
 }
 

@@ -35,7 +35,10 @@ enum class ElementType { BAR, Q4, T3 };
 enum class AnalysisType { STATIC, BUCKLING };
 
 // Simulation case type (drives behavior like LBM's g_case)
-enum class CaseType { CANTILEVER, MICHELL, COOK, LBRACKET, PATCH, PLATE_HOLE, THERMAL_CYLINDER, CANTILEVER_3D, PLATE_HOLE_3D, LAME_3D };
+enum class CaseType { CANTILEVER, MICHELL, COOK, LBRACKET, PATCH, PLATE_HOLE, THERMAL_CYLINDER,
+                      CANTILEVER_3D, PLATE_HOLE_3D, LAME_3D,
+                      THERMAL_1D, THERMAL_ANNULAR, THERMAL_HEAT_GEN, THERMAL_FIN,
+                      THERMAL_COMPOSITE, THERMAL_STRESS };
 
 // Plane stress vs plane strain
 enum class PlaneType { STRESS, STRAIN };
@@ -46,16 +49,22 @@ enum class IntegrationType { FULL, SRI, BBAR };
 // Convert CaseType to string for JSON output
 inline const char* case_name(CaseType c) {
     switch (c) {
-        case CaseType::CANTILEVER:      return "cantilever";
-        case CaseType::MICHELL:          return "michell";
-        case CaseType::COOK:             return "cook";
-        case CaseType::LBRACKET:         return "lbracket";
-        case CaseType::PATCH:            return "patch";
-        case CaseType::PLATE_HOLE:       return "plate_hole";
-        case CaseType::THERMAL_CYLINDER: return "thermal_cylinder";
-        case CaseType::CANTILEVER_3D:    return "cantilever_3d";
-        case CaseType::PLATE_HOLE_3D:    return "plate_hole_3d";
-        case CaseType::LAME_3D:          return "lame_3d";
+        case CaseType::CANTILEVER:          return "cantilever";
+        case CaseType::MICHELL:              return "michell";
+        case CaseType::COOK:                 return "cook";
+        case CaseType::LBRACKET:             return "lbracket";
+        case CaseType::PATCH:                return "patch";
+        case CaseType::PLATE_HOLE:           return "plate_hole";
+        case CaseType::THERMAL_CYLINDER:     return "thermal_cylinder";
+        case CaseType::CANTILEVER_3D:        return "cantilever_3d";
+        case CaseType::PLATE_HOLE_3D:        return "plate_hole_3d";
+        case CaseType::LAME_3D:              return "lame_3d";
+        case CaseType::THERMAL_1D:           return "thermal_1d";
+        case CaseType::THERMAL_ANNULAR:      return "thermal_annular";
+        case CaseType::THERMAL_HEAT_GEN:     return "thermal_heat_gen";
+        case CaseType::THERMAL_FIN:          return "thermal_fin";
+        case CaseType::THERMAL_COMPOSITE:    return "thermal_composite";
+        case CaseType::THERMAL_STRESS:       return "thermal_stress";
     }
     return "unknown";
 }
@@ -85,15 +94,17 @@ struct Material {
     double rho;     // Density (kg/m3)
     double t;       // Thickness (m) for 2D
     double alpha = 0.0; // Thermal expansion coefficient (1/K)
+    double k = 0.0;     // Thermal conductivity (W/mK)
+    double cp = 0.0;    // Specific heat (J/kgK) - for future transient
 
     // Default: structural steel
     static Material steel() {
-        return { 200.0e9, 0.3, 7800.0, 0.01, 12.0e-6 };
+        return { 200.0e9, 0.3, 7800.0, 0.01, 12.0e-6, 45.0, 480.0 };
     }
 
     // Aluminum
     static Material aluminum() {
-        return { 70.0e9, 0.33, 2700.0, 0.01, 23.0e-6 };
+        return { 70.0e9, 0.33, 2700.0, 0.01, 23.0e-6, 237.0, 897.0 };
     }
 
     // Create D matrix (constitutive law) for plane stress or strain

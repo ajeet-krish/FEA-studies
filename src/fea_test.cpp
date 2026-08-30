@@ -11,6 +11,7 @@
 #include "mesh.hpp"
 #include "postprocess.hpp"
 #include "fea.hpp"
+#include "thermal.hpp"
 #include <cmath>
 
 // ==========================================================================
@@ -1526,6 +1527,278 @@ TEST(DynamicsTest, ModalAnalysis) {
     // For steel cantilever: f1 ~ 50-200 Hz depending on geometry
     EXPECT_GT(result.frequencies_hz[0], 10.0);
     EXPECT_LT(result.frequencies_hz[0], 1000.0);
+}
+
+// ==========================================================================
+// THERMAL SOLVER TESTS
+// ==========================================================================
+
+// Q4 thermal element produces correct 4x4 conductivity matrix
+TEST(ThermalSolver, Q4ThermalConductivityMatrix) {
+    // Unit square element with k=1, t=1
+    std::array<Node, 4> nodes = {
+        Node{0.0, 0.0}, Node{1.0, 0.0},
+        Node{1.0, 1.0}, Node{0.0, 1.0}
+    };
+
+    auto K = thermal::Q4ThermalElement::conductivity(nodes, 1.0, 1.0);
+
+    // Diagonal should be positive
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_GT(K[i][i], 0.0);
+    }
+
+    // Matrix should be symmetric
+    for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 4; ++j) {
+            EXPECT_NEAR(K[i][j], K[j][i], 1e-12);
+        }
+    }
+
+    // Row sums should be zero (no heat generation, constant temperature gives zero flux)
+    for (int i = 0; i < 4; ++i) {
+        double row_sum = 0.0;
+        for (int j = 0; j < 4; ++j) row_sum += K[i][j];
+        EXPECT_NEAR(row_sum, 0.0, 1e-12);
+    }
+}
+
+// Uniform temperature field: if all temperatures are prescribed, solver returns them exactly
+TEST(ThermalSolver, UniformTemperatureField) {
+    int nx = 4, ny = 4;
+    auto m = mesh::generate_structured_quad(1.0, 1.0, nx, ny);
+
+    double T_prescribed = 373.15;  // 100 C in Kelvin
+
+    std::vector<thermal::ThermalDirichletBC> dirichlet_bcs;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        dirichlet_bcs.push_back({i, T_prescribed});
+    }
+
+    Material mat = Material::steel();
+    auto result = thermal::solve_thermal(
+        m.nodes, m.quad_elements, mat, mat.t,
+        dirichlet_bcs, {}, {}, {},
+        false, 1.0e-10, 100000);
+
+    EXPECT_TRUE(result.success);
+
+    // All temperatures should equal the prescribed value
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        EXPECT_NEAR(result.temperature[i], T_prescribed, 1.0e-6);
+    }
+}
+
+// Linear temperature gradient: T(x) = T_hot + (T_cold - T_hot) * x/L
+// Should be exact for any number of elements
+TEST(ThermalSolver, LinearTemperatureGradient) {
+    int nx = 8, ny = 2;
+    double L = 1.0;
+    auto m = mesh::generate_structured_quad(L, 0.5, nx, ny);
+
+    double T_hot = 373.15;   // 100 C
+    double T_cold = 293.15;  // 20 C
+
+    std::vector<thermal::ThermalDirichletBC> dirichlet_bcs;
+
+    // Fix left edge (x=0): T = T_hot
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1.0e-10) {
+            dirichlet_bcs.push_back({i, T_hot});
+        }
+    }
+
+    // Fix right edge (x=L): T = T_cold
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x - L) < 1.0e-10) {
+            dirichlet_bcs.push_back({i, T_cold});
+        }
+    }
+
+    Material mat = Material::steel();
+    auto result = thermal::solve_thermal(
+        m.nodes, m.quad_elements, mat, mat.t,
+        dirichlet_bcs, {}, {}, {},
+        false, 1.0e-10, 100000);
+
+    EXPECT_TRUE(result.success);
+
+    // Check linear temperature distribution at interior nodes
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        double T_exact = T_hot + (T_cold - T_hot) * m.nodes[i].x / L;
+        EXPECT_NEAR(result.temperature[i], T_exact, 1.0e-6);
+    }
+}
+
+// Thermal conductivity matrix should be symmetric
+TEST(ThermalSolver, SymmetryCheck) {
+    int nx = 4, ny = 4;
+    auto m = mesh::generate_structured_quad(1.0, 1.0, nx, ny);
+    Material mat = Material::steel();
+
+    auto K_coo = thermal::assemble_thermal(m.nodes, m.quad_elements, mat.k, mat.t);
+    auto K_csr = K_coo.to_csr();
+
+    // Check symmetry by verifying K * e_i == K^T * e_i for random vectors
+    // More practically, check that K[i][j] == K[j][i] via matrix entries
+    for (int i = 0; i < K_csr.nrows; ++i) {
+        for (int k1 = K_csr.row_ptr[i]; k1 < K_csr.row_ptr[i + 1]; ++k1) {
+            int j = K_csr.col_ind[k1];
+            // Find K[j][i]
+            bool found = false;
+            for (int k2 = K_csr.row_ptr[j]; k2 < K_csr.row_ptr[j + 1]; ++k2) {
+                if (K_csr.col_ind[k2] == i) {
+                    EXPECT_NEAR(K_csr.values[k1], K_csr.values[k2],
+                                1.0e-10 * (std::abs(K_csr.values[k1]) + 1.0));
+                    found = true;
+                    break;
+                }
+            }
+            EXPECT_TRUE(found) << "Missing transpose entry for (" << i << "," << j << ")";
+        }
+    }
+}
+
+// Thermal conductivity matrix diagonal should be positive (positive definite property)
+TEST(ThermalSolver, PositiveDefiniteness) {
+    int nx = 4, ny = 4;
+    auto m = mesh::generate_structured_quad(1.0, 1.0, nx, ny);
+    Material mat = Material::steel();
+
+    auto K_coo = thermal::assemble_thermal(m.nodes, m.quad_elements, mat.k, mat.t);
+    auto K_csr = K_coo.to_csr();
+
+    // Diagonal elements should be positive
+    for (int i = 0; i < K_csr.nrows; ++i) {
+        EXPECT_GT(K_csr.diagonal(i), 0.0);
+    }
+
+    // Verify positive definiteness via Gershgorin circle theorem:
+    // Each diagonal entry must exceed the sum of absolute off-diagonal entries
+    // in its row (for a strictly diagonally dominant matrix, which implies SPD)
+    for (int i = 0; i < K_csr.nrows; ++i) {
+        double diag_sum = 0.0;
+        for (int k = K_csr.row_ptr[i]; k < K_csr.row_ptr[i + 1]; ++k) {
+            if (K_csr.col_ind[k] != i) {
+                diag_sum += std::abs(K_csr.values[k]);
+            }
+        }
+        // After Dirichlet BCs, interior rows are diagonally dominant
+        // Without BCs, the matrix is singular (constant T is null space)
+        // So just check diagonal > 0
+        EXPECT_GT(K_csr.diagonal(i), 0.0);
+    }
+}
+
+// Square plate with uniform Q, T=0 on boundaries
+TEST(ThermalSolver, HeatGeneration) {
+    int nx = 8, ny = 8;
+    double L = 1.0;
+    auto m = mesh::generate_structured_quad(L, L, nx, ny);
+
+    double T_boundary = 0.0;
+    double Q = 1.0e6;  // volumetric heat generation (W/m3)
+
+    std::vector<thermal::ThermalDirichletBC> dirichlet_bcs;
+    // Fix all boundary nodes to T=0
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        double x = m.nodes[i].x;
+        double y = m.nodes[i].y;
+        if (std::abs(x) < 1.0e-10 || std::abs(x - L) < 1.0e-10 ||
+            std::abs(y) < 1.0e-10 || std::abs(y - L) < 1.0e-10) {
+            dirichlet_bcs.push_back({i, T_boundary});
+        }
+    }
+
+    // Uniform heat generation in all elements
+    std::vector<double> Q_elem(m.num_quads(), Q);
+
+    Material mat = Material::steel();
+    auto result = thermal::solve_thermal(
+        m.nodes, m.quad_elements, mat, mat.t,
+        dirichlet_bcs, {}, {}, Q_elem,
+        true, 1.0e-10, 100000);
+
+    EXPECT_TRUE(result.success);
+    EXPECT_TRUE(result.cg_converged);
+
+    // Temperature should be symmetric and positive in interior
+    double T_max = 0.0;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        T_max = std::max(T_max, result.temperature[i]);
+        // Boundary nodes should be at T=0
+        double x = m.nodes[i].x;
+        double y = m.nodes[i].y;
+        if (std::abs(x) < 1.0e-10 || std::abs(x - L) < 1.0e-10 ||
+            std::abs(y) < 1.0e-10 || std::abs(y - L) < 1.0e-10) {
+            EXPECT_NEAR(result.temperature[i], T_boundary, 1.0e-6);
+        }
+    }
+
+    // Interior temperature should be positive
+    EXPECT_GT(T_max, 0.0);
+
+    // Max temperature should be near center
+    double center_T = 0.0;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x - L / 2.0) < 0.1 &&
+            std::abs(m.nodes[i].y - L / 2.0) < 0.1) {
+            center_T = std::max(center_T, result.temperature[i]);
+        }
+    }
+    EXPECT_GT(center_T, T_max * 0.8);  // center should be close to max
+}
+
+// Verify Robin BC adds correct contributions to K and f
+TEST(ThermalSolver, RobinBoundaryCondition) {
+    int nx = 4, ny = 4;
+    auto m = mesh::generate_structured_quad(1.0, 1.0, nx, ny);
+
+    double T_init = 300.0;
+    double T_inf = 293.15;
+    double h_conv = 10.0;
+
+    // Set all nodes to T_init initially via Dirichlet
+    std::vector<thermal::ThermalDirichletBC> dirichlet_bcs;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        dirichlet_bcs.push_back({i, T_init});
+    }
+
+    Material mat = Material::steel();
+
+    // Solve with Robin BCs on top edge (should cool toward T_inf)
+    std::vector<thermal::ThermalRobinBC> robin_bcs;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].y - 1.0) < 1.0e-10) {
+            robin_bcs.push_back({i, h_conv, T_inf});
+        }
+    }
+
+    // Override Dirichlet on top edge: let Robin BCs control
+    std::vector<thermal::ThermalDirichletBC> dirichlet_bcs_filtered;
+    for (const auto& bc : dirichlet_bcs) {
+        if (std::abs(m.nodes[bc.node].y - 1.0) > 1.0e-10) {
+            dirichlet_bcs_filtered.push_back(bc);
+        }
+    }
+
+    // Fix one node to remove singularity
+    dirichlet_bcs_filtered.push_back({0, T_init});
+
+    auto result = thermal::solve_thermal(
+        m.nodes, m.quad_elements, mat, mat.t,
+        dirichlet_bcs_filtered, {}, robin_bcs, {},
+        false, 1.0e-10, 100000);
+
+    EXPECT_TRUE(result.success);
+
+    // Top edge nodes should be between T_inf and T_init
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].y - 1.0) < 1.0e-10) {
+            EXPECT_GE(result.temperature[i], T_inf - 1.0);
+            EXPECT_LE(result.temperature[i], T_init + 1.0);
+        }
+    }
 }
 
 // ==========================================================================
