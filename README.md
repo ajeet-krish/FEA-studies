@@ -6,8 +6,6 @@
 
 A C++20 finite element solver with a native Qt 6 desktop application for interactive structural analysis. Solves plane stress/strain and 3D solid mechanics problems with adaptive mesh refinement, geometric nonlinearity, transient dynamics, and contact mechanics. Validated against 10 analytical benchmarks.
 
-**[View Portfolio Site](https://ajeet-krish.github.io/Crucible-FEA/)** | **[Download Desktop App](#build--install)** | **[GitHub](https://github.com/ajeet-krish/Crucible-FEA)**
-
 ---
 
 ## Demo
