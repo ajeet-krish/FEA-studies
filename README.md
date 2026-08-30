@@ -62,6 +62,10 @@ A clamped-free beam of length L=1.0 m and height H=0.25 m, subjected to a point 
 
 **Key finding:** Q8 elements provide superior accuracy-to-cost ratio for bending-dominated problems. The 2x2 Gauss integration for Q4 causes shear locking that disappears with refinement; Q8 with 3x3 Gauss does not exhibit this pathology.
 
+![Cantilever Beam - Deformed Mesh with Von Mises Stress](docs/assets/images/cantilever/simulations/cantilever_stress_contour.png)
+
+![Cantilever Beam - Displacement Contour](docs/assets/images/cantilever/simulations/cantilever_displacement_contour.png)
+
 ### 2. Cook's Membrane
 
 A trapezoidal panel clamped at the left edge and subjected to a distributed shear load on the right edge. This benchmark tests the element's ability to capture combined bending and shear deformation in a non-rectangular geometry.
@@ -83,6 +87,10 @@ A trapezoidal panel clamped at the left edge and subjected to a distributed shea
 
 **Key finding:** The trapezoidal geometry prevents artificial stiffening from rectangular element layouts, making this a more demanding test than the cantilever for element formulation quality.
 
+![Cook's Membrane - Deformed Shape with Stress](docs/assets/images/cook/simulations/cook_stress_contour.png)
+
+![Cook's Membrane - Displacement Field](docs/assets/images/cook/simulations/cook_displacement_contour.png)
+
 ### 3. Plate with Circular Hole
 
 A finite-width plate with a central circular hole, subjected to uniform uniaxial tension. The Kirsch analytical solution predicts a stress concentration factor (SCF) of 3 at the hole edge, making this the canonical test for stress concentration capture.
@@ -103,6 +111,10 @@ A finite-width plate with a central circular hole, subjected to uniform uniaxial
 
 **Key finding:** Uniform meshes are inadequate for stress concentration problems. The solver's adaptive refinement capability (Case 8) is essential for accurate SCF prediction.
 
+![Plate with Hole - Stress Concentration](docs/assets/images/plate_hole/simulations/plate_hole_stress_contour.png)
+
+![Plate with Hole - Principal Stress Vectors](docs/assets/images/plate_hole/simulations/plate_hole_principal_stress.png)
+
 ### 4. L-Bracket
 
 An L-shaped bracket clamped at the top edge and loaded at the bottom-right, featuring a re-entrant corner that produces a stress singularity. This case tests the solver's ability to handle geometric discontinuities and the resulting stress gradients.
@@ -122,6 +134,10 @@ An L-shaped bracket clamped at the top edge and loaded at the bottom-right, feat
 
 **Key finding:** The L-bracket demonstrates that singular stress fields require adaptive refinement to resolve, and that the solver correctly captures the qualitative stress distribution even on coarse meshes.
 
+![L-Bracket - Stress Distribution](docs/assets/images/lbracket/simulations/lbracket_stress_contour.png)
+
+![L-Bracket - Deformed Mesh](docs/assets/images/lbracket/simulations/lbracket_deformed_mesh.png)
+
 ### 5. Patch Test
 
 A mandatory element verification test: a structured mesh subjected to prescribed displacements that produce a constant stress state. The element must recover the exact constant stress for any mesh, confirming that the shape functions and integration scheme are correctly implemented.
@@ -140,6 +156,8 @@ A mandatory element verification test: a structured mesh subjected to prescribed
 
 **Key finding:** The patch test passes for both Q4 and Q8 elements. This is a necessary condition for convergence: without it, no amount of mesh refinement can guarantee accuracy.
 
+![Patch Test - Constant Stress Recovery](docs/assets/images/patch/simulations/patch_stress_contour.png)
+
 ### 6. Michell Truss
 
 A simple truss structure with three bar elements connecting three nodes, validated against hand calculations. This tests the bar element formulation and the assembly of truss structures.
@@ -157,6 +175,8 @@ A simple truss structure with three bar elements connecting three nodes, validat
 **Results:** The nodal displacements match hand calculations. The bar forces are uniform within each element (constant stress, as expected for a truss element).
 
 **Key finding:** The bar element correctly transmits axial forces and produces the expected displacement field. This validates the simplest element type in the solver.
+
+![Michell Truss - Displacement Field](docs/assets/images/michell/simulations/michell_displacement_contour.png)
 
 ### 7. Thick Cylinder (Lame)
 
@@ -177,6 +197,8 @@ An annular cylinder with internal pressure, solved using quarter-symmetry with p
 
 **Key finding:** The plane strain formulation correctly handles the constrained out-of-plane deformation. The structured quad mesh with circular cutout captures the annular geometry adequately for verification purposes.
 
+![Thick Cylinder - Hoop Stress Distribution](docs/assets/images/thermal_cylinder/simulations/thermal_cylinder_stress_contour.png)
+
 ### 8. Adaptive Refinement
 
 The plate-with-hole case solved adaptively using the Zienkiewicz-Zhu superconvergent patch recovery (SPR) error estimator and red-green h-refinement. This demonstrates the solver's ability to automatically concentrate mesh density where it is needed most.
@@ -194,6 +216,10 @@ The plate-with-hole case solved adaptively using the Zienkiewicz-Zhu superconver
 **Results:** The adaptive mesh concentrates elements near the hole edge where the stress gradient is highest. After 4 iterations, the SCF converges toward the Kirsch value of 3. The convergence is tracked via the Generalized Courant Richardson Extrapolation (GCI), which provides asymptotic error bounds.
 
 **Key finding:** Adaptive refinement achieves the same accuracy as uniform refinement with approximately 40% fewer elements, demonstrating the efficiency of a posteriori error estimation for stress concentration problems.
+
+![Adaptive Refinement - Mesh Evolution](docs/assets/images/plate_hole/simulations/plate_hole_adaptive_mesh.png)
+
+![Adaptive Refinement - SCF Convergence](docs/assets/images/plate_hole/simulations/plate_hole_convergence.png)
 
 ### 9. 1D Heat Conduction
 
@@ -215,6 +241,10 @@ A rectangular domain with prescribed temperatures on the left and right edges, i
 
 **Key finding:** The thermal solver passes the thermal analog of the patch test: a linear field is reproduced exactly. This confirms that the Q4 thermal element shape functions and Gauss quadrature are correctly implemented.
 
+![1D Heat Conduction - Temperature Field](docs/assets/images/thermal_1d/simulations/thermal_1d_temperature.png)
+
+![1D Heat Conduction - Heat Flux](docs/assets/images/thermal_1d/simulations/thermal_1d_heat_flux.png)
+
 ### 10. Annular Cylinder Thermal
 
 An annular cylinder with prescribed temperatures on the inner and outer surfaces, solved using quarter-symmetry. The analytical solution is a logarithmic temperature distribution, testing the thermal solver's ability to capture curved geometry heat flow.
@@ -235,6 +265,10 @@ An annular cylinder with prescribed temperatures on the inner and outer surfaces
 
 **Key finding:** The thermal solver correctly handles polar coordinate heat flow through a structured quad mesh with circular cutout, validating the Jacobian transformation and element assembly for thermal problems.
 
+![Annular Cylinder Thermal - Temperature Distribution](docs/assets/images/thermal_annular/simulations/thermal_annular_temperature.png)
+
+![Annular Cylinder Thermal - Radial Heat Flux](docs/assets/images/thermal_annular/simulations/thermal_annular_heat_flux.png)
+
 ### 11. Square Plate with Heat Generation
 
 A square plate with uniform volumetric heat generation (Q=1000 W/m^3) and zero temperature on all four edges. The analytical solution is a Fourier series, with the maximum temperature at the center of the plate.
@@ -253,6 +287,10 @@ A square plate with uniform volumetric heat generation (Q=1000 W/m^3) and zero t
 **Results:** The FEA maximum temperature at the center matches the analytical Fourier series solution within 2%. The temperature field is symmetric about both axes, as expected. The heat flux vectors point outward from the center toward all four boundaries.
 
 **Key finding:** The volumetric heat generation source term is correctly assembled into the thermal RHS vector. The thermal solver handles the Poisson equation (non-homogeneous) in addition to the Laplace equation (homogeneous).
+
+![Heat Generation - Temperature Contour](docs/assets/images/thermal_heat_gen/simulations/thermal_heat_gen_temperature.png)
+
+![Heat Generation - Heat Flux Vectors](docs/assets/images/thermal_heat_gen/simulations/thermal_heat_gen_heat_flux.png)
 
 ### 12. Convective Cooling Fin
 
@@ -275,6 +313,10 @@ A thin rectangular fin with a prescribed base temperature and convective cooling
 
 **Key finding:** The Robin boundary condition (convective cooling) is correctly implemented. The tributary length integration for boundary nodes produces accurate results, and the CG solver converges efficiently for the resulting SPD system.
 
+![Cooling Fin - Temperature Distribution](docs/assets/images/thermal_fin/simulations/thermal_fin_temperature.png)
+
+![Cooling Fin - Comparison with Analytical](docs/assets/images/thermal_fin/simulations/thermal_fin_validation.png)
+
 ### 13. Multi-Material Plate
 
 A plate composed of two materials (steel on the left half, aluminum on the right half) with different thermal conductivities, subjected to prescribed temperatures on the left and right edges. This tests the solver's ability to handle material interfaces with discontinuous conductivity.
@@ -295,6 +337,10 @@ A plate composed of two materials (steel on the left half, aluminum on the right
 
 **Key finding:** The per-element thermal conductivity assembly correctly handles material discontinuities. The heat flux is continuous across the interface, confirming that the element assembly properly couples the two material regions.
 
+![Multi-Material - Temperature Field](docs/assets/images/thermal_composite/simulations/thermal_composite_temperature.png)
+
+![Multi-Material - Interface Temperature](docs/assets/images/thermal_composite/simulations/thermal_composite_interface.png)
+
 ### 14. Thermal Stress Coupling
 
 A cantilever beam subjected to a linear temperature gradient (hot at bottom, cold at top), causing differential thermal expansion that induces bending. This demonstrates the thermoelastic coupling pipeline: thermal solve followed by structural solve with thermal loads.
@@ -314,6 +360,12 @@ A cantilever beam subjected to a linear temperature gradient (hot at bottom, col
 **Results:** The thermal solve produces a linear temperature gradient from 400 K (bottom) to 300 K (top), matching the analytical solution. The structural solve produces an upward deflection (hot side expands more), with the tip displacement proportional to alpha * delta_T * L^2 / (2*H). The thermoelastic coupling correctly transfers the temperature field as a body force in the structural system.
 
 **Key finding:** The thermal-to-structural coupling pipeline works end-to-end. The temperature field from the thermal solver is correctly converted to equivalent nodal forces in the structural solver, producing the expected thermoelastic deformation.
+
+![Thermal Stress - Temperature Field](docs/assets/images/thermal_stress/simulations/thermal_stress_temperature.png)
+
+![Thermal Stress - Structural Deformation](docs/assets/images/thermal_stress/simulations/thermal_stress_deformation.png)
+
+![Thermal Stress - Bending Stress](docs/assets/images/thermal_stress/simulations/thermal_stress_stress_contour.png)
 
 ---
 
