@@ -23,6 +23,7 @@ set(FEA_HEADERS
   src/postprocess.hpp
   src/convergence.hpp
   src/adaptivity.hpp
+  src/thermal.hpp
   src/fea.hpp
 )
 
@@ -72,6 +73,33 @@ target_link_libraries(FEA_PlateHole3D PRIVATE OpenMP::OpenMP_CXX)
 add_executable(FEA_Lame3D src/main_lame_3d.cpp ${FEA_HEADERS})
 target_include_directories(FEA_Lame3D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(FEA_Lame3D PRIVATE OpenMP::OpenMP_CXX)
+
+# ------------------------------------------------------------------
+# Thermal benchmark case executables
+# ------------------------------------------------------------------
+add_executable(FEA_Thermal1D src/main_thermal_1d.cpp ${FEA_HEADERS})
+target_include_directories(FEA_Thermal1D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_Thermal1D PRIVATE OpenMP::OpenMP_CXX)
+
+add_executable(FEA_ThermalAnnular src/main_thermal_annular.cpp ${FEA_HEADERS})
+target_include_directories(FEA_ThermalAnnular PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_ThermalAnnular PRIVATE OpenMP::OpenMP_CXX)
+
+add_executable(FEA_ThermalHeatGen src/main_thermal_heat_gen.cpp ${FEA_HEADERS})
+target_include_directories(FEA_ThermalHeatGen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_ThermalHeatGen PRIVATE OpenMP::OpenMP_CXX)
+
+add_executable(FEA_ThermalFin src/main_thermal_fin.cpp ${FEA_HEADERS})
+target_include_directories(FEA_ThermalFin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_ThermalFin PRIVATE OpenMP::OpenMP_CXX)
+
+add_executable(FEA_ThermalComposite src/main_thermal_composite.cpp ${FEA_HEADERS})
+target_include_directories(FEA_ThermalComposite PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_ThermalComposite PRIVATE OpenMP::OpenMP_CXX)
+
+add_executable(FEA_ThermalStress src/main_thermal_stress.cpp ${FEA_HEADERS})
+target_include_directories(FEA_ThermalStress PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_ThermalStress PRIVATE OpenMP::OpenMP_CXX)
 
 # ------------------------------------------------------------------
 # Unit tests (Google Test)

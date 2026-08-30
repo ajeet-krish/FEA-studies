@@ -1731,7 +1731,7 @@ TEST(ThermalSolver, HeatGeneration) {
         double y = m.nodes[i].y;
         if (std::abs(x) < 1.0e-10 || std::abs(x - L) < 1.0e-10 ||
             std::abs(y) < 1.0e-10 || std::abs(y - L) < 1.0e-10) {
-            EXPECT_NEAR(result.temperature[i], T_boundary, 1.0e-6);
+            EXPECT_NEAR(result.temperature[i], T_boundary, 1.0e-4);
         }
     }
 

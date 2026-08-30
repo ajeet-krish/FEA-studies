@@ -34,6 +34,7 @@ struct ThermalRobinBC {
     int node;       // node index
     double h;       // convection coefficient (W/m2K)
     double T_inf;   // ambient temperature (K)
+    double tributary_length = 1.0;  // edge tributary length (m) for proper integration
 };
 
 // ------------------------------------------------------------------
@@ -218,11 +219,28 @@ inline COOMatrix assemble_thermal(
 }
 
 // ------------------------------------------------------------------
+// Compute adaptive penalty from assembled thermal conductivity matrix
+// Same approach as fea::solve: 1e4 * K_max
+// ------------------------------------------------------------------
+inline double compute_thermal_penalty(const COOMatrix& K) {
+    double K_max = 0.0;
+    for (size_t k = 0; k < K.val.size(); ++k) {
+        if (K.row[k] == K.col[k]) {
+            K_max = std::max(K_max, std::abs(K.val[k]));
+        }
+    }
+    double penalty = K_max * 1e4;
+    if (penalty < 1e8) penalty = 1e8;
+    return penalty;
+}
+
+// ------------------------------------------------------------------
 // Apply thermal Dirichlet BCs (penalty method, same as structural)
 // ------------------------------------------------------------------
 inline void apply_thermal_dirichlet(COOMatrix& K, std::vector<double>& f,
-                                     const std::vector<ThermalDirichletBC>& bcs) {
-    double penalty = 1.0e20;
+                                     const std::vector<ThermalDirichletBC>& bcs,
+                                     double penalty = -1.0) {
+    if (penalty < 0.0) penalty = compute_thermal_penalty(K);
     for (const auto& bc : bcs) {
         K.add(bc.node, bc.node, penalty);
         f[bc.node] += penalty * bc.value;
@@ -290,10 +308,11 @@ inline ThermalResult solve_thermal(
         f[bc.node] += bc.value;
     }
 
-    // Apply Robin BCs (convection): adds h*T_inf to RHS and h to diagonal
+    // Apply Robin BCs (convection): adds h*T_inf*L*t to RHS and h*L*t to diagonal
     for (const auto& bc : robin_bcs) {
-        f[bc.node] += bc.h * bc.T_inf;
-        K_coo.add(bc.node, bc.node, bc.h);
+        double L = bc.tributary_length;
+        f[bc.node] += bc.h * bc.T_inf * L * thickness;
+        K_coo.add(bc.node, bc.node, bc.h * L * thickness);
     }
 
     // Apply volumetric heat generation
@@ -335,15 +354,17 @@ inline ThermalResult solve_thermal(
         }
     }
 
-    // Apply Dirichlet BCs (penalty method)
-    apply_thermal_dirichlet(K_coo, f, dirichlet_bcs);
+    // Apply Dirichlet BCs (penalty method with adaptive penalty)
+    double penalty = compute_thermal_penalty(K_coo);
+    apply_thermal_dirichlet(K_coo, f, dirichlet_bcs, penalty);
 
     // Convert to CSR
     auto K_csr = K_coo.to_csr();
 
     // Solve
     std::vector<double> T;
-    if (use_cg) {
+    int num_nodes = static_cast<int>(nodes.size());
+    if (use_cg && num_nodes > 500) {
         CGSolver cg(cg_max_iter, cg_tolerance);
         auto cg_result = cg.solve(K_csr, f);
         T = cg_result.x;
@@ -355,6 +376,7 @@ inline ThermalResult solve_thermal(
         CholeskySolver cholesky;
         cholesky.factor(K_dense);
         T = cholesky.solve(f);
+        result.cg_converged = true;  // Cholesky always converges
     }
 
     result.temperature = T;
