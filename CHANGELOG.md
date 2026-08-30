@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Removed
+- Qt 6 desktop application code: `src/desktop/`, `desktop/`, `build-desktop.sh`, `build-desktop/`.
+- Desktop-specific CMake configuration (`CRUCIBLE_FEA_DESKTOP` option, Qt 6 dependencies, macOS bundle, convenience targets, benchmark executable).
+
+## [0.9.0] - 2025-08-21
 ### Added
 - Qt Desktop Application structure in `src/desktop/`.
 - CMake configuration for Qt 6 desktop application (`CRUCIBLE_FEA_DESKTOP` option).
