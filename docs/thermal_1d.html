@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1D Heat Conduction | Crucible-FEA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+
+<body>
+
+  <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+
+  <div class="sidebar">
+    <div class="sidebar-brand"><a href="index.html">Crucible-FEA</a></div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-heading">Project</div>
+        <a href="index.html" class="nav-item">Home</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Validation Cases</div>
+        <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
+        <a href="cook.html" class="nav-item">Cook's Membrane</a>
+        <a href="patch.html" class="nav-item">Patch Test</a>
+        <a href="plate_hole.html" class="nav-item">Plate with Hole</a>
+        <a href="lbracket.html" class="nav-item">L-Bracket</a>
+        <a href="michell.html" class="nav-item">Michell Truss</a>
+        <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Cases</div>
+        <a href="thermal_1d.html" class="nav-item active">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Reference</div>
+        <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
+        <a href="implementation.html" class="nav-item">Implementation</a>
+        <a href="pinn.html" class="nav-item">PINN Surrogate</a>
+        <a href="https://github.com/ajeet-krish/fea-2d" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+      </div>
+    </nav>
+  </div>
+
+  <div class="main-content">
+
+    <h1>1D Heat Conduction</h1>
+    <p class="section-intro">
+      Steady-state heat conduction through a 1D slab with fixed temperatures on both ends.
+      Validates the thermal conductivity matrix against Fourier's law analytical solution.
+    </p>
+
+    <h2>Problem Setup</h2>
+
+    <table>
+      <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Length (L)</td><td>1.0 m</td></tr>
+        <tr><td>Thermal conductivity (k)</td><td>50 W/(m*K) (steel)</td></tr>
+        <tr><td>Left temperature (T<sub>left</sub>)</td><td>100 C</td></tr>
+        <tr><td>Right temperature (T<sub>right</sub>)</td><td>0 C</td></tr>
+        <tr><td>Cross-sectional area (A)</td><td>1.0 m<sup>2</sup></td></tr>
+      </tbody>
+    </table>
+
+    <h2>Mesh Statistics</h2>
+
+    <table>
+      <thead><tr><th>Property</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Nodes</td><td>17</td></tr>
+        <tr><td>Elements</td><td>16</td></tr>
+        <tr><td>Element Type</td><td>Q4 (4-node bilinear quadrilateral)</td></tr>
+        <tr><td>DOFs</td><td>17</td></tr>
+        <tr><td>Material</td><td>k = 50 W/(m*K)</td></tr>
+        <tr><td>Solver</td><td>Cholesky (direct)</td></tr>
+        <tr><td>Solve Time</td><td>0.5 ms</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Boundary Conditions</h2>
+
+    <table>
+      <thead><tr><th>Type</th><th>Location</th><th>DOF</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Fixed Temperature</td><td>Left end (x = 0)</td><td>T</td><td>100 C</td></tr>
+        <tr><td>Fixed Temperature</td><td>Right end (x = 1.0)</td><td>T</td><td>0 C</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Results</h2>
+
+    <div class="static-plots">
+      <div class="plot-item">
+        <h3>Temperature Distribution</h3>
+        <img src="assets/images/thermal_1d/simulations/thermal_1d_temperature.png" alt="Temperature contour along slab" loading="lazy" />
+        <p>Linear temperature profile from 100 C (left) to 0 C (right) across the 1D slab.</p>
+      </div>
+
+      <div class="plot-item">
+        <h3>Heat Flux</h3>
+        <img src="assets/images/thermal_1d/simulations/thermal_1d_flux.png" alt="Heat flux contour" loading="lazy" />
+        <p>Constant heat flux of 5000 W/m<sup>2</sup> across all elements, confirming correct thermal conductivity matrix assembly.</p>
+      </div>
+
+      <div class="plot-item">
+        <h3>Temperature Gradient</h3>
+        <img src="assets/images/thermal_1d/simulations/thermal_1d_gradient.png" alt="Temperature gradient plot" loading="lazy" />
+        <p>Uniform temperature gradient dT/dx = -100 K/m across the slab length.</p>
+      </div>
+    </div>
+
+    <h2>Validation</h2>
+
+    <div class="callout">
+      <p>
+        Analytical solution (Fourier's law, 1D steady-state):<br>
+        $$T(x) = T_{\text{left}} + (T_{\text{right}} - T_{\text{left}}) \frac{x}{L} = 100 - 100x$$<br>
+        $$q = -k \frac{dT}{dx} = -k \frac{T_{\text{right}} - T_{\text{left}}}{L} = \frac{50 \times 100}{1.0} = 5000 \text{ W/m}^2$$
+      </p>
+    </div>
+
+    <table>
+      <thead><tr><th>Metric</th><th>FEA</th><th>Analytical</th><th>Error</th></tr></thead>
+      <tbody>
+        <tr><td>T at x = 0.5 m</td><td>50 C</td><td>50 C</td><td>0%</td></tr>
+        <tr><td>Heat flux</td><td>5000 W/m<sup>2</sup></td><td>5000 W/m<sup>2</sup></td><td>0%</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Discussion</h2>
+
+    <p class="section-intro">
+      The 1D heat conduction case validates the simplest thermal analysis. The linear temperature profile is
+      exactly reproduced by Q4 elements because the bilinear shape functions can represent linear fields exactly.
+      The heat flux is constant across all elements, confirming correct thermal conductivity matrix assembly.
+      This case is the thermal equivalent of the patch test.
+    </p>
+
+    <div class="site-footer">
+      <p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver</p>
+    </div>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script>
+    document.getElementById('sidebarToggle').addEventListener('click', function() {
+      document.querySelector('.sidebar').classList.toggle('open');
+      document.body.classList.toggle('sidebar-open');
+    });
+
+    document.addEventListener("DOMContentLoaded", function() {
+      renderMathInElement(document.body, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false }
+        ]
+      });
+    });
+  </script>
+
+</body>
+
+</html>

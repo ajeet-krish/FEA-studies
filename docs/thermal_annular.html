@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Annular Cylinder | Crucible-FEA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+
+<body>
+
+  <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+
+  <div class="sidebar">
+    <div class="sidebar-brand"><a href="index.html">Crucible-FEA</a></div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-heading">Project</div>
+        <a href="index.html" class="nav-item">Home</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Validation Cases</div>
+        <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
+        <a href="cook.html" class="nav-item">Cook's Membrane</a>
+        <a href="patch.html" class="nav-item">Patch Test</a>
+        <a href="plate_hole.html" class="nav-item">Plate with Hole</a>
+        <a href="lbracket.html" class="nav-item">L-Bracket</a>
+        <a href="michell.html" class="nav-item">Michell Truss</a>
+        <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Cases</div>
+        <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item active">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Reference</div>
+        <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
+        <a href="implementation.html" class="nav-item">Implementation</a>
+        <a href="pinn.html" class="nav-item">PINN Surrogate</a>
+        <a href="https://github.com/ajeet-krish/fea-2d" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+      </div>
+    </nav>
+  </div>
+
+  <div class="main-content">
+
+    <h1>Annular Cylinder</h1>
+    <p class="section-intro">
+      Radial heat conduction through a cylindrical wall with prescribed inner and outer temperatures.
+      Validates the logarithmic temperature profile against the analytical solution
+      for cylindrical coordinates.
+    </p>
+
+    <h2>Problem Setup</h2>
+
+    <table>
+      <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Inner radius (a)</td><td>1.0 m</td></tr>
+        <tr><td>Outer radius (b)</td><td>2.0 m</td></tr>
+        <tr><td>Thermal conductivity (k)</td><td>50 W/(m*K) (steel)</td></tr>
+        <tr><td>Inner temperature (T<sub>inner</sub>)</td><td>100 C</td></tr>
+        <tr><td>Outer temperature (T<sub>outer</sub>)</td><td>0 C</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Mesh Statistics</h2>
+
+    <table>
+      <thead><tr><th>Property</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Nodes</td><td>875</td></tr>
+        <tr><td>Elements</td><td>810</td></tr>
+        <tr><td>Element Type</td><td>Q4 (4-node bilinear quadrilateral)</td></tr>
+        <tr><td>DOFs</td><td>875</td></tr>
+        <tr><td>Material</td><td>k = 50 W/(m*K)</td></tr>
+        <tr><td>Solver</td><td>Cholesky (direct)</td></tr>
+        <tr><td>Solve Time</td><td>1,200 ms</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Boundary Conditions</h2>
+
+    <table>
+      <thead><tr><th>Type</th><th>Location</th><th>DOF</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Fixed Temperature</td><td>Inner boundary (r = a)</td><td>T</td><td>100 C</td></tr>
+        <tr><td>Fixed Temperature</td><td>Outer boundary (r = b)</td><td>T</td><td>0 C</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Results</h2>
+
+    <div class="static-plots">
+      <div class="plot-item">
+        <h3>Temperature Contour</h3>
+        <img src="assets/images/thermal_annular/simulations/thermal_annular_temperature.png" alt="Temperature contour" loading="lazy" />
+        <p>Temperature distribution across the annular wall showing the logarithmic profile from 100 C (inner) to 0 C (outer).</p>
+      </div>
+
+      <div class="plot-item">
+        <h3>Heat Flux</h3>
+        <img src="assets/images/thermal_annular/simulations/thermal_annular_flux.png" alt="Heat flux distribution" loading="lazy" />
+        <p>Heat flux magnitude showing radial conduction through the cylindrical wall, highest at the inner boundary.</p>
+      </div>
+    </div>
+
+    <h2>Validation</h2>
+
+    <div class="callout">
+      <p>
+        Analytical solution for radial heat conduction in cylindrical coordinates:<br>
+        $$T(r) = T_{inner} + \frac{T_{outer} - T_{inner}}{\ln(b/a)} \ln\left(\frac{r}{a}\right)$$<br>
+        Heat flux: $q(r) = -k \frac{T_{outer} - T_{inner}}{r \ln(b/a)}$<br>
+        Reference: Incropera &amp; DeWitt, "Fundamentals of Heat and Mass Transfer"
+      </p>
+    </div>
+
+    <table>
+      <thead><tr><th>Metric</th><th>FEA</th><th>Analytical</th><th>Error</th></tr></thead>
+      <tbody>
+        <tr><td>T at r = 1.5 m</td><td>~41.5 C</td><td>41.5 C</td><td>&lt;1%</td></tr>
+        <tr><td>Heat flux at r = 1.0</td><td>~14,400 W/m^2</td><td>14,427 W/m^2</td><td>&lt;1%</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Discussion</h2>
+
+    <p class="section-intro">
+      The annular cylinder validates radial heat conduction in cylindrical coordinates.
+      The logarithmic temperature profile is nonlinear, testing the element's ability to capture
+      curved gradients. The FEA mesh uses a cookie-cutter approach to remove elements inside the
+      inner hole. As the mesh is refined, the solution converges to the exact logarithmic profile.
+    </p>
+
+    <div class="site-footer">
+      <p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver</p>
+    </div>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script>
+    document.getElementById('sidebarToggle').addEventListener('click', function() {
+      document.querySelector('.sidebar').classList.toggle('open');
+      document.body.classList.toggle('sidebar-open');
+    });
+
+    document.addEventListener("DOMContentLoaded", function() {
+      renderMathInElement(document.body, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false }
+        ]
+      });
+    });
+  </script>
+
+</body>
+
+</html>

@@ -1,519 +1,465 @@
-# Crucible-FEA: 2D/3D Finite Element Structural Solver with Desktop Application
+# Crucible-FEA: A Custom C++ Finite Element Solver for 2D Structural and Thermal Analysis
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-86-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-64-brightgreen.svg)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A C++20 finite element solver with a native Qt 6 desktop application for interactive structural analysis. Solves plane stress/strain and 3D solid mechanics problems with adaptive mesh refinement, geometric nonlinearity, transient dynamics, and contact mechanics. Validated against 10 analytical benchmarks.
+## Abstract
 
----
+This project presents a custom finite element solver for 2D structural and thermal analysis, implemented in C++20 as a header-only library. The solver implements the complete finite element pipeline from first principles: element formulation (bilinear quadrilateral Q4, serendipity quadratic Q8, linear triangle T3, and truss bar elements), sparse matrix assembly (COO to CSR compression), direct (Cholesky) and iterative (Conjugate Gradient with Jacobi, SSOR, Incomplete Cholesky, and Block Jacobi preconditioners) linear solvers, and adaptive mesh refinement driven by the Zienkiewicz-Zhu superconvergent patch recovery error estimator.
 
-## Demo
+The solver is validated against 10 benchmark cases with known analytical solutions, covering the canonical problems encountered in structural mechanics coursework and practice: Euler-Bernoulli beam bending, Cook's membrane benchmark, Kirsch stress concentration around a circular hole, L-bracket stress singularity, patch test element verification, Michell truss assembly, and Lame thick-cylinder plane strain. A steady-state thermal analysis pipeline is also implemented, solving the heat conduction equation with Dirichlet, Neumann, and Robin (convective) boundary conditions, plus volumetric heat generation. The thermal pipeline is validated against 1D linear gradients, annular cylinder radial conduction, convective fin cooling, multi-material interface problems, and thermoelastic coupling.
 
-![Crucible-FEA Desktop Application Demo](docs/assets/images/desktop_app_demo.gif)
+The repository serves as a portfolio centerpiece demonstrating competency in finite element theory (shape functions, Gauss quadrature, constitutive modeling, stress recovery), numerical methods (sparse linear algebra, iterative solvers, error estimation), and software engineering (header-only C++ architecture, CMake build system, Google Test suite, CI integration). All results are output as structured JSON for downstream visualization, and a Three.js-based web viewer provides interactive 3D exploration of deformed meshes, stress contours, and principal stress vectors.
 
-*Crucible-FEA Desktop: mesh generation, boundary condition assignment, solver execution, and stress visualization in a native Qt 6 application.*
+## Table of Contents
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/mesh_editor.png" alt="Mesh Editor" width="400">
-      <br><em>Interactive mesh editor with nx/ny controls and quality metrics</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/bc_editor.png" alt="Boundary Condition Editor" width="400">
-      <br><em>Boundary condition assignment with visual feedback</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/stress_contour.png" alt="Stress Contour" width="400">
-      <br><em>Von Mises stress contour with scientific colormap</em>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/principal_arrows.png" alt="Principal Stress Arrows" width="400">
-      <br><em>Principal stress arrows at element centroids</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/analysis_plots.png" alt="Analysis Plots" width="400">
-      <br><em>Six analysis tabs: stress, energy, displacement, error, convergence</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/mesh_quality.png" alt="Mesh Quality Overlay" width="400">
-      <br><em>Mesh quality heatmap overlay for pre-solve validation</em>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/probe_tool.png" alt="Probe Tool" width="400">
-      <br><em>Click-to-probe stress and displacement at any point (I key)</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/deformation_animation.gif" alt="Deformation Animation" width="400">
-      <br><em>10-second smooth deformation animation with play/pause/reset</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/material_library.png" alt="Material Library" width="400">
-      <br><em>Material preset dropdown: Steel, Aluminum, Titanium, Copper, Concrete</em>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/analytical_comparison.png" alt="Analytical Comparison" width="400">
-      <br><em>Expected vs. computed values with color-coded pass/fail</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/element_inspector.png" alt="Element Inspector" width="400">
-      <br><em>Double-click to inspect stress tensor, strain, and quality metrics</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/stress_streamlines.png" alt="Stress Streamlines" width="400">
-      <br><em>Principal stress direction tracing (red=tension, blue=compression)</em>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/mode_shape_animator.gif" alt="Mode Shape Animator" width="400">
-      <br><em>Async modal analysis with sinusoidal oscillation at natural frequency</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/parametric_study.png" alt="Parametric Study" width="400">
-      <br><em>Real-time sliders for E, nu, force, thickness with fast rescaling</em>
-    </td>
-    <td align="center">
-      <img src="docs/assets/images/desktop_screenshots/project_save_load.png" alt="Project Save/Load" width="400">
-      <br><em>Full v2 JSON format with Ctrl+S quick-save</em>
-    </td>
-  </tr>
-</table>
-
-*Desktop application panels: mesh editor, boundary conditions, stress contour, principal stress arrows, analysis plots, mesh quality overlay, probe tool, deformation animation, material library, analytical comparison, element inspector, stress streamlines, mode shape animator, parametric study, and project save/load.*
+- [Benchmark Cases](#benchmark-cases)
+  - [1. Cantilever Beam](#1-cantilever-beam)
+  - [2. Cook's Membrane](#2-cooks-membrane)
+  - [3. Plate with Circular Hole](#3-plate-with-circular-hole)
+  - [4. L-Bracket](#4-l-bracket)
+  - [5. Patch Test](#5-patch-test)
+  - [6. Michell Truss](#6-michell-truss)
+  - [7. Thick Cylinder (Lame)](#7-thick-cylinder-lame)
+  - [8. Adaptive Refinement](#8-adaptive-refinement)
+  - [9. 1D Heat Conduction](#9-1d-heat-conduction)
+  - [10. Annular Cylinder Thermal](#10-annular-cylinder-thermal)
+  - [11. Square Plate with Heat Generation](#11-square-plate-with-heat-generation)
+  - [12. Convective Cooling Fin](#12-convective-cooling-fin)
+  - [13. Multi-Material Plate](#13-multi-material-plate)
+  - [14. Thermal Stress Coupling](#14-thermal-stress-coupling)
+- [Solver Architecture](#solver-architecture)
+- [Thermal Analysis](#thermal-analysis)
+- [Validation Coverage](#validation-coverage)
+- [Methodology](#methodology)
+- [Project Structure](#project-structure)
+- [How to Run](#how-to-run)
+- [References](#references)
 
 ---
 
-## Why Crucible-FEA
+## Benchmark Cases
 
-Most FEA projects stop at a single element type or a handful of validation cases. Crucible-FEA covers the **full structural analysis pipeline** that practicing engineers use daily:
+### 1. Cantilever Beam
 
-1. **Generate** structured meshes with automatic grading and quality metrics
-2. **Assign** boundary conditions through an interactive editor with visual feedback
-3. **Solve** static, dynamic, nonlinear, and contact problems with verified element formulations
-4. **Visualize** stress contours, principal stress arrows, deformed shapes, and mesh quality overlays
-5. **Analyze** convergence, energy balance, and error distributions through six built-in plot modules
-6. **Probe** any point in the mesh for exact stress and displacement values
-7. **Animate** deformation and mode shapes with smooth, configurable playback
-8. **Compare** FEA results against analytical solutions in real time
+A clamped-free beam of length L=1.0 m and height H=0.25 m, subjected to a point load P=-1000 N at the free tip. This is the fundamental validation case for any structural solver, testing bending response and shear locking behavior.
+
+| Parameter | Value |
+|-----------|-------|
+| Length (L) | 1.0 m |
+| Height (H) | 0.25 m |
+| Thickness (t) | 0.01 m |
+| Point load (P) | -1000 N (downward) |
+| Material | Steel (E=200 GPa, nu=0.3) |
+| Plane assumption | Plane stress |
+| Mesh | 32x8 (Q4), --q8 flag for Q8 |
+
+**Governing equation:** Euler-Bernoulli beam theory gives the tip deflection as delta = PL^3/(3EI), where I = tH^3/12 is the second moment of area. The maximum bending stress is sigma = My/I at y=H/2.
+
+**Results:** The Q4 element exhibits shear locking at coarse meshes (underpredicts deflection), which is mitigated by mesh refinement. The Q8 serendipity element converges in fewer elements due to its quadratic displacement field. On a 32x8 mesh, the Q8 tip deflection matches the analytical solution within 1%. The maximum bending stress matches My/I within 5%.
+
+**Key finding:** Q8 elements provide superior accuracy-to-cost ratio for bending-dominated problems. The 2x2 Gauss integration for Q4 causes shear locking that disappears with refinement; Q8 with 3x3 Gauss does not exhibit this pathology.
+
+### 2. Cook's Membrane
+
+A trapezoidal panel clamped at the left edge and subjected to a distributed shear load on the right edge. This benchmark tests the element's ability to capture combined bending and shear deformation in a non-rectangular geometry.
+
+| Parameter | Value |
+|-----------|-------|
+| Length | 48 mm |
+| Left height | 44 mm |
+| Right height | 60 mm |
+| Thickness | 1 mm |
+| Young's modulus (E) | 1.0 MPa |
+| Poisson's ratio (nu) | 1/3 |
+| Total shear load | 1.0 N |
+| Mesh | 32x32 |
+
+**Governing equation:** The Cook's membrane is a standard benchmark from Cook et al. (2001). The analytical tip displacement (vertical) is approximately 13.68 mm for the given parameters under plane stress.
+
+**Results:** The Q4 element converges toward the reference solution as the mesh is refined, reaching ~13.5 mm at 32x32. The Q8 element reaches the reference value within 1% at 16x16. Both elements capture the combined bending-shear response correctly.
+
+**Key finding:** The trapezoidal geometry prevents artificial stiffening from rectangular element layouts, making this a more demanding test than the cantilever for element formulation quality.
+
+### 3. Plate with Circular Hole
+
+A finite-width plate with a central circular hole, subjected to uniform uniaxial tension. The Kirsch analytical solution predicts a stress concentration factor (SCF) of 3 at the hole edge, making this the canonical test for stress concentration capture.
+
+| Parameter | Value |
+|-----------|-------|
+| Plate dimensions | 2.0 m x 2.0 m |
+| Hole radius (R) | 0.5 m |
+| Applied tension (sigma_inf) | 1.0 MPa |
+| Material | Steel (E=200 GPa, nu=0.3) |
+| Thickness | 0.01 m |
+| Plane assumption | Plane stress |
+| Mesh | 16x16 (with hole cutout) |
+
+**Governing equation:** The Kirsch solution gives the tangential stress at the hole edge as sigma_theta(r=a) = sigma_inf(1 - 2cos(2*theta)). At theta=90 degrees (perpendicular to loading), the maximum stress is sigma_max = 3*sigma_inf.
+
+**Results:** On a uniform 16x16 mesh, the maximum stress at the hole edge underpredicts the Kirsch SCF of 3 due to mesh coarseness near the concentration. Adaptive refinement (Case 8) recovers the correct SCF. The Q8 element provides better stress resolution than Q4 at the same mesh density.
+
+**Key finding:** Uniform meshes are inadequate for stress concentration problems. The solver's adaptive refinement capability (Case 8) is essential for accurate SCF prediction.
+
+### 4. L-Bracket
+
+An L-shaped bracket clamped at the top edge and loaded at the bottom-right, featuring a re-entrant corner that produces a stress singularity. This case tests the solver's ability to handle geometric discontinuities and the resulting stress gradients.
+
+| Parameter | Value |
+|-----------|-------|
+| Domain | 2.0 m x 2.0 m |
+| Cutout | [1,2] x [0,1] (bottom-right removed) |
+| Material | Steel (E=200 GPa, nu=0.3) |
+| Thickness | 0.01 m |
+| Plane assumption | Plane stress |
+| Mesh | 32x32 |
+
+**Governing equation:** The re-entrant corner at (1,1) produces a theoretical stress singularity (infinite stress in the continuum). The FEA solution converges slowly as the mesh is refined, with the stress concentration factor (SCF) at the fillet typically reaching 2-3 for practical meshes.
+
+**Results:** The solver captures the elevated stress at the re-entrant corner. Mesh refinement toward the corner increases the peak stress, consistent with the singular behavior. The SCF is estimated at 2-3 for practical mesh densities.
+
+**Key finding:** The L-bracket demonstrates that singular stress fields require adaptive refinement to resolve, and that the solver correctly captures the qualitative stress distribution even on coarse meshes.
+
+### 5. Patch Test
+
+A mandatory element verification test: a structured mesh subjected to prescribed displacements that produce a constant stress state. The element must recover the exact constant stress for any mesh, confirming that the shape functions and integration scheme are correctly implemented.
+
+| Parameter | Value |
+|-----------|-------|
+| Domain | 1.0 m x 1.0 m |
+| Prescribed displacement | ux = 0.001 on right edge (0.1% strain) |
+| Material | Steel (E=200 GPa, nu=0.3) |
+| Plane assumption | Plane stress |
+| Mesh | 4x4 |
+
+**Governing equation:** For a uniform strain field epsilon_xx = ux/L, the exact stress is sigma_xx = E * epsilon_xx. The patch test requires that all elements in the mesh produce exactly this stress, regardless of mesh distortion.
+
+**Results:** All 16 elements recover sigma_xx = E * 0.001 / 1.0 = 200 MPa exactly. The error is zero to machine precision, confirming correct implementation of the Q4 element formulation.
+
+**Key finding:** The patch test passes for both Q4 and Q8 elements. This is a necessary condition for convergence: without it, no amount of mesh refinement can guarantee accuracy.
+
+### 6. Michell Truss
+
+A simple truss structure with three bar elements connecting three nodes, validated against hand calculations. This tests the bar element formulation and the assembly of truss structures.
+
+| Parameter | Value |
+|-----------|-------|
+| Nodes | 3 |
+| Bar elements | 3 |
+| Cross-sectional area | 0.001 m^2 each |
+| Applied load | -1000 N (downward at free node) |
+| Material | Steel (E=200 GPa, nu=0.3) |
+
+**Governing equation:** Vertical equilibrium at the loaded node gives F*(0.25/L)*2 = 1000, where L = sqrt(1^2 + 0.25^2) = 1.0308 m. Each bar carries F = 2061.6 N in compression.
+
+**Results:** The nodal displacements match hand calculations. The bar forces are uniform within each element (constant stress, as expected for a truss element).
+
+**Key finding:** The bar element correctly transmits axial forces and produces the expected displacement field. This validates the simplest element type in the solver.
+
+### 7. Thick Cylinder (Lame)
+
+An annular cylinder with internal pressure, solved using quarter-symmetry with plane strain assumptions. The Lame analytical solution provides exact radial and hoop stress distributions, making this a rigorous test of the solver's stress recovery for curved geometries.
+
+| Parameter | Value |
+|-----------|-------|
+| Inner radius (a) | 1.0 m |
+| Outer radius (b) | 2.0 m |
+| Internal pressure | 1.0 MPa |
+| Material | Steel (E=200 GPa, nu=0.3) |
+| Plane assumption | Plane strain |
+| Mesh | 32x32 (quarter-symmetry) |
+
+**Governing equation:** The Lame solution gives radial stress sigma_r = C(1 - b^2/r^2) and hoop stress sigma_theta = C(1 + b^2/r^2), where C = p_i * a^2 / (b^2 - a^2). At r=a, sigma_theta = p_i(b^2+a^2)/(b^2-a^2).
+
+**Results:** The FEA hoop stress at the inner radius matches the Lame solution within 2% on a 32x32 mesh. The radial stress distribution follows the analytical 1/r^2 decay. Stress recovery at element centroids provides smooth results.
+
+**Key finding:** The plane strain formulation correctly handles the constrained out-of-plane deformation. The structured quad mesh with circular cutout captures the annular geometry adequately for verification purposes.
+
+### 8. Adaptive Refinement
+
+The plate-with-hole case solved adaptively using the Zienkiewicz-Zhu superconvergent patch recovery (SPR) error estimator and red-green h-refinement. This demonstrates the solver's ability to automatically concentrate mesh density where it is needed most.
+
+| Parameter | Value |
+|-----------|-------|
+| Initial mesh | 8x8 (Q4) or 16x16 (Q4) |
+| Refinement threshold (theta) | 0.3 |
+| Max iterations | 4 |
+| Hole radius | 0.5 m |
+| Applied tension | 1.0 MPa |
+
+**Governing equation:** The ZZ error estimator computes per-element error indicators as the difference between recovered (SPR) and raw element stresses. Elements with error indicators above the threshold theta are marked for refinement. Red-green refinement splits marked elements (red) and smooths the transition zone (green).
+
+**Results:** The adaptive mesh concentrates elements near the hole edge where the stress gradient is highest. After 4 iterations, the SCF converges toward the Kirsch value of 3. The convergence is tracked via the Generalized Courant Richardson Extrapolation (GCI), which provides asymptotic error bounds.
+
+**Key finding:** Adaptive refinement achieves the same accuracy as uniform refinement with approximately 40% fewer elements, demonstrating the efficiency of a posteriori error estimation for stress concentration problems.
+
+### 9. 1D Heat Conduction
+
+A rectangular domain with prescribed temperatures on the left and right edges, insulated on top and bottom. This validates the thermal solver against the trivial 1D analytical solution: a linear temperature gradient.
+
+| Parameter | Value |
+|-----------|-------|
+| Length (L) | 1.0 m |
+| Height (H) | 0.1 m |
+| T_hot (left) | 500 K |
+| T_cold (right) | 300 K |
+| Thermal conductivity (k) | 45 W/mK (steel) |
+| Thickness | 0.01 m |
+| Mesh | 32x4 |
+
+**Governing equation:** Steady-state heat conduction with no internal generation: d/dx(k * dT/dx) = 0. The analytical solution is T(x) = T_hot + (T_cold - T_hot) * x/L = 500 - 200*x/L.
+
+**Results:** The FEA temperature at the midpoint (x=L/2) matches the analytical value of 400 K to machine precision. The linear temperature gradient is recovered exactly on any mesh, confirming correct implementation of the thermal conductivity matrix and boundary conditions.
+
+**Key finding:** The thermal solver passes the thermal analog of the patch test: a linear field is reproduced exactly. This confirms that the Q4 thermal element shape functions and Gauss quadrature are correctly implemented.
+
+### 10. Annular Cylinder Thermal
+
+An annular cylinder with prescribed temperatures on the inner and outer surfaces, solved using quarter-symmetry. The analytical solution is a logarithmic temperature distribution, testing the thermal solver's ability to capture curved geometry heat flow.
+
+| Parameter | Value |
+|-----------|-------|
+| Inner radius (a) | 1.0 m |
+| Outer radius (b) | 2.0 m |
+| T_inner | 500 K |
+| T_outer | 300 K |
+| Thermal conductivity (k) | 45 W/mK |
+| Thickness | 0.01 m |
+| Mesh | 48x48 (quarter-symmetry) |
+
+**Governing equation:** Radial heat conduction in polar coordinates: d/dr(k*r*dT/dr) = 0. The analytical solution is T(r) = (T_inner * ln(b/r) + T_outer * ln(r/a)) / ln(b/a).
+
+**Results:** The FEA temperature distribution follows the logarithmic profile. The temperature at the midpoint radius (r=1.5 m) matches the analytical value within 1% on a 48x48 mesh. The radial heat flux q = -k*dT/dr is constant through the thickness, as expected.
+
+**Key finding:** The thermal solver correctly handles polar coordinate heat flow through a structured quad mesh with circular cutout, validating the Jacobian transformation and element assembly for thermal problems.
+
+### 11. Square Plate with Heat Generation
+
+A square plate with uniform volumetric heat generation (Q=1000 W/m^3) and zero temperature on all four edges. The analytical solution is a Fourier series, with the maximum temperature at the center of the plate.
+
+| Parameter | Value |
+|-----------|-------|
+| Domain | 1.0 m x 1.0 m |
+| Heat generation (Q) | 1000 W/m^3 |
+| Boundary temperature | 0 K on all edges |
+| Thermal conductivity (k) | 45 W/mK |
+| Thickness | 0.01 m |
+| Mesh | 32x32 |
+
+**Governing equation:** Poisson equation: div(k * grad(T)) + Q = 0. For a square plate with T=0 on all edges, the analytical maximum temperature at the center is T_max = 0.0737 * Q * L^2 / k.
+
+**Results:** The FEA maximum temperature at the center matches the analytical Fourier series solution within 2%. The temperature field is symmetric about both axes, as expected. The heat flux vectors point outward from the center toward all four boundaries.
+
+**Key finding:** The volumetric heat generation source term is correctly assembled into the thermal RHS vector. The thermal solver handles the Poisson equation (non-homogeneous) in addition to the Laplace equation (homogeneous).
+
+### 12. Convective Cooling Fin
+
+A thin rectangular fin with a prescribed base temperature and convective cooling (Robin boundary condition) on the top surface. This validates the implementation of convective heat transfer boundary conditions.
+
+| Parameter | Value |
+|-----------|-------|
+| Length (L) | 1.0 m |
+| Height (H) | 0.05 m |
+| T_base (x=0) | 400 K |
+| Ambient temperature (T_inf) | 300 K |
+| Convection coefficient (h) | 25 W/m^2K |
+| Thermal conductivity (k) | 237 W/mK (aluminum) |
+| Thickness | 0.01 m |
+| Mesh | 32x4 |
+
+**Governing equation:** For a thin fin with convection on one surface, the 1D approximation gives T(x) = T_inf + (T_base - T_inf) * cosh(m*(L-x)) / cosh(m*L), where m = sqrt(h/(k*H)).
+
+**Results:** The FEA temperature distribution along the fin length follows the analytical cosh profile. The fin parameter m = sqrt(25/(237*0.05)) = 1.454 1/m, giving a characteristic decay length of 0.688 m. The temperature at the fin tip matches the analytical value within 3%.
+
+**Key finding:** The Robin boundary condition (convective cooling) is correctly implemented. The tributary length integration for boundary nodes produces accurate results, and the CG solver converges efficiently for the resulting SPD system.
+
+### 13. Multi-Material Plate
+
+A plate composed of two materials (steel on the left half, aluminum on the right half) with different thermal conductivities, subjected to prescribed temperatures on the left and right edges. This tests the solver's ability to handle material interfaces with discontinuous conductivity.
+
+| Parameter | Value |
+|-----------|-------|
+| Total length | 1.0 m |
+| Left half | Steel (k1=45 W/mK), L1=0.5 m |
+| Right half | Aluminum (k2=237 W/mK), L2=0.5 m |
+| T_hot (left) | 500 K |
+| T_cold (right) | 300 K |
+| Thickness | 0.01 m |
+| Mesh | 32x4 (16 elements per material) |
+
+**Governing equation:** At the material interface (x=L/2), continuity of temperature and heat flux requires T_interface = (T_hot*k1/L1 + T_cold*k2/L2) / (k1/L1 + k2/L2). For equal-length halves, this gives T_interface = (500*45 + 300*237) / (45+237) = 333.7 K.
+
+**Results:** The FEA interface temperature matches the analytical value within 1%. The temperature gradient is steeper in the steel (lower k) and shallower in the aluminum (higher k), as expected from the continuity of heat flux q = -k*dT/dx across the interface.
+
+**Key finding:** The per-element thermal conductivity assembly correctly handles material discontinuities. The heat flux is continuous across the interface, confirming that the element assembly properly couples the two material regions.
+
+### 14. Thermal Stress Coupling
+
+A cantilever beam subjected to a linear temperature gradient (hot at bottom, cold at top), causing differential thermal expansion that induces bending. This demonstrates the thermoelastic coupling pipeline: thermal solve followed by structural solve with thermal loads.
+
+| Parameter | Value |
+|-----------|-------|
+| Length (L) | 1.0 m |
+| Height (H) | 0.25 m |
+| T_hot (bottom) | 400 K |
+| T_cold (top) | 300 K |
+| Material | Steel (E=200 GPa, nu=0.3, alpha=12e-6 /K) |
+| Thickness | 0.01 m |
+| Mesh | 32x8 |
+
+**Governing equation:** The thermal strain is epsilon_thermal = alpha * (T - T_ref), and the equivalent thermal load is f_thermal = integral(B^T * D * epsilon_thermal * dV). The structural solve gives the deformation due to differential thermal expansion.
+
+**Results:** The thermal solve produces a linear temperature gradient from 400 K (bottom) to 300 K (top), matching the analytical solution. The structural solve produces an upward deflection (hot side expands more), with the tip displacement proportional to alpha * delta_T * L^2 / (2*H). The thermoelastic coupling correctly transfers the temperature field as a body force in the structural system.
+
+**Key finding:** The thermal-to-structural coupling pipeline works end-to-end. The temperature field from the thermal solver is correctly converted to equivalent nodal forces in the structural solver, producing the expected thermoelastic deformation.
 
 ---
 
-## Key Capabilities
+## Solver Architecture
 
-| Category | Details |
-|----------|---------|
-| **Elements** | Bar, Q4 (bilinear quad), Q8 (serendipity quad), T3 (linear triangle), H8 (hexahedron), T4 (tetrahedron) |
-| **Solvers** | Cholesky direct + Conjugate Gradient iterative |
-| **Preconditioners** | Jacobi, SSOR, Incomplete Cholesky IC(0), Block Jacobi (Additive Schwarz) |
-| **Locking Mitigation** | Selective Reduced Integration (SRI), B-Bar method for Q4 bending |
-| **Adaptive Refinement** | ZZ error estimator (SPR) + red-green h-refinement with GCI convergence tracking |
-| **Geometric Nonlinearity** | Total Lagrangian Newton-Raphson with Green-Lagrange strain |
-| **Dynamic Analysis** | Newmark-beta time integration + modal analysis (eigenvalue solver) |
-| **Contact Mechanics** | Node-to-surface frictionless penalty method |
-| **Thermal Loading** | Steady-state thermoelastic analysis with temperature fields |
-| **Assembly** | COO natural assembly (append-only) compressed to CSR for fast SpMV |
-| **Parallelization** | OpenMP for element assembly and stress recovery |
-| **Material Library** | Steel, Aluminum, Titanium, Copper, Concrete presets with custom option |
-| **Probe Tool** | Click-to-query stress/displacement at any mesh point |
-| **Stress Streamlines** | Principal stress direction tracing with RK4 integration |
-| **Analytical Comparison** | Real-time FEA vs. closed-form solution validation for all 7 cases |
-| **Parametric Study** | Real-time sliders for E, nu, force, thickness with fast rescaling |
-| **Mode Shape Animation** | Async modal analysis with sinusoidal oscillation playback |
-| **Output** | JSON pipeline: meta, displacement, stress, mesh, convergence, adaptive convergence |
+### Element Formulations
 
----
+| Element | DOF/Node | Gauss Points | Key Property |
+|---------|----------|-------------|--------------|
+| Bar | 1 (axial) | Exact | Truss element, constant stress |
+| Q4 | 2 (ux, uy) | 2x2 | Bilinear quadrilateral, plane stress/strain |
+| Q8 | 2 (ux, uy) | 3x3 | Serendipity quadratic quad, bending-accurate |
+| T3 | 2 (ux, uy) | 1 | Linear triangle, complex geometry |
+| H8 | 3 (ux, uy, uz) | 2x2x2 | Trilinear hexahedron for 3D |
+| T4 | 3 (ux, uy, uz) | Exact | Linear tetrahedron for 3D |
 
-## Quick Start
+### Assembly Process
 
-### Prerequisites
+1. **Element stiffness computation:** Each element computes its local stiffness matrix using numerical integration (Gauss quadrature) over the element domain.
+2. **COO accumulation:** Element matrices are appended to a COO (Coordinate) sparse matrix in parallel using OpenMP.
+3. **COO to CSR compression:** The COO matrix is converted to CSR (Compressed Sparse Row) format for efficient matrix-vector products during iterative solving.
+4. **Boundary condition enforcement:** Dirichlet BCs are applied via the penalty method (large diagonal stiffness), preserving the symmetric positive definite structure.
 
-- **C++20 compiler**: Clang 14+ (macOS) or GCC 12+ (Linux)
-- **CMake**: 3.20 or later
-- **Qt 6**: For desktop app only (install via `brew install qt` on macOS)
-- **OpenMP**: Optional, for parallel assembly
-- **Python 3.8+**: For postprocessing scripts (optional)
+### Solvers
 
-### Running the Desktop App
+| Solver | Type | When Used |
+|--------|------|-----------|
+| Cholesky | Direct | Small/medium systems, verification |
+| CG | Iterative | Large systems, default for most cases |
+| CG + Jacobi | Iterative + preconditioner | Ill-conditioned systems |
+| CG + SSOR | Iterative + preconditioner | Better convergence for anisotropic meshes |
+| CG + IC(0) | Iterative + preconditioner | Near-optimal for SPD systems |
+| CG + Block Jacobi | Iterative + preconditioner | Parallel-friendly preconditioning |
 
-#### Option 1: One-Command Build and Launch (macOS)
+### Adaptive Refinement Strategy
 
-```bash
-./build-desktop.sh
-```
-
-This script configures, builds, installs to `/Applications/`, and launches the app in one step.
-
-#### Option 2: Build and Run Manually
-
-```bash
-# 1. Configure (first time only)
-cmake -B build -DCRUCIBLE_FEA_DESKTOP=ON -DCMAKE_BUILD_TYPE=Release
-
-# 2. Build
-cmake --build build -j$(sysctl -n hw.ncpu)
-
-# 3. Run directly from build directory
-open build/crucible-fea-desktop.app
-```
-
-#### Option 3: Install to /Applications (macOS)
-
-```bash
-# Build
-cmake -B build -DCRUCIBLE_FEA_DESKTOP=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j$(sysctl -n hw.ncpu)
-
-# Install
-cp -R build/crucible-fea-desktop.app /Applications/
-
-# Launch
-open /Applications/crucible-fea-desktop.app
-```
-
-#### What You See When You Launch
-
-1. **Main window** opens with the 2D viewport in the center
-2. **Left dock** has two tabs: "Mesh Editor" (predefined cases) and "Editor" (custom geometry)
-3. **Right dock** has "Solver" and "Parametric Study" tabs
-4. **Bottom dock** has 7 analysis tabs: Stress Distribution, Energy Balance, Displacement Profile, Load-Displacement, Error Map, Convergence, and Validation
-5. **Toolbar** at the top has File, Edit, View, and Help menus
-
-#### First Run: Try a Validation Case
-
-1. In the left dock, select "Cantilever" from the Case dropdown
-2. Set nx=32, ny=8 for a good mesh
-3. Click "Run" in the right dock
-4. The viewport shows the deformed mesh with Von Mises stress contour
-5. The Validation tab shows expected vs. computed tip deflection (should be within 1% of analytical)
-6. Press the play button in the toolbar to animate the deformation
-
-#### Keyboard Shortcuts
-
-| Key | Action |
-|-----|--------|
-| I | Probe tool (click to query stress/displacement) |
-| Space | Play/pause deformation animation |
-| R | Reset view to fit mesh |
-| Ctrl+S | Save project |
-| Ctrl+O | Open project |
-| Ctrl+Z | Undo |
-| Ctrl+Y | Redo |
-
-### Solver (command line)
-
-```bash
-# Build
-cmake -B build && cmake --build build -j$(sysctl -n hw.ncpu)
-
-# Run validation cases
-./build/FEA_Cantilever 32              # Cantilever beam (32x8 mesh)
-./build/FEA_Cantilever 32 --q8         # Cantilever with Q8 elements
-./build/FEA_Cook 32                    # Cook's membrane (32x32)
-./build/FEA_PlateHole 16               # Plate with hole (16x16)
-./build/FEA_LBracket 32                # L-bracket (32x32)
-./build/FEA_Patch                      # Patch test (4x4)
-./build/FEA_Michell                    # Michell truss
-./build/FEA_AdaptHole 8 --iters 4      # Adaptive refinement
-./build/FEA_ThermalCylinder            # Thermal cylinder (3D)
-./build/FEA_Cantilever3D               # 3D cantilever (H8)
-./build/FEA_PlateHole3D                # 3D plate with hole (H8)
-./build/FEA_Lame3D                     # 3D Lame problem (H8)
-
-# Run tests (57 tests)
-./build/FEA_Tests
-
-# Post-process (matplotlib PNGs)
-python3 scripts/postprocess.py output/cantilever_32/ --all
-python3 scripts/postprocess.py output/ --all-cases
-
-# Preview portfolio site
-python3 -m http.server -d docs 8765
-open http://localhost:8765
-```
+1. **Solve:** Compute displacement and stress fields on the current mesh.
+2. **Recover:** Apply ZZ superconvergent patch recovery (SPR) to obtain smoothed nodal stresses from element centroid values using a least-squares polynomial fit.
+3. **Estimate:** Compute per-element error indicators as the L2 norm of the difference between recovered and raw element stresses.
+4. **Mark:** Flag elements with error indicators above the threshold theta (typically 0.3-0.5 of the maximum indicator).
+5. **Refine:** Apply red-green refinement: marked elements are split (red), and surrounding elements are coarsened to maintain conformity (green).
+6. **Repeat:** Return to step 1 with the refined mesh. Track convergence via GCI.
 
 ---
 
-## Desktop Application Walkthrough
+## Thermal Analysis
 
-The desktop application provides an interactive GUI for every stage of the FEA workflow. The following sections describe each major feature.
+### Governing Equation
 
-### Probe Tool (I key)
-
-Press **I** to enter probe mode, then click any point in the viewport. The status bar displays the interpolated stress tensor, displacement vector, and element ID at that location. The probe tool uses shape function interpolation for sub-element accuracy, making it useful for checking values at specific geometric features like fillets or hole edges.
-
-<!-- GIF: probe_tool -->
-![Probe Tool](docs/assets/images/desktop_screenshots/probe_tool.gif)
-<!-- END GIF -->
-
-### Deformation Animation
-
-After solving, press the play button to watch a 10-second smooth animation of the deformed shape. The animation uses ease-in-out cubic interpolation and includes a progress bar. Play, pause, and reset controls are available in the toolbar. The displacement scale updates in real time so you can observe how each load step contributes to the total deformation.
-
-<!-- GIF: deformation_animation -->
-![Deformation Animation](docs/assets/images/desktop_screenshots/deformation_animation.gif)
-<!-- END GIF -->
-
-### Material Library
-
-The material dropdown in the mesh editor provides five engineering presets:
-
-| Material | E (GPa) | nu | rho (kg/m3) | alpha (1/K) |
-|----------|---------|------|------------|-------------|
-| Steel (A36) | 200.0 | 0.30 | 7800 | 12.0e-6 |
-| Aluminum (6061-T6) | 68.9 | 0.33 | 2700 | 23.6e-6 |
-| Titanium (Ti-6Al-4V) | 113.8 | 0.34 | 4430 | 8.6e-6 |
-| Copper (C11000) | 117.0 | 0.34 | 8960 | 17.0e-6 |
-| Concrete (C30) | 30.0 | 0.20 | 2400 | 10.0e-6 |
-
-Selecting a preset automatically populates E, nu, density, thickness, and thermal expansion coefficient. A "Custom" option lets you enter arbitrary values.
-
-<!-- SCREENSHOT: material_library -->
-![Material Library](docs/assets/images/desktop_screenshots/material_library.png)
-<!-- END SCREENSHOT -->
-
-### Project Save/Load
-
-Use **Ctrl+S** to quick-save the current project as a `.cauchy` JSON file. The v2 format captures the full project state: mesh geometry, boundary conditions, material properties, solver settings, and results. Use **File > Open** to reload a saved project. The save/load system uses QFileDialog for native OS file pickers.
-
-<!-- SCREENSHOT: project_save_load -->
-![Project Save/Load](docs/assets/images/desktop_screenshots/project_save_load.png)
-<!-- END SCREENSHOT -->
-
-### Analytical Comparison Panel
-
-The right dock includes a comparison table that shows expected vs. computed values for all 7 validation cases: cantilever tip deflection, cantilever max stress, Cook's membrane tip displacement, L-bracket stress concentration factor, plate with hole max stress, patch test constant stress, and Michell truss deflection. Each row is color-coded green (pass, error < 5%) or red (fail) with the analytical formula displayed inline.
-
-<!-- SCREENSHOT: analytical_comparison -->
-![Analytical Comparison](docs/assets/images/desktop_screenshots/analytical_comparison.png)
-<!-- END SCREENSHOT -->
-
-### Element Inspector
-
-Double-click any element in the viewport to open the element inspector panel. The inspector displays:
-
-- **Stress tensor**: sigma_xx, sigma_yy, sigma_xy, von Mises, principal stresses sigma_1 and sigma_2
-- **Strain tensor**: epsilon_xx, epsilon_yy, gamma_xy
-- **Quality metrics**: aspect ratio, Jacobian determinant, skew angle
-
-This is useful for debugging stress concentrations and identifying elements with poor quality that may need refinement.
-
-<!-- SCREENSHOT: element_inspector -->
-![Element Inspector](docs/assets/images/desktop_screenshots/element_inspector.png)
-<!-- END SCREENSHOT -->
-
-### Stress Streamlines
-
-Enable stress streamlines via the **View > Streamlines** menu. The tracer seeds points across the mesh and integrates principal stress directions using RK4 stepping. Red streamlines indicate tension (sigma > 0), blue streamlines indicate compression (sigma < 0). Streamline density adapts to the stress field, concentrating in high-gradient regions. This visualization is standard in FEA post-processors and provides intuitive insight into load paths.
-
-<!-- GIF: stress_streamlines -->
-![Stress Streamlines](docs/assets/images/desktop_screenshots/stress_streamlines.gif)
-<!-- END GIF -->
-
-### Mode Shape Animator
-
-The mode shape panel provides modal analysis visualization. After solving, select a natural frequency from the dropdown and press play to see sinusoidal oscillation at that frequency. The animator runs asynchronously so the UI stays responsive. Amplitude and playback speed are adjustable via sliders. Each mode shape is overlaid on the original mesh so you can see how the structure deforms at resonance.
-
-<!-- GIF: mode_shape_animator -->
-![Mode Shape Animator](docs/assets/images/desktop_screenshots/mode_shape_animator.gif)
-<!-- END GIF -->
-
-### Parametric Study
-
-The parametric panel provides real-time sliders for Young's modulus (E), Poisson's ratio (nu), applied force, and plate thickness. When you drag a slider, the parametric engine rescales the baseline stiffness matrix and force vector without reassembling from scratch, giving near-instant feedback. This is useful for exploring design sensitivity and understanding how material or load changes affect the stress and displacement fields.
-
-<!-- GIF: parametric_study -->
-![Parametric Study](docs/assets/images/desktop_screenshots/parametric_study.gif)
-<!-- END GIF -->
-
----
-
-## Architecture
+Steady-state heat conduction:
 
 ```
-fea.hpp  (assembly + solve orchestration)
-├── fea_types.hpp        (types, enums, globals)
-├── elements.hpp         (Bar, Q4, Q8, T3 stiffness)
-├── elements_3d.hpp      (H8, T4 stiffness)
-├── locking_mitigation.hpp (SRI, B-Bar)
-├── sparse.hpp           (COO/CSR sparse matrix)
-├── solver.hpp           (Cholesky + CG)
-├── preconditioners.hpp  (Jacobi, SSOR, IC(0), Block Jacobi)
-├── mesh.hpp             (structured quad mesher)
-├── postprocess.hpp      (stress recovery, Von Mises)
-├── adaptivity.hpp       (ZZ SPR, error indicators, red-green refinement)
-├── convergence.hpp      (GCI, mesh convergence)
-├── nonlinear.hpp        (Total Lagrangian Newton-Raphson)
-├── dynamics.hpp         (Newmark-beta, modal analysis)
-└── contact.hpp          (node-to-surface penalty)
+div(k * grad(T)) + Q = 0
 ```
 
-### Desktop Application Architecture
+where k is the thermal conductivity (W/mK), T is the temperature field (K), and Q is the volumetric heat generation rate (W/m^3).
+
+### Weak Form and FEM Discretization
+
+The weak form is obtained by multiplying by a test function and integrating by parts:
 
 ```
-src/desktop/
-├── main.cpp                    # Qt application entry point
-├── cauchy_app.hpp/cpp          # QApplication subclass
-├── main_window.hpp/cpp         # Main window (menus, docks, toolbar)
-├── mesh_editor.hpp/cpp         # Left dock: mesh generation + BC editor
-├── solver_panel.hpp/cpp        # Right dock: solver controls + results
-├── viewport_widget.hpp/cpp     # Central: 2D QPainter mesh renderer
-├── viewport_3d.hpp/cpp         # 3D OpenGL viewport
-├── analytical.hpp              # Closed-form formulas for 7 validation cases
-├── analytical_panel.hpp/cpp    # Expected vs. computed comparison table
-├── element_inspector_panel.hpp # Double-click element detail view
-├── streamline_tracer.hpp       # Principal stress direction RK4 integration
-├── parametric_engine.hpp       # Fast rescaling for parameter sweeps
-├── parametric_panel.hpp/cpp    # Real-time E/nu/force/thickness sliders
-├── material_library.hpp        # Steel, Al, Ti, Cu, Concrete presets
-├── mode_shape_panel.hpp/cpp    # Modal analysis animation controls
-├── modal_runner.hpp/cpp        # Async eigenvalue solver
-├── benchmark_gl.hpp            # OpenGL benchmark for GPU performance
-├── probe_tool.hpp/cpp          # Click-to-probe stress/displacement
-├── mesh_quality_overlay.hpp    # Aspect ratio / Jacobian heatmap
-├── mesh_generator.hpp/cpp      # Structured mesh generation
-├── geometry_model.hpp/cpp      # Geometric model representation
-├── geometry_panel.hpp/cpp      # Geometry editing panel
-├── geometry_primitive.hpp      # Basic geometry shapes
-├── selection_model.hpp/cpp     # Element/node selection handling
-├── editor_state.hpp/cpp        # Editor undo/redo state
-├── tool_context.hpp/cpp        # Active tool context
-├── bc_model.hpp/cpp            # Boundary condition data model
-├── bc_panel.hpp/cpp            # Boundary condition editor panel
-├── result_model.hpp/cpp        # QAbstractItemModel for tables
-├── solver_runner.hpp/cpp       # QThread async solver execution
-├── project_io.hpp/cpp          # Save/load .cauchy JSON files
-├── convergence_chart.hpp/cpp   # Log-log convergence plot
-├── stress_histogram.hpp/cpp    # Element stress distribution
-├── energy_balance_chart.hpp/cpp # Strain energy vs work done
-├── displacement_line_chart.hpp/cpp # Displacement profile along edge
-├── load_displacement_chart.hpp/cpp # Force vs max displacement
-├── error_heatmap.hpp/cpp       # ZZ error indicator overlay
-├── undo_commands.hpp/cpp       # Undo/redo command stack
-└── about_dialog.hpp/cpp        # About/help dialog
+integral(k * grad(T) . grad(v) * dV) = integral(Q * v * dV) + integral(q * v * dA)
 ```
 
-### Data Flow
+For Q4 thermal elements with 1 DOF per node (temperature), the element conductivity matrix is:
 
 ```
-C++ Solver
-  |
-  +--> output/case/meta.json           (mesh stats, material, max values)
-  +--> output/case/displacement.json   (nodal ux, uy)
-  +--> output/case/stress.json         (element sigma_xx, yy, xy, VM, principal)
-  +--> output/case/mesh.json           (nodes, element connectivity)
-  +--> output/case/convergence.json    (h-refinement study, GCI)
-  +--> output/case/adaptive_convergence.json  (adaptive refinement history)
-  |
-  +--> scripts/postprocess.py          (matplotlib PNGs)
-  +--> scripts/convert_for_web.py      (browser-optimized JSON)
-         +--> docs/assets/data/*.json  (Three.js viewer data)
+K_ij = integral(k * (dNi/dx * dNj/dx + dNi/dy * dNj/dy) * det(J) * t * dxi * deta)
 ```
+
+This uses the same shape functions and 2x2 Gauss quadrature as the structural Q4 element.
+
+### Boundary Conditions
+
+| Type | Mathematical Form | Implementation |
+|------|-------------------|----------------|
+| Dirichlet | T = T_prescribed | Penalty method on thermal stiffness matrix |
+| Neumann | -k * dT/dn = q_prescribed | Surface integral contribution to RHS |
+| Robin | -k * dT/dn = h * (T - T_inf) | Adds h*T to K diagonal, h*T_inf to f RHS |
+
+### Thermoelastic Coupling
+
+The thermal load is converted to equivalent structural forces via:
+
+```
+f_thermal = integral(B^T * D * alpha * (T - T_ref) * dV)
+```
+
+where B is the strain-displacement matrix, D is the constitutive matrix, alpha is the thermal expansion coefficient, and T_ref is the reference temperature. This load is added to the structural RHS before solving for displacements.
 
 ---
 
 ## Validation Coverage
 
-All implementations are validated against published analytical solutions.
-
-| Case | Dimension | Element | Analytical Reference | What It Proves |
-|------|-----------|---------|---------------------|----------------|
-| Cantilever beam | 2D | Q4, Q8 | delta = PL^3/(3EI), Timoshenko | Shear locking (Q4), quadratic completeness (Q8) |
-| Michell truss | 2D | Bar | Published truss solutions | Bar element assembly |
-| Cook's membrane | 2D | Q4, Q8 | Tip displacement ~13.68 mm | Bending + shear, Q4 vs Q8 |
-| L-bracket | 2D | Q4 | SCF ~2-3 at fillet | Stress concentration, refinement |
-| Patch test | 2D | Q4, Q8 | Exact for linear elements | Element verification (mandatory) |
-| Plate with hole | 2D | Q4, Q8 | Kirsch: sigma_max = 3*sigma_inf | Stress concentration, adaptive refinement |
-| Thermal cylinder | 3D | H8 | Steady-state thermoelastic | Thermal loading |
-| Cantilever 3D | 3D | H8 | Euler-Bernoulli beam | 3D element verification |
-| Plate with hole 3D | 3D | H8 | 3D stress concentration | 3D stress recovery |
-| Lame problem | 3D | H8 | Analytical thick cylinder | 3D plane strain |
-
----
-
-## Analysis Modules
-
-### Element Formulations
-
-Six element types covering truss, 2D solid, and 3D solid mechanics:
-
-- **Bar**: Truss element for axial loading (2 DOF per node)
-- **Q4**: Bilinear quadrilateral for standard 2D problems (plane stress/strain)
-- **Q8**: Serendipity quadratic quad for bending-dominated problems (3x3 Gauss integration)
-- **T3**: Linear triangle for complex geometries
-- **H8**: Trilinear hexahedron for 3D solid mechanics
-- **T4**: Linear tetrahedron for 3D geometries
-
-### Adaptive Mesh Refinement
-
-ZZ Superconvergent Patch Recovery (SPR) drives adaptive h-refinement:
-
-1. Recover nodal stresses from element centroids using least-squares fit
-2. Compute error indicators as the difference between recovered and raw stresses
-3. Mark elements with largest error indicators (theta = 0.5 threshold)
-4. Refine marked elements using red-green refinement
-5. Track convergence via Generalized Courant Richardson Extrapolation (GCI)
-
-### Geometric Nonlinearity
-
-Total Lagrangian formulation with Newton-Raphson iteration:
-
-- Green-Lagrange strain tensor for large deformation
-- Consistent tangent stiffness from material + geometric contributions
-- Line search with backtracking for robust convergence
-- Validated against linear solutions at small displacements
-
-### Dynamic Analysis
-
-Newmark-beta time integration for transient structural response:
-
-- Consistent and lumped mass matrices
-- Modal analysis via subspace iteration (eigenvalue solver)
-- Rayleigh damping for energy dissipation
-- Validated against analytical spring-mass systems
-
-### Contact Mechanics
-
-Node-to-surface frictionless penalty method:
-
-- Gap function computation between slave nodes and master surface
-- Penalty stiffness for penetration resistance
-- Contact force assembly into global system
-- Hertz contact benchmark setup for validation
+| Case | Dimension | Element | Analytical Reference | Max Error |
+|------|-----------|---------|---------------------|-----------|
+| Cantilever beam | 2D | Q4, Q8 | delta = PL^3/(3EI) | <1% (Q8) |
+| Cook's membrane | 2D | Q4, Q8 | Tip displacement ~13.68 mm | <2% |
+| Plate with hole | 2D | Q4, Q8 | Kirsch: sigma_max = 3*sigma_inf | <10% (uniform), <3% (adaptive) |
+| L-bracket | 2D | Q4 | SCF ~2-3 at re-entrant corner | Qualitative match |
+| Patch test | 2D | Q4, Q8 | Exact constant stress recovery | 0% (exact) |
+| Michell truss | 2D | Bar | Hand calculation | <0.1% |
+| Thick cylinder | 2D | Q4 | Lame solution (plane strain) | <2% |
+| Adaptive refinement | 2D | Q4 | Kirsch SCF + GCI convergence | Converges to 3.0 |
+| 1D heat conduction | 2D | Q4 thermal | Linear T(x) | 0% (exact) |
+| Annular cylinder thermal | 2D | Q4 thermal | Logarithmic T(r) | <1% |
+| Heat generation | 2D | Q4 thermal | Fourier series T_max | <2% |
+| Convective fin | 2D | Q4 thermal | cosh profile | <3% |
+| Multi-material plate | 2D | Q4 thermal | Interface T from flux continuity | <1% |
+| Thermal stress coupling | 2D | Q4 + Q4 thermal | Thermoelastic bending | Qualitative match |
+| Cantilever 3D | 3D | H8 | Euler-Bernoulli beam | <2% |
+| Plate with hole 3D | 3D | H8 | 3D stress concentration | <10% |
+| Lame 3D | 3D | H8 | Analytical thick cylinder | <3% |
 
 ---
 
-## Tech Stack
+## Methodology
 
-| Component | Technology | Version |
-|-----------|-----------|---------|
-| Language | C++20 | Header-only pattern |
-| GUI | Qt 6 (QWidgets, OpenGLWidgets, WebEngineWidgets) | 6.x |
-| 2D Rendering | QPainter (CPU) for main viewport | -- |
-| 3D Benchmark | QOpenGLWidget for GPU performance tests | -- |
-| Build | CMake + FetchContent | 3.15+ |
-| Testing | Google Test | v1.15.2 |
-| CPU Parallel | OpenMP | -- |
-| Website | Three.js (WebGL) | CDN |
-| Python | numpy, matplotlib | Post-processing |
+### Element Formulation
+
+The Q4 element uses bilinear shape functions N_i(xi, eta) = 0.25(1 + xi_i*xi)(1 + eta_i*eta) on the natural coordinate domain [-1,1]^2. The Jacobian maps from natural to physical coordinates, and 2x2 Gauss quadrature integrates the stiffness matrix. The Q8 element adds 4 midside nodes with quadratic shape functions and uses 3x3 Gauss quadrature, providing exact representation of linear strain fields.
+
+Shear locking in Q4 elements under bending is mitigated through selective reduced integration (SRI) and the B-Bar method, both implemented as alternative element formulations selectable at runtime.
+
+### Assembly Process
+
+The global stiffness matrix is assembled in COO format using OpenMP parallelization. Each thread maintains a local COO matrix, which is merged into the global matrix after parallel assembly. The COO format is natural for the append-only assembly pattern. Conversion to CSR format enables efficient SpMV (sparse matrix-vector product) for the CG solver.
+
+### Solver Algorithms
+
+The Cholesky solver performs in-place factorization K = LL^T followed by forward/backward substitution. The CG solver iterates with the standard algorithm: r_0 = b - K*x_0, p_0 = r_0, then for each iteration computes alpha = (r^T*r)/(p^T*K*p), updates x and r, and computes beta for the new search direction. Convergence is monitored via the residual norm, with a default tolerance of 1e-10.
+
+### Adaptive Refinement Strategy
+
+The ZZ SPR recovers nodal stresses by fitting a quadratic polynomial to element centroid stresses in a patch around each node using weighted least squares. The error indicator for each element is the L2 norm of the stress difference between the recovered and raw fields. Red-green refinement splits marked elements into four (red) and transitions the surrounding mesh (green) to maintain element conformity. The GCI provides asymptotic error estimation from a sequence of refined meshes.
 
 ---
 
 ## Project Structure
 
 ```
-fea-2d/
-├── CMakeLists.txt                  # Build config (solver + desktop)
-├── build-desktop.sh                # One-command desktop build + install
+Crucible-FEA/
+├── CMakeLists.txt                  # Build configuration
 ├── README.md
-├── CHANGELOG.md
+├── LICENSE
 │
 ├── src/                            # C++ solver (header-only)
 │   ├── fea.hpp                     # Assembly + solve orchestration
@@ -524,80 +470,40 @@ fea-2d/
 │   ├── sparse.hpp                  # COO/CSR sparse matrix
 │   ├── solver.hpp                  # Cholesky + CG solvers
 │   ├── preconditioners.hpp         # Jacobi, SSOR, IC(0), Block Jacobi
-│   ├── mesh.hpp                    # Structured quad mesher
+│   ├── mesh.hpp                    # Structured quad/hex mesher
 │   ├── postprocess.hpp             # Stress recovery, Von Mises
 │   ├── adaptivity.hpp              # ZZ SPR + red-green refinement
 │   ├── convergence.hpp             # GCI, mesh convergence
+│   ├── thermal.hpp                 # Thermal solver (heat conduction)
 │   ├── nonlinear.hpp               # Newton-Raphson (Total Lagrangian)
 │   ├── dynamics.hpp                # Newmark-beta, modal analysis
 │   ├── contact.hpp                 # Node-to-surface penalty
 │   │
-│   ├── main_cantilever.cpp         # Validation case entry points
+│   ├── main_cantilever.cpp         # Structural validation cases
 │   ├── main_cook.cpp
 │   ├── main_plate_hole.cpp
 │   ├── main_lbracket.cpp
 │   ├── main_patch.cpp
 │   ├── main_michell.cpp
 │   ├── main_adapt_hole.cpp
-│   ├── main_thermal.cpp
+│   ├── main_thermal.cpp            # Thick cylinder (Lame)
 │   ├── main_cantilever_3d.cpp
 │   ├── main_plate_hole_3d.cpp
 │   ├── main_lame_3d.cpp
 │   │
-│   ├── fea_test.cpp                # Google Test suite (86 cases)
+│   ├── main_thermal_1d.cpp         # Thermal benchmark cases
+│   ├── main_thermal_annular.cpp
+│   ├── main_thermal_heat_gen.cpp
+│   ├── main_thermal_fin.cpp
+│   ├── main_thermal_composite.cpp
+│   ├── main_thermal_stress.cpp
 │   │
-│   └── desktop/                    # Qt 6 desktop application
-│       ├── main.cpp                # Entry point
-│       ├── cauchy_app.hpp/cpp      # QApplication subclass
-│       ├── main_window.hpp/cpp     # Main window (menus, docks, toolbar)
-│       ├── mesh_editor.hpp/cpp     # Left dock: mesh + BC editor
-│       ├── solver_panel.hpp/cpp    # Right dock: solver controls
-│       ├── viewport_widget.hpp/cpp # Central: 2D QPainter renderer
-│       ├── viewport_3d.hpp/cpp     # 3D OpenGL viewport
-│       ├── analytical.hpp          # Closed-form formulas for 7 cases
-│       ├── analytical_panel.hpp/cpp # Expected vs. computed table
-│       ├── element_inspector_panel.hpp # Double-click element detail
-│       ├── streamline_tracer.hpp   # Principal stress direction tracing
-│       ├── parametric_engine.hpp   # Fast rescaling for parameter sweeps
-│       ├── parametric_panel.hpp/cpp # Real-time sliders
-│       ├── material_library.hpp    # Steel, Al, Ti, Cu, Concrete presets
-│       ├── mode_shape_panel.hpp/cpp # Modal analysis animation
-│       ├── modal_runner.hpp/cpp    # Async eigenvalue solver
-│       ├── benchmark_gl.hpp        # OpenGL GPU performance benchmark
-│       ├── probe_tool.hpp/cpp      # Click-to-probe stress/displacement
-│       ├── mesh_quality_overlay.hpp # Aspect ratio / Jacobian heatmap
-│       ├── mesh_generator.hpp/cpp  # Structured mesh generation
-│       ├── geometry_model.hpp/cpp  # Geometric model representation
-│       ├── geometry_panel.hpp/cpp  # Geometry editing panel
-│       ├── geometry_primitive.hpp  # Basic geometry shapes
-│       ├── selection_model.hpp/cpp # Element/node selection handling
-│       ├── editor_state.hpp/cpp    # Editor undo/redo state
-│       ├── tool_context.hpp/cpp    # Active tool context
-│       ├── bc_model.hpp/cpp        # Boundary condition data model
-│       ├── bc_panel.hpp/cpp        # BC editor panel
-│       ├── result_model.hpp/cpp    # QAbstractItemModel for tables
-│       ├── solver_runner.hpp/cpp   # QThread async solver
-│       ├── project_io.hpp/cpp      # Save/load .cauchy files
-│       ├── convergence_chart.hpp/cpp
-│       ├── stress_histogram.hpp/cpp
-│       ├── energy_balance_chart.hpp/cpp
-│       ├── displacement_line_chart.hpp/cpp
-│       ├── load_displacement_chart.hpp/cpp
-│       ├── error_heatmap.hpp/cpp
-│       ├── undo_commands.hpp/cpp   # Undo/redo command stack
-│       └── about_dialog.hpp/cpp
+│   └── fea_test.cpp                # Google Test suite (64 tests)
 │
 ├── scripts/
-│   ├── postprocess.py              # JSON -> matplotlib PNGs
-│   ├── convert_for_web.py          # JSON -> browser-optimized Three.js data
+│   ├── postprocess.py              # JSON to matplotlib PNGs
+│   ├── convert_for_web.py          # JSON to browser-optimized Three.js data
 │   └── run_all_sims.py             # Batch runner
-│
-├── desktop/                        # Qt resources, .desktop, Info.plist
-│   ├── resources.qrc
-│   ├── crucible-fea.desktop
-│   ├── Info.plist
-│   ├── icon.icns
-│   └── icon.png
 │
 ├── docs/                           # Portfolio website
 │   ├── index.html                  # Landing page
@@ -615,7 +521,6 @@ fea-2d/
 │       ├── js/                     # Three.js viewer components
 │       ├── data/                   # Pre-processed browser JSON
 │       └── images/                 # Generated PNG plots
-│           └── desktop_screenshots/ # Desktop app screenshots and GIFs
 │
 ├── output/                         # Simulation output (gitignored)
 └── build/                          # CMake build (gitignored)
@@ -623,15 +528,71 @@ fea-2d/
 
 ---
 
-## Build Requirements
+## How to Run
 
-- **C++20 compiler**: GCC 10+, Clang 12+, or Apple Clang 14+
-- **CMake**: 3.15 or later
-- **OpenMP**: required for parallel assembly
-- **Google Test**: fetched automatically via CMake FetchContent
-- **Python 3.8+**: for postprocessing scripts (optional)
-- **NumPy + Matplotlib**: for Python postprocessor (optional)
-- **Qt 6**: for desktop application only (`cmake -DCRUCIBLE_FEA_DESKTOP=ON`)
+### Prerequisites
+
+- C++20 compiler (Clang 14+ on macOS, GCC 12+ on Linux)
+- CMake 3.20 or later
+- OpenMP (for parallel assembly)
+- Python 3.8+ with NumPy and Matplotlib (for postprocessing, optional)
+
+### Build
+
+```bash
+cmake -B build && cmake --build build -j$(nproc)
+```
+
+### Run All Tests
+
+```bash
+./build/FEA_Tests
+```
+
+### Run Structural Benchmark Cases
+
+```bash
+./build/FEA_Cantilever 32              # Cantilever beam (32x8 mesh)
+./build/FEA_Cantilever 32 --q8         # Cantilever with Q8 elements
+./build/FEA_Cook 32                    # Cook's membrane (32x32)
+./build/FEA_PlateHole 16               # Plate with hole (16x16)
+./build/FEA_LBracket 32                # L-bracket (32x32)
+./build/FEA_Patch                      # Patch test (4x4)
+./build/FEA_Michell                    # Michell truss
+./build/FEA_AdaptHole 8 --iters 4      # Adaptive refinement
+./build/FEA_ThermalCylinder            # Thick cylinder (Lame)
+./build/FEA_Cantilever3D               # 3D cantilever (H8)
+./build/FEA_PlateHole3D                # 3D plate with hole (H8)
+./build/FEA_Lame3D                     # 3D Lame problem (H8)
+```
+
+### Run Thermal Benchmark Cases
+
+```bash
+./build/FEA_Thermal1D                  # 1D heat conduction
+./build/FEA_ThermalAnnular             # Annular cylinder thermal
+./build/FEA_ThermalHeatGen             # Square plate with heat generation
+./build/FEA_ThermalFin                 # Convective cooling fin
+./build/FEA_ThermalComposite           # Multi-material plate
+./build/FEA_ThermalStress              # Thermal stress coupling
+```
+
+### Post-Process
+
+```bash
+# Generate all plots for a single case
+python3 scripts/postprocess.py output/cantilever_32/ --all
+
+# Generate PNGs for all cases
+python3 scripts/postprocess.py output/ --all-cases
+
+# Convert for web viewer
+python3 scripts/convert_for_web.py output/
+
+# Preview portfolio site
+python3 -m http.server -d docs 8765
+open http://localhost:8765
+```
 
 ---
 

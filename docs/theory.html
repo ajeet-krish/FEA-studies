@@ -13,7 +13,9 @@
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 </head>
 <body>
+
   <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+
   <div class="sidebar">
     <div class="sidebar-brand"><a href="index.html">Crucible-FEA</a></div>
     <nav class="sidebar-nav">
@@ -32,10 +34,13 @@
         <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">3D Benchmarks</div>
-        <a href="cantilever_3d.html" class="nav-item">3D Cantilever</a>
-        <a href="plate_hole_3d.html" class="nav-item">3D Plate + Hole</a>
-        <a href="lame_3d.html" class="nav-item">3D Lame Cylinder</a>
+        <div class="nav-heading">Thermal Cases</div>
+        <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
       </div>
       <div class="nav-section">
         <div class="nav-heading">Reference</div>
@@ -46,6 +51,7 @@
       </div>
     </nav>
   </div>
+
   <div class="main-content">
     <h1>Theory &amp; Methodology</h1>
     <p class="section-intro">
@@ -348,7 +354,104 @@
       are removed, and the mesh is re-conformed.
     </p>
 
-    <div class="site-footer"><p>Crucible-FEA, 2D Finite Element Structural Solver</p></div>
+    <h2>Thermal Analysis</h2>
+
+    <h3>Heat Conduction Equation</h3>
+    <p class="section-intro">
+      The steady-state heat conduction equation (Poisson equation) governs
+      temperature distribution in a domain Omega:
+    </p>
+    <div class="eq-box">
+      $$ -\nabla \cdot (k \nabla T) = q \quad \text{in } \Omega $$
+    </div>
+    <p class="section-intro">
+      where k is the thermal conductivity (W/(m*K)), T is the temperature
+      field (K or C), and q is the internal heat generation rate (W/m^3).
+    </p>
+
+    <h3>Weak Form of Heat Conduction</h3>
+    <p class="section-intro">
+      Multiply by a test function w and integrate by parts:
+    </p>
+    <div class="eq-box">
+      $$ \int_\Omega k \nabla T \cdot \nabla w \, d\Omega = \int_\Omega q \, w \, d\Omega + \int_{\Gamma_q} q_b \, w \, d\Gamma $$
+    </div>
+    <p class="section-intro">
+      where q_b is the prescribed heat flux on the Neumann boundary Gamma_q.
+      The left-hand side produces the thermal conductivity matrix K_T, and the
+      right-hand side produces the thermal load vector f_T.
+    </p>
+
+    <h3>Thermal Conductivity Matrix</h3>
+    <p class="section-intro">
+      The element thermal conductivity matrix is assembled similarly to the
+      structural stiffness matrix:
+    </p>
+    <div class="eq-box">
+      $$ K_T^e = \int_{-1}^{1} \int_{-1}^{1} B_T^T \, k \, B_T \, \det(J) \, t \, d\xi \, d\eta $$
+    </div>
+    <p class="section-intro">
+      where B_T is the thermal gradient-displacement matrix (analogous to the
+      strain-displacement matrix B in structural analysis). For Q4 elements,
+      B_T relates nodal temperatures to the temperature gradient:
+    </p>
+    <div class="eq-box">
+      $$ B_T = \begin{bmatrix} \frac{\partial N_1}{\partial x} & \frac{\partial N_2}{\partial x} & \cdots & \frac{\partial N_4}{\partial x} \\ \frac{\partial N_1}{\partial y} & \frac{\partial N_2}{\partial y} & \cdots & \frac{\partial N_4}{\partial y} \end{bmatrix} $$
+    </div>
+
+    <h3>Thermal Boundary Conditions</h3>
+    <h4>Dirichlet (Prescribed Temperature)</h4>
+    <p class="section-intro">
+      Fixed temperature on boundary Gamma_T:
+    </p>
+    <div class="eq-box">
+      $$ T = \bar{T} \quad \text{on } \Gamma_T $$
+    </div>
+
+    <h4>Neumann (Prescribed Heat Flux)</h4>
+    <p class="section-intro">
+      Prescribed heat flux on boundary Gamma_q:
+    </p>
+    <div class="eq-box">
+      $$ -k \frac{\partial T}{\partial n} = q_b \quad \text{on } \Gamma_q $$
+    </div>
+
+    <h4>Robin (Convective)</h4>
+    <p class="section-intro">
+      Convective heat transfer on boundary Gamma_h:
+    </p>
+    <div class="eq-box">
+      $$ -k \frac{\partial T}{\partial n} = h(T - T_\infty) \quad \text{on } \Gamma_h $$
+    </div>
+    <p class="section-intro">
+      where h is the convection coefficient (W/(m^2*K)) and T_inf is the
+      ambient temperature. The Robin BC adds h to the diagonal of K_T
+      and h*T_inf to the load vector for affected nodes.
+    </p>
+
+    <h3>Thermoelastic Coupling</h3>
+    <p class="section-intro">
+      Temperature changes induce thermal strains that produce stresses in
+      constrained structures. The total strain is:
+    </p>
+    <div class="eq-box">
+      $$ \varepsilon = \varepsilon_{elastic} + \varepsilon_{thermal} = D^{-1} \sigma + \alpha \Delta T \, I $$
+    </div>
+    <p class="section-intro">
+      where alpha is the coefficient of thermal expansion (/K) and Delta_T is
+      the temperature change from the reference state. The thermal load vector
+      is:
+    </p>
+    <div class="eq-box">
+      $$ f_{thermal} = \int_\Omega B^T D \alpha \Delta T \, I \, d\Omega $$
+    </div>
+    <p class="section-intro">
+      This load vector is added to the structural force vector, and the
+      combined system Ku = f + f_thermal is solved for the displacement field.
+      The resulting stresses include both mechanical and thermal contributions.
+    </p>
+
+    <div class="site-footer"><p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver</p></div>
   </div>
   <script>
     document.getElementById('sidebarToggle').addEventListener('click', function() {

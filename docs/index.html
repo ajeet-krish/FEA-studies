@@ -4,8 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Crucible-FEA: 2D Finite Element Structural Solver in C++20">
-  <title>Crucible-FEA: 2D Finite Element Structural Solver</title>
+  <meta name="description" content="Crucible-FEA: 2D Finite Element Structural and Thermal Solver in C++20">
+  <title>Crucible-FEA: 2D Finite Element Structural and Thermal Solver</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -34,10 +34,13 @@
         <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">3D Benchmarks</div>
-        <a href="cantilever_3d.html" class="nav-item">3D Cantilever</a>
-        <a href="plate_hole_3d.html" class="nav-item">3D Plate + Hole</a>
-        <a href="lame_3d.html" class="nav-item">3D Lame Cylinder</a>
+        <div class="nav-heading">Thermal Cases</div>
+        <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
       </div>
       <div class="nav-section">
         <div class="nav-heading">Reference</div>
@@ -56,386 +59,26 @@
          ================================================================ -->
 
     <section class="hero" id="overview">
-      <h1>Crucible-FEA: <span class="accent-orange">2D Finite Element</span> Structural Solver</h1>
+      <h1>Crucible-FEA: <span class="accent-orange">2D Finite Element</span> Structural and Thermal Solver</h1>
       <p class="subtitle">
-        Crucible-FEA is a custom 2D structural solver written in C++20, built from scratch to
+        Crucible-FEA is a custom 2D structural and thermal solver written in C++20, built from scratch to
         understand Finite Element Analysis at the implementation level. It uses bilinear
         quad (Q4) and serendipity (Q8) elements with Gauss quadrature, sparse matrix
         assembly, direct and iterative solvers, and adaptive mesh refinement driven by the
-        Zienkiewicz-Zhu error estimator. The solver validates against 6 classical benchmark
-        cases with analytical references.
+        Zienkiewicz-Zhu error estimator. The solver validates against 13 benchmark cases
+        including structural and thermal analysis with analytical references.
       </p>
       <div class="status-badge">
         <span class="dot"></span>
-        Validated on 6 benchmarks + adaptive refinement
+        13 validated benchmarks with thermal analysis
       </div>
     </section>
 
     <!-- ================================================================
-         DESKTOP APPLICATION WALKTHROUGH
+         BENCHMARK CASES
          ================================================================ -->
 
-    <section class="desktop-preview">
-      <h2>Desktop Application</h2>
-      <p class="section-intro">
-        A native Qt 6 desktop tool for interactive mesh generation, boundary condition
-        assignment, solver execution, and results visualization.
-      </p>
-
-      <div class="preview-hero">
-        <!-- TODO: Add hero screenshot of desktop application running -->
-        <div class="placeholder-image" style="aspect-ratio: 16/9; background: var(--bg-secondary); border: 1px dashed var(--border); display: flex; align-items: center; justify-content: center; border-radius: 8px;">
-          <span style="color: var(--fg-dim);">Desktop Application Screenshot (1920x1080)</span>
-        </div>
-      </div>
-
-      <div class="demo-video" style="margin: 2rem 0;">
-        <!-- TODO: Replace with actual video embed (1920x1080, 30-60 seconds) -->
-        <div style="aspect-ratio: 16/9; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.9em;">
-          <span style="font-size: 2em; margin-bottom: 0.5rem;">&#9654;</span>
-          <span>Desktop Application Demo Video</span>
-          <span style="font-size: 0.8em; margin-top: 0.5rem; color: var(--fg-dim);">1920x1080, 30-60 seconds</span>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.85em; margin-top: 0.8rem;">
-          Full workflow: mesh generation to stress visualization. Load a case, assign boundary conditions, solve, and analyze results.
-        </p>
-      </div>
-
-      <h3>Application Walkthrough</h3>
-
-      <p class="section-intro">
-        Crucible-FEA Desktop provides a complete FEA workflow organized into
-        dockable panels. The left dock handles input (mesh, boundary
-        conditions, materials), the center is the 2D viewport, and the
-        right dock controls the solver and displays results. A collapsible
-        bottom dock holds analysis plots.
-      </p>
-
-      <!-- a. Mesh Editor -->
-      <h4>a. Mesh Editor</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Mesh Editor Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">nx/ny spinboxes, element type, grading, quality metrics</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Mesh editor panel with configurable element counts, grading controls, and real-time quality metrics.
-        </p>
-      </div>
-      <p class="section-intro">
-        Generate structured Q4 or Q8 meshes with configurable element counts
-        (nx, ny). Mesh grading allows biased element sizing toward edges
-        or corners. Real-time quality metrics show aspect ratio, skewness,
-        and Jacobian ratio for each element before solving.
-      </p>
-
-      <!-- b. Boundary Condition Editor -->
-      <h4>b. Boundary Condition Editor</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Boundary Condition Editor Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Node selection, Dirichlet/Neumann, DOF checkboxes</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Interactive boundary condition assignment with visual feedback on the mesh.
-        </p>
-      </div>
-      <p class="section-intro">
-        Point-and-click boundary condition assignment. Select nodes or
-        edges in the viewport, choose Dirichlet (fixed displacement) or
-        Neumann (applied force), pick the active DOFs (ux, uy), and enter
-        the value. Boundary conditions appear as colored symbols on the
-        mesh: yellow triangles for fixed, green arrows for forces.
-      </p>
-
-      <!-- c. Material Properties -->
-      <h4>c. Material Properties</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Material Properties Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">E, nu, rho, thickness, thermal expansion fields</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Material properties panel with preset values for common engineering materials.
-        </p>
-      </div>
-      <p class="section-intro">
-        Configure material properties for the analysis: Young's modulus (E),
-        Poisson's ratio (&nu;), density (&rho;), thickness (t), and thermal
-        expansion coefficient (&alpha;). Preset materials (steel, aluminum,
-        titanium) fill common values. The plane stress/strain toggle
-        adjusts the constitutive matrix automatically.
-      </p>
-
-      <!-- d. Solver Panel -->
-      <h4>d. Solver Panel</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Solver Panel Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Cholesky/CG selection, tolerance, progress bar</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Solver panel with direct/iterative method selection and real-time progress feedback.
-        </p>
-      </div>
-      <p class="section-intro">
-        Choose between Cholesky (direct, for small meshes) or Conjugate
-        Gradient (iterative, for large meshes). Set the CG tolerance and
-        maximum iterations. The progress bar shows assembly and solve phases
-        in real time. The cancel button interrupts the solver mid-run
-        without crashing the application.
-      </p>
-
-      <!-- e. 2D Viewport -->
-      <h4>e. 2D Viewport</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>2D Viewport Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Deformed mesh with contour coloring, pan/zoom</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Interactive 2D viewport with deformed mesh visualization and contour coloring.
-        </p>
-      </div>
-      <p class="section-intro">
-        Pan and zoom the mesh with mouse controls. The viewport renders the
-        wireframe mesh, deformed shape (with adjustable scale factor), and
-        contour coloring for any selected field. Toggle between original
-        and deformed configurations. Coordinate axes and grid snapping
-        provide spatial reference.
-      </p>
-
-      <!-- f. Stress Analysis -->
-      <h4>f. Stress Analysis</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Stress Contour Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Von Mises with colorbar, min/max labels</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Stress contour visualization with scientific colormaps and accurate min/max range.
-        </p>
-      </div>
-      <p class="section-intro">
-        Visualize six stress components: sigma_xx, sigma_yy, sigma_xy,
-        Von Mises, sigma_1 (max principal), and sigma_2 (min principal).
-        Scientific colormaps (turbo, viridis, RdBu_r) ensure perceptual
-        accuracy. The colorbar at the bottom shows the exact min/max range.
-        Nodal stress recovery via superconvergent patch recovery (SPR)
-        provides smooth contours.
-      </p>
-
-      <!-- g. Principal Stress Arrows -->
-      <h4>g. Principal Stress Arrows</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Principal Stress Arrows Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Red/blue arrows at element centroids</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Principal stress direction visualization with tension/compression color coding.
-        </p>
-      </div>
-      <p class="section-intro">
-        Element-based arrow visualization shows the principal stress
-        directions at each element centroid. Red arrows indicate tension
-        (sigma &gt; 0), blue arrows indicate compression (sigma &lt; 0).
-        Arrow length is proportional to stress magnitude. Toggle on/off
-        via the toolbar to reduce visual clutter.
-      </p>
-
-      <!-- h. Mesh Quality Overlay -->
-      <h4>h. Mesh Quality Overlay</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Mesh Quality Overlay Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Aspect ratio heatmap, red/green color coding</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Mesh quality heatmap overlay for pre-solve validation of element quality.
-        </p>
-      </div>
-      <p class="section-intro">
-        A color-coded overlay shows mesh quality metrics per element:
-        aspect ratio, Jacobian ratio, and skewness. Red elements indicate
-        poor quality that may affect solution accuracy. This overlay helps
-        identify problematic regions before running the solver, saving
-        computation time on meshes that need refinement.
-      </p>
-
-      <!-- i. Probe Tool -->
-      <h4>i. Probe Tool</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Probe Tool Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Tooltip with stress/displacement at clicked point</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Interactive probe tool for reading stress and displacement values at any point.
-        </p>
-      </div>
-      <p class="section-intro">
-        Click any point in the viewport to read the local stress and
-        displacement values. The probe tool performs ray-casting from the
-        mouse position to the mesh, interpolates shape functions at the
-        hit point, and displays a tooltip with all six stress components,
-        both displacement components, and the element ID. Essential for
-        quick spot-checks without exporting data.
-      </p>
-
-      <!-- j. Analysis Plots -->
-      <h4>j. Analysis Plots (Bottom Dock)</h4>
-      <p class="section-intro">
-        A collapsible bottom dock contains a QTabWidget with six analysis
-        plots. Each tab provides a different perspective on the solution
-        data, all rendered with custom QPainter widgets.
-      </p>
-
-      <table>
-        <thead>
-          <tr>
-            <th>Tab</th>
-            <th>Widget</th>
-            <th>Description</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Stress Distribution</td>
-            <td>StressHistogram</td>
-            <td>Histogram of sigma_xx, sigma_yy, von_mises across all elements</td>
-          </tr>
-          <tr>
-            <td>Energy Balance</td>
-            <td>EnergyBalanceChart</td>
-            <td>Bar chart comparing strain energy 0.5*u^T*K*u vs work done 0.5*f^T*u</td>
-          </tr>
-          <tr>
-            <td>Displacement Profile</td>
-            <td>DisplacementLineChart</td>
-            <td>uy along top edge of mesh (FEA data points connected by lines)</td>
-          </tr>
-          <tr>
-            <td>Load-Displacement</td>
-            <td>LoadDisplacementChart</td>
-            <td>Applied force vs max displacement, accumulates across multiple solves</td>
-          </tr>
-          <tr>
-            <td>Error Map</td>
-            <td>ErrorHeatmap</td>
-            <td>Per-element ZZ error indicator rendered as a colored overlay</td>
-          </tr>
-          <tr>
-            <td>Convergence</td>
-            <td>ConvergenceChart</td>
-            <td>Log-log plot of mesh refinement convergence (GCI, observed order)</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Analysis Plots Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">Bottom dock with 6 analysis tabs</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Collapsible bottom dock with six analysis plots for comprehensive solution validation.
-        </p>
-      </div>
-
-      <!-- k. Project Files -->
-      <h4>k. Project Files</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>Project Files Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">File dialog with .cauchy project save/load</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          Project file management with human-readable JSON format.
-        </p>
-      </div>
-      <p class="section-intro">
-        Save and load complete project state as JSON files with the
-        <code>.cauchy</code> extension. Project files store the mesh,
-        boundary conditions, material properties, solver settings, and
-        results. Reopen a project to resume analysis without re-entering
-        parameters. The JSON format is human-readable and compatible with
-        the existing CLI pipeline.
-      </p>
-
-      <!-- l. PNG Export -->
-      <h4>l. PNG Export</h4>
-      <div class="screenshot" style="margin: 1.5rem 0;">
-        <!-- TODO: Replace with actual screenshot -->
-        <div style="aspect-ratio: 16/10; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); font-size: 0.85em;">
-          <div style="text-align: center;">
-            <span style="font-size: 1.5em; display: block; margin-bottom: 0.5rem;">&#128196;</span>
-            <span>PNG Export Screenshot</span>
-            <span style="display: block; font-size: 0.8em; margin-top: 0.3rem; color: var(--fg-dim);">1920x1080 export with contour, colorbar, symbols</span>
-          </div>
-        </div>
-        <p style="text-align: center; color: var(--fg-dim); font-size: 0.82em; margin-top: 0.5rem;">
-          High-resolution PNG export for reports and presentations.
-        </p>
-      </div>
-      <p class="section-intro">
-        Export the current viewport state as a high-resolution PNG at
-        1920x1080. The export includes the mesh contour, colorbar with
-        min/max labels, boundary condition symbols, and title text. Suitable
-        for reports, presentations, and the portfolio website.
-      </p>
-
-    </section>
-
-    <!-- ================================================================
-         VALIDATION CASES
-         ================================================================ -->
-
-    <h2>Validation Cases</h2>
+    <h2>Structural Cases</h2>
 
     <div class="case-grid">
 
@@ -532,8 +175,92 @@
 
     </div>
 
+    <h2>Thermal Cases</h2>
+
+    <div class="case-grid">
+
+      <a href="thermal_1d.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/thermal_1d/simulations/thermal_1d_temperature.png"
+               alt="1D heat conduction temperature profile"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>1D Heat Conduction</h3>
+          <p>Steady-state heat conduction through a 1D slab. Validates thermal conductivity matrix against Fourier's law.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="thermal_annular.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/thermal_annular/simulations/thermal_annular_temperature.png"
+               alt="Annular cylinder temperature distribution"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Annular Cylinder</h3>
+          <p>Radial heat conduction through a cylindrical wall. Validates logarithmic temperature profile.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="thermal_heat_gen.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/thermal_heat_gen/simulations/thermal_heat_gen_temperature.png"
+               alt="Heat generation temperature distribution"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Heat Generation</h3>
+          <p>Internal heat generation in a rectangular slab. Validates parabolic temperature profile.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="thermal_fin.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/thermal_fin/simulations/thermal_fin_temperature.png"
+               alt="Cooling fin temperature distribution"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Cooling Fin</h3>
+          <p>Extended surface heat transfer with convection boundary. Validates exponential decay solution.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="thermal_composite.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/thermal_composite/simulations/thermal_composite_temperature.png"
+               alt="Multi-material composite temperature distribution"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Multi-Material Composite</h3>
+          <p>Heat conduction through layered materials with different conductivities. Validates interface continuity.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="thermal_stress.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/thermal_stress/simulations/thermal_stress_deformed.png"
+               alt="Thermal stress deformed mesh"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Thermal Stress</h3>
+          <p>Coupled thermoelastic analysis. Validates stress induced by constrained thermal expansion.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+    </div>
+
     <div class="site-footer">
-      <p>Crucible-FEA, 2D Finite Element Structural Solver, Portfolio Project</p>
+      <p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver, Portfolio Project</p>
     </div>
 
   </div>

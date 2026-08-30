@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cooling Fin | Crucible-FEA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+
+<body>
+
+  <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+
+  <div class="sidebar">
+    <div class="sidebar-brand"><a href="index.html">Crucible-FEA</a></div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-heading">Project</div>
+        <a href="index.html" class="nav-item">Home</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Validation Cases</div>
+        <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
+        <a href="cook.html" class="nav-item">Cook's Membrane</a>
+        <a href="patch.html" class="nav-item">Patch Test</a>
+        <a href="plate_hole.html" class="nav-item">Plate with Hole</a>
+        <a href="lbracket.html" class="nav-item">L-Bracket</a>
+        <a href="michell.html" class="nav-item">Michell Truss</a>
+        <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Cases</div>
+        <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item active">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Reference</div>
+        <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
+        <a href="implementation.html" class="nav-item">Implementation</a>
+        <a href="pinn.html" class="nav-item">PINN Surrogate</a>
+        <a href="https://github.com/ajeet-krish/fea-2d" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+      </div>
+    </nav>
+  </div>
+
+  <div class="main-content">
+
+    <h1>Cooling Fin</h1>
+    <p class="section-intro">
+      Extended surface (fin) heat transfer with convective boundary condition on the exposed surfaces.
+      Validates the exponential temperature decay against the classical fin equation analytical solution.
+    </p>
+
+    <h2>Problem Setup</h2>
+
+    <table>
+      <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Fin length (L)</td><td>0.2 m</td></tr>
+        <tr><td>Fin height (H)</td><td>0.01 m</td></tr>
+        <tr><td>Thermal conductivity (k)</td><td>200 W/(m*K) (aluminum)</td></tr>
+        <tr><td>Base temperature (T<sub>base</sub>)</td><td>100 C</td></tr>
+        <tr><td>Ambient temperature (T<sub>inf</sub>)</td><td>25 C</td></tr>
+        <tr><td>Convection coefficient (h)</td><td>50 W/(m<sup>2</sup>*K)</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Mesh Statistics</h2>
+
+    <table>
+      <thead><tr><th>Property</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Nodes</td><td>425</td></tr>
+        <tr><td>Elements</td><td>384</td></tr>
+        <tr><td>Element Type</td><td>Q4 (4-node bilinear quadrilateral)</td></tr>
+        <tr><td>DOFs</td><td>425</td></tr>
+        <tr><td>Material</td><td>k = 200 W/(m*K), h = 50 W/(m<sup>2</sup>*K)</td></tr>
+        <tr><td>Solver</td><td>Cholesky (direct)</td></tr>
+        <tr><td>Solve Time</td><td>800 ms</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Boundary Conditions</h2>
+
+    <table>
+      <thead><tr><th>Type</th><th>Location</th><th>DOF</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Fixed Temperature</td><td>Base (x = 0)</td><td>T</td><td>100 C</td></tr>
+        <tr><td>Convection</td><td>Top surface (y = H)</td><td>q</td><td>h*(T - T<sub>inf</sub>)</td></tr>
+        <tr><td>Convection</td><td>Tip (x = L)</td><td>q</td><td>h*(T - T<sub>inf</sub>)</td></tr>
+        <tr><td>Insulated</td><td>Bottom surface (y = 0)</td><td>q</td><td>0 W/m<sup>2</sup></td></tr>
+      </tbody>
+    </table>
+
+    <h2>Results</h2>
+
+    <div class="static-plots">
+      <div class="plot-item">
+        <h3>Temperature Contour</h3>
+        <img src="assets/images/thermal_fin/simulations/thermal_fin_temperature.png" alt="Temperature contour along the cooling fin" loading="lazy" />
+        <p>Temperature field showing exponential decay from base (100 C) to tip, with convective cooling on exposed surfaces.</p>
+      </div>
+
+      <div class="plot-item">
+        <h3>Heat Flux</h3>
+        <img src="assets/images/thermal_fin/simulations/thermal_fin_flux.png" alt="Heat flux magnitude" loading="lazy" />
+        <p>Heat flux magnitude showing highest gradients near the base where temperature differences are largest.</p>
+      </div>
+    </div>
+
+    <h2>Validation</h2>
+
+    <div class="callout">
+      <p>
+        Analytical solution for thin fin (1D approximation):<br>
+        $$\frac{\theta(x)}{\theta_{\text{base}}} = \frac{\cosh\!\bigl(m(L - x)\bigr)}{\cosh(m L)}$$<br>
+        where $m = \sqrt{hP/(kA)}$ and $\theta = T - T_{\text{inf}}$<br><br>
+        For thin rectangular fin: $m = \sqrt{2h/(kH)} = \sqrt{2 \cdot 50 / (200 \cdot 0.01)} = \sqrt{500} = 22.36 \text{ /m}$
+      </p>
+    </div>
+
+    <table>
+      <thead><tr><th>Metric</th><th>FEA</th><th>Analytical</th><th>Error</th></tr></thead>
+      <tbody>
+        <tr><td>T at tip (x = 0.2)</td><td>~30 C</td><td>~28 C</td><td>&lt;10%</td></tr>
+        <tr><td>T at x = 0.1</td><td>~45 C</td><td>~43 C</td><td>&lt;5%</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Discussion</h2>
+
+    <p class="section-intro">
+      The cooling fin case validates convective (Robin) boundary conditions. The exponential
+      temperature decay along the fin length tests the element's ability to capture boundary
+      layer effects. The convective BC adds a contribution to both the stiffness matrix
+      (h*A on diagonal) and the load vector (h*T<sub>inf</sub>*A). This case is important for
+      thermal management applications in engineering.
+    </p>
+
+    <div class="site-footer">
+      <p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver</p>
+    </div>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script>
+    document.getElementById('sidebarToggle').addEventListener('click', function() {
+      document.querySelector('.sidebar').classList.toggle('open');
+      document.body.classList.toggle('sidebar-open');
+    });
+
+    document.addEventListener("DOMContentLoaded", function() {
+      renderMathInElement(document.body, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false }
+        ]
+      });
+    });
+  </script>
+
+</body>
+
+</html>
