@@ -183,9 +183,11 @@ class FEAViewer3D {
 
     _parseData() {
         this.numNodes = this.data.nodes.length;
-        // Support both 'hex_elements' and 'elements' keys
+        // Support both 'hex_elements'/'elements' (H8) and 'surface_triangles' (T10 exterior)
+        this.surfaceTriangles = this.data.surface_triangles || [];
+        this.isSurfaceMesh = Array.isArray(this.surfaceTriangles) && this.surfaceTriangles.length > 0;
         this.hexElements = this.data.hex_elements || this.data.elements || [];
-        this.numElements = this.hexElements.length;
+        this.numElements = this.isSurfaceMesh ? this.surfaceTriangles.length : this.hexElements.length;
 
         // Compute bounds from nodes
         let xmin = Infinity, xmax = -Infinity;
@@ -214,7 +216,15 @@ class FEAViewer3D {
                 const xRange = this.bounds.xmax - this.bounds.xmin;
                 const yRange = this.bounds.ymax - this.bounds.ymin;
                 const zRange = this.bounds.zmax - this.bounds.zmin;
-                this.dispScale = Math.round(0.1 * Math.max(xRange, yRange, zRange) / maxDisp);
+                this.dispScale = Math.max(1, Math.round(0.06 * Math.max(xRange, yRange, zRange) / maxDisp));
+                this.maxScale = Math.max(1000, this.dispScale * 5);
+                const slider = document.getElementById('dispScale3D');
+                const scaleVal = document.getElementById('scaleValue3D');
+                if (slider) {
+                    slider.max = String(this.maxScale);
+                    slider.value = String(this.dispScale);
+                }
+                if (scaleVal) scaleVal.textContent = `${this.dispScale}x`;
             }
         }
     }
@@ -292,7 +302,9 @@ class FEAViewer3D {
     }
 
     _buildUndeformedMesh() {
-        const geometry = this._buildHexGeometry(this.data.nodes, null, 0);
+        const geometry = this.isSurfaceMesh
+            ? this._buildSurfaceTriGeometry(this.data.nodes, null, 0)
+            : this._buildHexGeometry(this.data.nodes, null, 0);
 
         const material = new THREE.MeshPhongMaterial({
             color: 0x4488aa,
@@ -308,7 +320,10 @@ class FEAViewer3D {
     _buildDeformedMesh() {
         if (!this.data.displacement) return;
 
-        const geometry = this._buildHexGeometry(this.data.nodes, this.data.displacement, this.dispScale);
+        this._clearGroup(this.deformedGroup);
+        const geometry = this.isSurfaceMesh
+            ? this._buildSurfaceTriGeometry(this.data.nodes, this.data.displacement, this.dispScale)
+            : this._buildHexGeometry(this.data.nodes, this.data.displacement, this.dispScale);
 
         const material = new THREE.MeshPhongMaterial({
             color: 0x66aacc,
@@ -317,6 +332,33 @@ class FEAViewer3D {
 
         const mesh = new THREE.Mesh(geometry, material);
         this.deformedGroup.add(mesh);
+    }
+
+    _buildSurfaceTriGeometry(nodes, displacement, scale) {
+        const tris = this.surfaceTriangles;
+        const positions = new Float32Array(tris.length * 9);
+        let offset = 0;
+        for (let t = 0; t < tris.length; t++) {
+            const tri = tris[t];
+            for (let k = 0; k < 3; k++) {
+                const idx = tri[k];
+                const n = nodes[idx];
+                let x = n.x, y = n.y, z = n.z;
+                if (displacement && scale > 0) {
+                    const d = displacement[idx];
+                    x += d.ux * scale;
+                    y += d.uy * scale;
+                    z += d.uz * scale;
+                }
+                positions[offset++] = x;
+                positions[offset++] = y;
+                positions[offset++] = z;
+            }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.computeVertexNormals();
+        return geometry;
     }
 
     /**
@@ -423,6 +465,12 @@ class FEAViewer3D {
                 const line = new THREE.Line(geometry, material);
                 this.edgesGroup.add(line);
             }
+        }
+        if (this.isSurfaceMesh && this.deformedGroup.children.length > 0) {
+            const geom = this.deformedGroup.children[0].geometry;
+            const edges = new THREE.EdgesGeometry(geom, 20);
+            const lineMat = new THREE.LineBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.45 });
+            this.edgesGroup.add(new THREE.LineSegments(edges, lineMat));
         }
     }
 
@@ -574,7 +622,7 @@ class FEAViewer3D {
     }
 
     _applyContour() {
-        if (!this.data.stress && !this.data.displacement) return;
+        if (!this.data.stress && !this.data.nodalStress && !this.data.displacement && !this.data.temperature) return;
 
         const values = this._getScalarField();
         if (!values) return;
@@ -587,47 +635,46 @@ class FEAViewer3D {
             const mesh = this.deformedGroup.children[0];
             const geometry = mesh.geometry;
             const positions = geometry.getAttribute('position');
-
-            // The deformed mesh has 36 vertices per hex element.
-            // We need to map each vertex to a scalar value.
-            // Since vertices are duplicated per triangle, we need to figure out which
-            // original node each vertex corresponds to. We rebuild the mapping.
             const colors = new Float32Array(positions.count * 3);
-
-            const hexElements = this.hexElements;
-
-            const faceNodeIndices = [
-                [0, 1, 2, 3],   // Bottom
-                [4, 5, 6, 7],   // Top
-                [0, 1, 5, 4],   // Front
-                [3, 2, 6, 7],   // Back
-                [0, 3, 7, 4],   // Left
-                [1, 2, 6, 5]    // Right
-            ];
-
-            const triIndices = [
-                [0, 1, 2],
-                [0, 2, 3]
-            ];
-
             let vertexOffset = 0;
 
-            for (let e = 0; e < hexElements.length; e++) {
-                const elem = hexElements[e];
-                const nodeIndices = [elem.n0, elem.n1, elem.n2, elem.n3,
-                                     elem.n4, elem.n5, elem.n6, elem.n7];
+            if (this.isSurfaceMesh) {
+                for (let t = 0; t < this.surfaceTriangles.length; t++) {
+                    const tri = this.surfaceTriangles[t];
+                    for (let k = 0; k < 3; k++) {
+                        const val = values[tri[k]];
+                        const frac = (val - min) / (max - min || 1);
+                        const color = colormap(frac);
+                        colors[vertexOffset * 3] = color.r;
+                        colors[vertexOffset * 3 + 1] = color.g;
+                        colors[vertexOffset * 3 + 2] = color.b;
+                        vertexOffset++;
+                    }
+                }
+            } else {
+                const hexElements = this.hexElements;
+                const faceNodeIndices = [
+                    [0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4],
+                    [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]
+                ];
+                const triIndices = [[0, 1, 2], [0, 2, 3]];
 
-                for (const face of faceNodeIndices) {
-                    for (const tri of triIndices) {
-                        for (const idx of tri) {
-                            const nodeIdx = nodeIndices[face[idx]];
-                            const val = values[nodeIdx];
-                            const t = (val - min) / (max - min || 1);
-                            const color = colormap(t);
-                            colors[vertexOffset * 3] = color.r;
-                            colors[vertexOffset * 3 + 1] = color.g;
-                            colors[vertexOffset * 3 + 2] = color.b;
-                            vertexOffset++;
+                for (let e = 0; e < hexElements.length; e++) {
+                    const elem = hexElements[e];
+                    const nodeIndices = [elem.n0, elem.n1, elem.n2, elem.n3,
+                                         elem.n4, elem.n5, elem.n6, elem.n7];
+                    for (const face of faceNodeIndices) {
+                        for (const tri of triIndices) {
+                            for (const idx of tri) {
+                                const nodeIdx = nodeIndices[face[idx]];
+                                const val = values[nodeIdx];
+                                const t = (val - min) / (max - min || 1);
+                                const color = colormap(t);
+                                colors[vertexOffset * 3] = color.r;
+                                colors[vertexOffset * 3 + 1] = color.g;
+                                colors[vertexOffset * 3 + 2] = color.b;
+                                vertexOffset++;
+                            }
                         }
                     }
                 }
@@ -654,8 +701,12 @@ class FEAViewer3D {
         const disp = this.data.displacement;
         const type = this.contourType;
 
-        // Use nodalStress for smooth nodal coloring (matches node count)
+        if (type === 'temperature' && this.data.temperature) return this.data.temperature;
         if (type === 'von_mises' && nodalStress) return nodalStress.von_mises;
+        if (type === 'sigma_xx' && nodalStress) return nodalStress.sigma_xx;
+        if (type === 'sigma_yy' && nodalStress) return nodalStress.sigma_yy;
+        if (type === 'sigma_zz' && nodalStress) return nodalStress.sigma_zz;
+        if (type === 'sigma_xy' && nodalStress) return nodalStress.sigma_xy;
         if (type === 'sigma_1' && nodalStress) return nodalStress.sigma_1;
         if (type === 'sigma_2' && nodalStress) return nodalStress.sigma_2;
         if (type === 'sigma_3' && nodalStress) return nodalStress.sigma_3;
@@ -685,7 +736,7 @@ class FEAViewer3D {
             'von_mises': 'Pa', 'sigma_xx': 'Pa', 'sigma_yy': 'Pa', 'sigma_zz': 'Pa',
             'sigma_xy': 'Pa', 'sigma_yz': 'Pa', 'sigma_xz': 'Pa',
             'sigma_1': 'Pa', 'sigma_2': 'Pa', 'sigma_3': 'Pa',
-            'displacement': 'm'
+            'displacement': 'm', 'temperature': 'K'
         };
         return units[this.contourType] || '';
     }
@@ -829,7 +880,8 @@ class FEAControls3D {
             { value: 'sigma_1', text: 'Sigma 1 (Principal)' },
             { value: 'sigma_2', text: 'Sigma 2 (Principal)' },
             { value: 'sigma_3', text: 'Sigma 3 (Principal)' },
-            { value: 'displacement', text: '|u|' }
+            { value: 'displacement', text: '|u|' },
+            { value: 'temperature', text: 'Temperature (K)' }
         ];
         for (const opt of options) {
             const option = document.createElement('option');

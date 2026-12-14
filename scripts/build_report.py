@@ -10,11 +10,132 @@ Single-source-of-truth Phase C report generator for CrucibleFEA:
 import json
 import os
 import subprocess
+import xml.etree.ElementTree as ET
+from collections import Counter
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, Rectangle
+
+
+def export_t10_web_json(vtu_path, out_json_path, case_name):
+    """Extract exterior T6 surface triangles (4x subdivided) + nodal fields from a T10 .vtu file."""
+    tree = ET.parse(vtu_path)
+    root = tree.getroot()
+    piece = root.find('.//Piece')
+
+    # Points
+    pts_arr = piece.find('./Points/DataArray').text.split()
+    n_pts = len(pts_arr) // 3
+    nodes = [
+        {'x': float(pts_arr[3 * i]), 'y': float(pts_arr[3 * i + 1]), 'z': float(pts_arr[3 * i + 2])}
+        for i in range(n_pts)
+    ]
+
+    # PointData: Displacement & optional Temperature
+    disp_el = piece.find('./PointData/DataArray[@Name="Displacement"]')
+    disp_vals = disp_el.text.split() if disp_el is not None else []
+    displacement = [
+        {'ux': float(disp_vals[3 * i]), 'uy': float(disp_vals[3 * i + 1]), 'uz': float(disp_vals[3 * i + 2])}
+        for i in range(n_pts)
+    ] if disp_vals else [{'ux': 0.0, 'uy': 0.0, 'uz': 0.0} for _ in range(n_pts)]
+
+    temp_el = piece.find('./PointData/DataArray[@Name="Temperature"]')
+    temperature = [float(v) for v in temp_el.text.split()] if temp_el is not None else None
+
+    # Cells (VTK type 24 = T10)
+    conn_vals = [int(v) for v in piece.find('./Cells/DataArray[@Name="connectivity"]').text.split()]
+    off_vals = [int(v) for v in piece.find('./Cells/DataArray[@Name="offsets"]').text.split()]
+    type_vals = [int(v) for v in piece.find('./Cells/DataArray[@Name="types"]').text.split()]
+
+    t10_cells = []
+    prev_off = 0
+    for off, ctype in zip(off_vals, type_vals):
+        if ctype == 24:
+            t10_cells.append(conn_vals[prev_off:off])
+        prev_off = off
+
+    # CellData stresses
+    def get_cell_arr(name):
+        el = piece.find(f'./CellData/DataArray[@Name="{name}"]')
+        return [float(v) for v in el.text.split()] if el is not None else [0.0] * len(t10_cells)
+
+    vm_c = get_cell_arr('VonMises')
+    sxx_c = get_cell_arr('SigmaXX')
+    syy_c = get_cell_arr('SigmaYY')
+    szz_c = get_cell_arr('SigmaZZ')
+    sxy_c = get_cell_arr('SigmaXY')
+
+    # Nodal averaging from incident T10 cells
+    sums = [[0.0, 0.0, 0.0, 0.0, 0.0, 0] for _ in range(n_pts)]
+    for e_idx, cell in enumerate(t10_cells):
+        for nid in cell:
+            sums[nid][0] += vm_c[e_idx]
+            sums[nid][1] += sxx_c[e_idx]
+            sums[nid][2] += syy_c[e_idx]
+            sums[nid][3] += szz_c[e_idx]
+            sums[nid][4] += sxy_c[e_idx]
+            sums[nid][5] += 1
+
+    nodal_stress = {
+        'von_mises': [s[0] / max(s[5], 1) for s in sums],
+        'sigma_xx': [s[1] / max(s[5], 1) for s in sums],
+        'sigma_yy': [s[2] / max(s[5], 1) for s in sums],
+        'sigma_zz': [s[3] / max(s[5], 1) for s in sums],
+        'sigma_xy': [s[4] / max(s[5], 1) for s in sums],
+    }
+
+    # Exterior T6 faces from T10 cells (VTK ordering: 4:(0-1), 5:(1-2), 6:(2-0), 7:(0-3), 8:(1-3), 9:(2-3))
+    face_specs = [
+        (0, 2, 1, 6, 5, 4),
+        (0, 1, 3, 4, 8, 7),
+        (1, 2, 3, 5, 9, 8),
+        (0, 3, 2, 7, 9, 6),
+    ]
+    face_counts = Counter()
+    face_map = {}
+    for cell in t10_cells:
+        for f0, f1, f2, m01, m12, m20 in face_specs:
+            c0, c1, c2 = cell[f0], cell[f1], cell[f2]
+            key = tuple(sorted((c0, c1, c2)))
+            face_counts[key] += 1
+            face_map[key] = (c0, c1, c2, cell[m01], cell[m12], cell[m20])
+
+    surface_triangles = []
+    for key, cnt in face_counts.items():
+        if cnt == 1:
+            c0, c1, c2, m01, m12, m20 = face_map[key]
+            surface_triangles.append([c0, m01, m20])
+            surface_triangles.append([m01, c1, m12])
+            surface_triangles.append([m20, m12, c2])
+            surface_triangles.append([m01, m12, m20])
+
+    max_disp = max(
+        (d['ux']**2 + d['uy']**2 + d['uz']**2) ** 0.5 for d in displacement
+    ) if displacement else 0.0
+
+    web_data = {
+        'meta': {
+            'case': case_name,
+            'nodes': n_pts,
+            'elements': len(t10_cells),
+            'surfaceTriangles': len(surface_triangles),
+            'maxDisplacement': max_disp,
+            'maxStress': max(vm_c) if vm_c else 0.0,
+        },
+        'nodes': nodes,
+        'surface_triangles': surface_triangles,
+        'displacement': displacement,
+        'nodalStress': nodal_stress,
+    }
+    if temperature is not None:
+        web_data['temperature'] = temperature
+
+    os.makedirs(os.path.dirname(out_json_path), exist_ok=True)
+    with open(out_json_path, 'w') as f:
+        json.dump(web_data, f)
+    print(f'  Exported 3D web JSON: {out_json_path} ({n_pts} nodes, {len(surface_triangles)} surface tris)')
 
 
 def run_cmd(cmd):
@@ -178,6 +299,11 @@ def main():
     lug_meta = plot_lug_bracket()
     noz_meta = plot_nozzle_thermoelastic()
     scaling_rows = plot_scaling()
+
+    export_t10_web_json('output/lug_bracket/simulations/result.vtu',
+                        'docs/assets/data/lug_bracket.json', 'lug_bracket')
+    export_t10_web_json('output/nozzle_thermoelastic/simulations/result.vtu',
+                        'docs/assets/data/nozzle_thermoelastic.json', 'nozzle_thermoelastic')
 
     summary = {
         'lug_bracket': lug_meta,

@@ -91,6 +91,15 @@
       </tbody>
     </table>
 
+    <h2>Interactive 3D Geometry &amp; Stress Explorer</h2>
+    <p class="section-intro">
+      Rotate: left-click drag. Zoom: scroll. Pan: right-click drag.
+      Explore the 3D T10 clevis lug geometry, switch between Von Mises stress, stress components, and displacement, or animate deformation.
+    </p>
+    <div class="viewer-container" id="fea-viewer-3d" style="width: 100%; aspect-ratio: 16/10; position: relative;"></div>
+    <div id="fea-controls-3d" style="margin: 0.5rem 0;"></div>
+    <div id="fea-colorbar-container-3d" style="position: relative;"></div>
+
     <h2>Results</h2>
     <div class="static-plots">
       <div class="plot-item">
@@ -129,7 +138,32 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
     onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.150.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.150.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="assets/js/colormaps.js"></script>
+  <script src="assets/js/fea-colorbar.js"></script>
+  <script src="assets/js/fea-viewer-3d.js"></script>
   <script src="assets/js/ui-controls.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const container = document.getElementById('fea-viewer-3d');
+      if (container) {
+        const viewer = new FEAViewer3D(container);
+        const colorbarContainer = document.getElementById('fea-colorbar-container-3d');
+        if (colorbarContainer) {
+          const colorbar = new FEAColorbar(colorbarContainer);
+          colorbar.create();
+          viewer.setColorbar(colorbar);
+        }
+        const controlsContainer = document.getElementById('fea-controls-3d');
+        if (controlsContainer) {
+          const controls = new FEAControls3D(viewer);
+          controls.createToolbar(controlsContainer);
+        }
+        viewer.loadData('assets/data/lug_bracket.json');
+      }
+    });
+  </script>
 </body>
 
 </html>
