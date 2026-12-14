@@ -1,8 +1,13 @@
 #include "fea.hpp"
 #include "vtk_export.hpp"
+#include "gmsh_io.hpp"
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <map>
+#include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 #include <vector>
 
 #ifdef CRUCIBLE_HAS_EIGEN
@@ -81,7 +86,7 @@ void write_vtu(
 
     const int n_pts = m.num_nodes();
     const int n_cells = m.num_quads() + m.num_quad8s() + m.num_tris() +
-                        m.num_bars() + m.num_hexes() + m.num_tets();
+                        m.num_bars() + m.num_hexes() + m.num_tets() + m.num_tet10s();
     const int dim = m.effective_dim();
 
     f << "<?xml version=\"1.0\"?>\n";
@@ -183,6 +188,12 @@ void write_vtu(
         f << "          " << e[0] << " " << e[1] << " " << e[2] << " " << e[3] << "\n";
         off += 4; offsets.push_back(off); types.push_back(10);  // VTK_TETRA
     }
+    for (const auto& e : m.tet10_elements) {
+        f << "          " << e[0] << " " << e[1] << " " << e[2] << " " << e[3]
+          << " " << e[4] << " " << e[5] << " " << e[6] << " " << e[7]
+          << " " << e[8] << " " << e[9] << "\n";
+        off += 10; offsets.push_back(off); types.push_back(24);  // VTK_QUADRATIC_TETRA
+    }
     f << "        </DataArray>\n";
 
     f << "        <DataArray type=\"Int32\" Name=\"offsets\" format=\"ascii\">\n          ";
@@ -200,3 +211,209 @@ void write_vtu(
 }
 
 }  // namespace vtk_export
+
+namespace gmsh_io {
+
+Mesh load_msh(const std::string& filepath) {
+    std::ifstream in(filepath);
+    if (!in.is_open()) {
+        throw std::runtime_error("gmsh_io::load_msh: cannot open " + filepath);
+    }
+
+    Mesh m;
+    m.dim = 3;
+
+    // (dim, physicalTag) -> physicalName
+    std::map<std::pair<int, int>, std::string> phys_names;
+    // (dim, entityTag) -> list of physicalTags
+    std::map<std::pair<int, int>, std::vector<int>> entity_phys;
+    // Gmsh node tag -> 0-based index in m.nodes
+    std::unordered_map<size_t, int> node_map;
+
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+
+        if (line == "$MeshFormat") {
+            std::string fmt;
+            std::getline(in, fmt);
+            std::istringstream iss(fmt);
+            double ver = 0.0;
+            int file_type = 0, data_size = 0;
+            iss >> ver >> file_type >> data_size;
+            if (ver < 4.0 || file_type != 0) {
+                throw std::runtime_error("gmsh_io::load_msh: only ASCII MSH v4.x is supported");
+            }
+            while (std::getline(in, line) && line.rfind("$EndMeshFormat", 0) != 0) {}
+        } else if (line == "$PhysicalNames") {
+            int n_names = 0;
+            in >> n_names;
+            std::getline(in, line);
+            for (int i = 0; i < n_names; ++i) {
+                std::getline(in, line);
+                std::istringstream iss(line);
+                int dim = 0, tag = 0;
+                iss >> dim >> tag;
+                std::string name;
+                std::getline(iss, name);
+                size_t q1 = name.find('"');
+                size_t q2 = name.rfind('"');
+                if (q1 != std::string::npos && q2 != std::string::npos && q2 > q1) {
+                    name = name.substr(q1 + 1, q2 - q1 - 1);
+                }
+                phys_names[{dim, tag}] = name;
+            }
+            while (std::getline(in, line) && line.rfind("$EndPhysicalNames", 0) != 0) {}
+        } else if (line == "$Entities") {
+            size_t np = 0, nc = 0, ns = 0, nv = 0;
+            in >> np >> nc >> ns >> nv;
+
+            auto read_entity_block = [&](int dim, size_t count) {
+                for (size_t i = 0; i < count; ++i) {
+                    int tag = 0;
+                    in >> tag;
+                    int nbbox = (dim == 0) ? 3 : 6;
+                    for (int b = 0; b < nbbox; ++b) {
+                        double tmp = 0.0;
+                        in >> tmp;
+                    }
+                    size_t n_phys = 0;
+                    in >> n_phys;
+                    std::vector<int> ptags(n_phys);
+                    for (size_t p = 0; p < n_phys; ++p) in >> ptags[p];
+                    if (!ptags.empty()) entity_phys[{dim, tag}] = std::move(ptags);
+                    if (dim > 0) {
+                        size_t n_bnd = 0;
+                        in >> n_bnd;
+                        for (size_t b = 0; b < n_bnd; ++b) {
+                            int btag = 0;
+                            in >> btag;
+                        }
+                    }
+                }
+            };
+
+            read_entity_block(0, np);
+            read_entity_block(1, nc);
+            read_entity_block(2, ns);
+            read_entity_block(3, nv);
+            while (std::getline(in, line) && line.rfind("$EndEntities", 0) != 0) {}
+        } else if (line == "$Nodes") {
+            size_t num_blocks = 0, num_nodes = 0, min_tag = 0, max_tag = 0;
+            in >> num_blocks >> num_nodes >> min_tag >> max_tag;
+            m.nodes.reserve(num_nodes);
+            node_map.reserve(num_nodes);
+
+            for (size_t b = 0; b < num_blocks; ++b) {
+                int edim = 0, etag = 0, param = 0;
+                size_t n_in_block = 0;
+                in >> edim >> etag >> param >> n_in_block;
+                std::vector<size_t> tags(n_in_block);
+                for (size_t i = 0; i < n_in_block; ++i) in >> tags[i];
+                for (size_t i = 0; i < n_in_block; ++i) {
+                    double x = 0.0, y = 0.0, z = 0.0;
+                    in >> x >> y >> z;
+                    if (param != 0) {
+                        for (int p = 0; p < edim; ++p) {
+                            double uv = 0.0;
+                            in >> uv;
+                        }
+                    }
+                    int idx = static_cast<int>(m.nodes.size());
+                    m.nodes.push_back({x, y, z});
+                    node_map[tags[i]] = idx;
+                }
+            }
+            while (std::getline(in, line) && line.rfind("$EndNodes", 0) != 0) {}
+        } else if (line == "$Elements") {
+            size_t num_blocks = 0, num_elems = 0, min_tag = 0, max_tag = 0;
+            in >> num_blocks >> num_elems >> min_tag >> max_tag;
+
+            auto nodes_per_type = [](int etype) -> int {
+                switch (etype) {
+                    case 1:  return 2;   // 2-node line
+                    case 2:  return 3;   // 3-node triangle
+                    case 3:  return 4;   // 4-node quad
+                    case 4:  return 4;   // 4-node tetrahedron
+                    case 5:  return 8;   // 8-node hexahedron
+                    case 8:  return 3;   // 3-node 2nd-order line
+                    case 9:  return 6;   // 6-node 2nd-order triangle
+                    case 11: return 10;  // 10-node 2nd-order tetrahedron
+                    case 15: return 1;   // 1-node point
+                    default: return 0;
+                }
+            };
+
+            for (size_t b = 0; b < num_blocks; ++b) {
+                int edim = 0, etag = 0, etype = 0;
+                size_t n_in_block = 0;
+                in >> edim >> etag >> etype >> n_in_block;
+                int nn = nodes_per_type(etype);
+
+                std::vector<std::string> group_names;
+                auto ep_it = entity_phys.find({edim, etag});
+                if (ep_it != entity_phys.end()) {
+                    for (int ptag : ep_it->second) {
+                        auto pn_it = phys_names.find({edim, ptag});
+                        if (pn_it != phys_names.end()) {
+                            group_names.push_back(pn_it->second);
+                        }
+                    }
+                }
+
+                for (size_t i = 0; i < n_in_block; ++i) {
+                    size_t elem_tag = 0;
+                    in >> elem_tag;
+                    if (nn == 0) {
+                        std::string rest;
+                        std::getline(in, rest);
+                        continue;
+                    }
+                    std::vector<int> conn(nn);
+                    for (int k = 0; k < nn; ++k) {
+                        size_t ntag = 0;
+                        in >> ntag;
+                        conn[k] = node_map.at(ntag);
+                    }
+
+                    if (etype == 2 || etype == 9) {
+                        for (const auto& gname : group_names) {
+                            m.surface_sets[gname].push_back(conn);
+                            for (int nid : conn) m.node_sets[gname].push_back(nid);
+                        }
+                    } else if (etype == 4) {
+                        m.tet_elements.push_back({conn[0], conn[1], conn[2], conn[3]});
+                    } else if (etype == 11) {
+                        // Convert Gmsh T10 ordering (8=(2-3), 9=(1-3)) to VTK/Abaqus (8=(1-3), 9=(2-3))
+                        std::swap(conn[8], conn[9]);
+                        m.tet10_elements.push_back({
+                            conn[0], conn[1], conn[2], conn[3], conn[4],
+                            conn[5], conn[6], conn[7], conn[8], conn[9]
+                        });
+                    } else if (etype == 5) {
+                        m.hex_elements.push_back({
+                            conn[0], conn[1], conn[2], conn[3],
+                            conn[4], conn[5], conn[6], conn[7]
+                        });
+                    }
+                }
+            }
+            while (std::getline(in, line) && line.rfind("$EndElements", 0) != 0) {}
+        }
+    }
+
+    // Deduplicate node_sets
+    for (auto& kv : m.node_sets) {
+        auto& vec = kv.second;
+        std::sort(vec.begin(), vec.end());
+        vec.erase(std::unique(vec.begin(), vec.end()), vec.end());
+    }
+
+    if (!m.tet_elements.empty() || !m.tet10_elements.empty() || !m.hex_elements.empty()) {
+        m.dim = 3;
+    }
+
+    return m;
+}
+
+}  // namespace gmsh_io

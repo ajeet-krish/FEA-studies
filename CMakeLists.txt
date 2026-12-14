@@ -43,15 +43,18 @@ set(FEA_HEADERS
   src/fea_types.hpp
   src/elements.hpp
   src/elements_3d.hpp
+  src/loads_3d.hpp
   src/locking_mitigation.hpp
   src/sparse.hpp
   src/preconditioners.hpp
   src/solver.hpp
   src/mesh.hpp
+  src/gmsh_io.hpp
   src/postprocess.hpp
   src/convergence.hpp
   src/adaptivity.hpp
   src/thermal.hpp
+  src/thermal_3d.hpp
   src/dynamics.hpp
   src/nonlinear.hpp
   src/contact.hpp

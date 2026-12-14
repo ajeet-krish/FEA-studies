@@ -408,4 +408,258 @@ struct T4Element {
     }
 };
 
+// ------------------------------------------------------------------
+// T10: 10-node quadratic tetrahedron (VTK/Abaqus C3D10 node ordering)
+// Corners 0..3: (0,0,0), (1,0,0), (0,1,0), (0,0,1)
+// Mid-edges: 4:(0-1), 5:(1-2), 6:(2-0), 7:(0-3), 8:(1-3), 9:(2-3)
+// 4-point Hammer/Keast Gauss quadrature (exact for quadratic strains)
+// ------------------------------------------------------------------
+struct T10Element {
+    static constexpr int NNODES = 10;
+    static constexpr int NDOF = 30;
+
+    static void shape_funcs(double r, double s, double t, std::array<double, 10>& N) {
+        double L1 = 1.0 - r - s - t;
+        double L2 = r;
+        double L3 = s;
+        double L4 = t;
+        N[0] = L1 * (2.0 * L1 - 1.0);
+        N[1] = L2 * (2.0 * L2 - 1.0);
+        N[2] = L3 * (2.0 * L3 - 1.0);
+        N[3] = L4 * (2.0 * L4 - 1.0);
+        N[4] = 4.0 * L1 * L2;
+        N[5] = 4.0 * L2 * L3;
+        N[6] = 4.0 * L3 * L1;
+        N[7] = 4.0 * L1 * L4;
+        N[8] = 4.0 * L2 * L4;
+        N[9] = 4.0 * L3 * L4;
+    }
+
+    static std::array<std::array<double, 3>, 10> shape_derivs(double r, double s, double t) {
+        double L1 = 1.0 - r - s - t;
+        double L2 = r;
+        double L3 = s;
+        double L4 = t;
+        // dL1/dr = -1, dL1/ds = -1, dL1/dt = -1
+        // dL2/dr =  1, dL3/ds =  1, dL4/dt =  1
+        double g1 = 4.0 * L1 - 1.0;
+        double g2 = 4.0 * L2 - 1.0;
+        double g3 = 4.0 * L3 - 1.0;
+        double g4 = 4.0 * L4 - 1.0;
+
+        std::array<std::array<double, 3>, 10> dN{};
+        dN[0] = { -g1, -g1, -g1 };
+        dN[1] = {  g2, 0.0, 0.0 };
+        dN[2] = { 0.0,  g3, 0.0 };
+        dN[3] = { 0.0, 0.0,  g4 };
+        dN[4] = { 4.0 * (L1 - L2), -4.0 * L2, -4.0 * L2 };
+        dN[5] = { 4.0 * L3, 4.0 * L2, 0.0 };
+        dN[6] = { -4.0 * L3, 4.0 * (L1 - L3), -4.0 * L3 };
+        dN[7] = { -4.0 * L4, -4.0 * L4, 4.0 * (L1 - L4) };
+        dN[8] = { 4.0 * L4, 0.0, 4.0 * L2 };
+        dN[9] = { 0.0, 4.0 * L4, 4.0 * L3 };
+        return dN;
+    }
+
+    static std::array<double, 9> jacobian(
+        const std::array<Node, NNODES>& n,
+        double r, double s, double t)
+    {
+        auto dN = shape_derivs(r, s, t);
+        std::array<double, 9> J{};
+        for (int i = 0; i < NNODES; ++i) {
+            J[0] += dN[i][0] * n[i].x;  J[1] += dN[i][0] * n[i].y;  J[2] += dN[i][0] * n[i].z;
+            J[3] += dN[i][1] * n[i].x;  J[4] += dN[i][1] * n[i].y;  J[5] += dN[i][1] * n[i].z;
+            J[6] += dN[i][2] * n[i].x;  J[7] += dN[i][2] * n[i].y;  J[8] += dN[i][2] * n[i].z;
+        }
+        return J;
+    }
+
+    static double det3(const std::array<double, 9>& J) {
+        return J[0] * (J[4] * J[8] - J[5] * J[7])
+             - J[1] * (J[3] * J[8] - J[5] * J[6])
+             + J[2] * (J[3] * J[7] - J[4] * J[6]);
+    }
+
+    static std::array<double, 9> inv3(const std::array<double, 9>& J) {
+        double d = det3(J);
+        if (std::abs(d) < 1e-18) {
+            throw std::runtime_error("T10Element: degenerate Jacobian");
+        }
+        double invd = 1.0 / d;
+        return {
+            (J[4]*J[8] - J[5]*J[7]) * invd,
+            (J[2]*J[7] - J[1]*J[8]) * invd,
+            (J[1]*J[5] - J[2]*J[4]) * invd,
+            (J[5]*J[6] - J[3]*J[8]) * invd,
+            (J[0]*J[8] - J[2]*J[6]) * invd,
+            (J[2]*J[3] - J[0]*J[5]) * invd,
+            (J[3]*J[7] - J[4]*J[6]) * invd,
+            (J[1]*J[6] - J[0]*J[7]) * invd,
+            (J[0]*J[4] - J[1]*J[3]) * invd
+        };
+    }
+
+    static double compute_B(
+        const std::array<Node, NNODES>& elem_nodes,
+        double r, double s, double t,
+        std::array<std::array<double, NDOF>, 6>& B)
+    {
+        auto J = jacobian(elem_nodes, r, s, t);
+        double detJ = det3(J);
+        auto invJ = inv3(J);
+        auto dN = shape_derivs(r, s, t);
+
+        for (int row = 0; row < 6; ++row) B[row].fill(0.0);
+
+        for (int i = 0; i < NNODES; ++i) {
+            double dNdx = invJ[0]*dN[i][0] + invJ[1]*dN[i][1] + invJ[2]*dN[i][2];
+            double dNdy = invJ[3]*dN[i][0] + invJ[4]*dN[i][1] + invJ[5]*dN[i][2];
+            double dNdz = invJ[6]*dN[i][0] + invJ[7]*dN[i][1] + invJ[8]*dN[i][2];
+
+            int c = 3 * i;
+            B[0][c]     = dNdx;
+            B[1][c + 1] = dNdy;
+            B[2][c + 2] = dNdz;
+            B[3][c]     = dNdy;  B[3][c + 1] = dNdx;
+            B[4][c + 1] = dNdz;  B[4][c + 2] = dNdy;
+            B[5][c]     = dNdz;  B[5][c + 2] = dNdx;
+        }
+        return detJ;
+    }
+
+    static std::array<std::array<double, NDOF>, NDOF> stiffness(
+        const std::array<Node, NNODES>& elem_nodes,
+        const Material& mat)
+    {
+        std::array<std::array<double, NDOF>, NDOF> K{};
+        auto D = mat.d_matrix_3d();
+
+        const double alpha = (5.0 + 3.0 * std::sqrt(5.0)) / 20.0;
+        const double beta  = (5.0 - std::sqrt(5.0)) / 20.0;
+        const double gp[4][3] = {
+            { beta,  beta,  beta  },
+            { alpha, beta,  beta  },
+            { beta,  alpha, beta  },
+            { beta,  beta,  alpha }
+        };
+        const double gw = 1.0 / 24.0;
+
+        for (int g = 0; g < 4; ++g) {
+            std::array<std::array<double, NDOF>, 6> B{};
+            double detJ = compute_B(elem_nodes, gp[g][0], gp[g][1], gp[g][2], B);
+            double w = std::abs(detJ) * gw;
+
+            std::array<std::array<double, NDOF>, 6> DB{};
+            for (int r = 0; r < 6; ++r)
+                for (int c = 0; c < NDOF; ++c)
+                    for (int k = 0; k < 6; ++k)
+                        DB[r][c] += D[r][k] * B[k][c];
+
+            for (int r = 0; r < NDOF; ++r)
+                for (int c = r; c < NDOF; ++c) {
+                    double sum = 0.0;
+                    for (int k = 0; k < 6; ++k) sum += B[k][r] * DB[k][c];
+                    K[r][c] += sum * w;
+                }
+        }
+        for (int r = 0; r < NDOF; ++r)
+            for (int c = 0; c < r; ++c)
+                K[r][c] = K[c][r];
+        return K;
+    }
+
+    static std::array<double, NDOF> thermal_load(
+        const std::array<Node, NNODES>& elem_nodes,
+        const Material& mat,
+        const std::array<double, NNODES>& temps,
+        double T_ref)
+    {
+        std::array<double, NDOF> f_th{};
+        if (mat.alpha == 0.0) return f_th;
+
+        auto D = mat.d_matrix_3d();
+        const double alpha_gp = (5.0 + 3.0 * std::sqrt(5.0)) / 20.0;
+        const double beta_gp  = (5.0 - std::sqrt(5.0)) / 20.0;
+        const double gp[4][3] = {
+            { beta_gp,  beta_gp,  beta_gp  },
+            { alpha_gp, beta_gp,  beta_gp  },
+            { beta_gp,  alpha_gp, beta_gp  },
+            { beta_gp,  beta_gp,  alpha_gp }
+        };
+        const double gw = 1.0 / 24.0;
+
+        for (int g = 0; g < 4; ++g) {
+            std::array<double, 10> N{};
+            shape_funcs(gp[g][0], gp[g][1], gp[g][2], N);
+            double T = 0.0;
+            for (int i = 0; i < NNODES; ++i) T += N[i] * temps[i];
+            double eps_th = mat.alpha * (T - T_ref);
+
+            std::array<std::array<double, NDOF>, 6> B{};
+            double detJ = compute_B(elem_nodes, gp[g][0], gp[g][1], gp[g][2], B);
+            double w = std::abs(detJ) * gw;
+
+            std::array<double, 6> eps_vec = { eps_th, eps_th, eps_th, 0.0, 0.0, 0.0 };
+            std::array<double, 6> D_eps{};
+            for (int r = 0; r < 6; ++r)
+                for (int k = 0; k < 6; ++k)
+                    D_eps[r] += D[r][k] * eps_vec[k];
+
+            for (int i = 0; i < NDOF; ++i) {
+                double sum = 0.0;
+                for (int k = 0; k < 6; ++k) sum += B[k][i] * D_eps[k];
+                f_th[i] += sum * w;
+            }
+        }
+        return f_th;
+    }
+
+    static std::array<double, 6> stress_at_point(
+        const std::array<Node, NNODES>& elem_nodes,
+        const std::array<double, NDOF>& u_elem,
+        const Material& mat,
+        double r, double s, double t,
+        const std::array<double, NNODES>& temps = {},
+        double T_ref = 0.0,
+        bool has_thermal = false)
+    {
+        std::array<std::array<double, NDOF>, 6> B{};
+        compute_B(elem_nodes, r, s, t, B);
+
+        std::array<double, 6> strain{};
+        for (int k = 0; k < 6; ++k)
+            for (int c = 0; c < NDOF; ++c)
+                strain[k] += B[k][c] * u_elem[c];
+
+        if (has_thermal && mat.alpha != 0.0) {
+            std::array<double, 10> N{};
+            shape_funcs(r, s, t, N);
+            double T = 0.0;
+            for (int i = 0; i < NNODES; ++i) T += N[i] * temps[i];
+            double eps_th = mat.alpha * (T - T_ref);
+            strain[0] -= eps_th;
+            strain[1] -= eps_th;
+            strain[2] -= eps_th;
+        }
+
+        auto D = mat.d_matrix_3d();
+        std::array<double, 6> sigma{};
+        for (int row = 0; row < 6; ++row)
+            for (int k = 0; k < 6; ++k)
+                sigma[row] += D[row][k] * strain[k];
+        return sigma;
+    }
+
+    static std::array<int, NDOF> dof_indices(const std::array<int, NNODES>& nodes) {
+        std::array<int, NDOF> idx;
+        for (int i = 0; i < NNODES; ++i) {
+            idx[3*i]   = 3 * nodes[i];
+            idx[3*i+1] = 3 * nodes[i] + 1;
+            idx[3*i+2] = 3 * nodes[i] + 2;
+        }
+        return idx;
+    }
+};
+
 }  // namespace elements

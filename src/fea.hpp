@@ -143,6 +143,22 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
                     K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
         }
 
+        // Assemble T10 (quadratic tetrahedron) elements
+        #pragma omp for nowait
+        for (int e = 0; e < m.num_tet10s(); ++e) {
+            const auto& elem = m.tet10_elements[e];
+            std::array<Node, 10> elem_nodes;
+            for (int i = 0; i < 10; ++i) elem_nodes[i] = m.nodes[elem[i]];
+
+            const auto& mat_e = m.material_for_element(e);
+            auto Ke = elements::T10Element::stiffness(elem_nodes, mat_e);
+            auto dof_idx = elements::T10Element::dof_indices(elem);
+
+            for (int i = 0; i < 30; ++i)
+                for (int j = 0; j < 30; ++j)
+                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+        }
+
         #pragma omp critical
         {
             for (size_t k = 0; k < K_local.val.size(); ++k) {
@@ -227,6 +243,23 @@ inline std::vector<double> build_rhs(const Mesh& m) {
             auto fe_th = elements::T3Element::thermal_load(elem_nodes, m.mat, temps, m.T_ref, m.plane);
             auto dof_idx = elements::T3Element::dof_indices(elem);
             for (int i = 0; i < 6; ++i) {
+                f[dof_idx[i]] += fe_th[i];
+            }
+        }
+
+        // T10 elements
+        for (int e = 0; e < m.num_tet10s(); ++e) {
+            const auto& elem = m.tet10_elements[e];
+            std::array<Node, 10> elem_nodes;
+            std::array<double, 10> temps;
+            for (int i = 0; i < 10; ++i) {
+                elem_nodes[i] = m.nodes[elem[i]];
+                temps[i] = m.temperature[elem[i]];
+            }
+            const auto& mat_e = m.material_for_element(e);
+            auto fe_th = elements::T10Element::thermal_load(elem_nodes, mat_e, temps, m.T_ref);
+            auto dof_idx = elements::T10Element::dof_indices(elem);
+            for (int i = 0; i < 30; ++i) {
                 f[dof_idx[i]] += fe_th[i];
             }
         }

@@ -192,6 +192,7 @@ struct Mesh {
     std::vector<double> bar_areas;                     // Cross-sectional area per bar
     std::vector<std::array<int, 8>> hex_elements;     // H8 connectivity
     std::vector<std::array<int, 4>> tet_elements;     // T4 connectivity
+    std::vector<std::array<int, 10>> tet10_elements;  // T10 connectivity (VTK/Abaqus ordering)
     std::vector<DirichletBC> dirichlet;
     std::vector<NeumannBC> neumann;
     std::vector<double> temperature;                  // Nodal temperatures (K or C)
@@ -211,9 +212,21 @@ struct Mesh {
     int num_bars() const { return static_cast<int>(bar_elements.size()); }
     int num_hexes() const { return static_cast<int>(hex_elements.size()); }
     int num_tets() const { return static_cast<int>(tet_elements.size()); }
+    int num_tet10s() const { return static_cast<int>(tet10_elements.size()); }
+
+    const Material& material_for_element(int global_elem_idx) const {
+        if (global_elem_idx >= 0 &&
+            global_elem_idx < static_cast<int>(element_material_ids.size())) {
+            int mid = element_material_ids[global_elem_idx];
+            if (mid >= 0 && mid < static_cast<int>(materials.size())) {
+                return materials[mid];
+            }
+        }
+        return mat;
+    }
 
     int effective_dim() const {
-        if (!hex_elements.empty() || !tet_elements.empty() || dim == 3) {
+        if (!hex_elements.empty() || !tet_elements.empty() || !tet10_elements.empty() || dim == 3) {
             return 3;
         }
         if (!quad_elements.empty() || !quad8_elements.empty() ||

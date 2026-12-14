@@ -981,10 +981,10 @@ inline Mesh hex_to_tet(const Mesh& hex_mesh) {
     for (const auto& h : m.hex_elements) {
         m.tet_elements.push_back({h[0], h[1], h[2], h[6]});
         m.tet_elements.push_back({h[0], h[2], h[3], h[6]});
-        m.tet_elements.push_back({h[0], h[1], h[5], h[6]});
+        m.tet_elements.push_back({h[0], h[3], h[7], h[6]});
+        m.tet_elements.push_back({h[0], h[7], h[4], h[6]});
         m.tet_elements.push_back({h[0], h[4], h[5], h[6]});
-        m.tet_elements.push_back({h[0], h[3], h[4], h[6]});
-        m.tet_elements.push_back({h[0], h[4], h[7], h[6]});
+        m.tet_elements.push_back({h[0], h[5], h[1], h[6]});
     }
     m.hex_elements.clear();
     return m;
@@ -1001,6 +1001,71 @@ inline Mesh generate_structured_tet(
     auto hex_mesh = generate_structured_hex(Lx, Ly, Lz, nx, ny, nz,
                                             grading_x, grading_y, grading_z);
     return hex_to_tet(hex_mesh);
+}
+
+// ------------------------------------------------------------------
+// Upgrade T4 mesh to T10 (quadratic tetrahedra, VTK/Abaqus ordering:
+//   corners 0..3, mid-edges 4:(0-1), 5:(1-2), 6:(2-0), 7:(0-3), 8:(1-3), 9:(2-3))
+// ------------------------------------------------------------------
+inline Mesh tet4_to_tet10(const Mesh& m_tet4) {
+    Mesh m;
+    m.nodes = m_tet4.nodes;
+    m.mat = m_tet4.mat;
+    m.materials = m_tet4.materials;
+    m.element_material_ids = m_tet4.element_material_ids;
+    m.plane = m_tet4.plane;
+    m.dim = 3;
+    m.T_ref = m_tet4.T_ref;
+    m.tet10_elements.reserve(m_tet4.tet_elements.size());
+
+    struct EdgeKey {
+        int a, b;
+        bool operator==(const EdgeKey& o) const { return a == o.a && b == o.b; }
+    };
+    struct EdgeHash {
+        size_t operator()(const EdgeKey& k) const {
+            return (static_cast<size_t>(k.a) << 32) ^ static_cast<size_t>(k.b);
+        }
+    };
+    std::unordered_map<EdgeKey, int, EdgeHash> edge_mid;
+
+    auto get_mid = [&](int u, int v) -> int {
+        EdgeKey key{std::min(u, v), std::max(u, v)};
+        auto it = edge_mid.find(key);
+        if (it != edge_mid.end()) return it->second;
+        int id = static_cast<int>(m.nodes.size());
+        m.nodes.push_back({
+            0.5 * (m.nodes[u].x + m.nodes[v].x),
+            0.5 * (m.nodes[u].y + m.nodes[v].y),
+            0.5 * (m.nodes[u].z + m.nodes[v].z)
+        });
+        edge_mid[key] = id;
+        return id;
+    };
+
+    for (const auto& t : m_tet4.tet_elements) {
+        std::array<int, 10> t10{};
+        t10[0] = t[0]; t10[1] = t[1]; t10[2] = t[2]; t10[3] = t[3];
+        t10[4] = get_mid(t[0], t[1]);
+        t10[5] = get_mid(t[1], t[2]);
+        t10[6] = get_mid(t[2], t[0]);
+        t10[7] = get_mid(t[0], t[3]);
+        t10[8] = get_mid(t[1], t[3]);
+        t10[9] = get_mid(t[2], t[3]);
+        m.tet10_elements.push_back(t10);
+    }
+
+    return m;
+}
+
+inline Mesh generate_structured_tet10(
+    double Lx, double Ly, double Lz,
+    int nx, int ny, int nz,
+    double grading_x = 1.0, double grading_y = 1.0, double grading_z = 1.0)
+{
+    auto m_t4 = generate_structured_tet(Lx, Ly, Lz, nx, ny, nz,
+                                        grading_x, grading_y, grading_z);
+    return tet4_to_tet10(m_t4);
 }
 
 }  // namespace mesh

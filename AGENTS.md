@@ -32,6 +32,7 @@ Mechanical/aerospace hiring managers at SpaceX, Lockheed Martin, Northrop Grumma
 | 10 | Advanced solvers (preconditioners, nonlinear, dynamics, contact) | Complete |
 | A | Phase A: Integrity, dynamics/Q8 bug fixes, pure FEA cleanup, CrucibleFEA branding | Complete |
 | 2 | Phase 2: C++20 static library (`crucible_fea`), `SolverConfig`, symmetric elimination, Eigen LDLT, VTK `.vtu`, `crucible` CLI | Complete |
+| B | Phase B: 3D T10 elements, 3D thermal/thermoelastic, surface pressure/traction & body forces, Gmsh `.msh` v4.1 import | Complete |
 
 ## Architecture Decisions
 

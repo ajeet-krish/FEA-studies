@@ -11,6 +11,9 @@
 #include "mesh.hpp"
 #include "postprocess.hpp"
 #include "fea.hpp"
+#include "loads_3d.hpp"
+#include "thermal_3d.hpp"
+#include "gmsh_io.hpp"
 #include "vtk_export.hpp"
 #include <filesystem>
 #include "thermal.hpp"
@@ -2004,6 +2007,233 @@ TEST(ArchitectureTest, SolverConfigNoGlobals) {
 
     g_dim = prev_dim;
     DOF_PER_NODE = prev_dof;
+}
+
+// ==========================================================================
+// PHASE B: 3D T10, SURFACE LOADS, 3D THERMAL & GMSH TESTS
+// ==========================================================================
+
+TEST(T10ElementTest, PatchTest3D) {
+    auto m = mesh::generate_structured_tet10(1.0, 1.0, 1.0, 2, 2, 2);
+    m.mat = Material::steel();
+    double eps0 = 0.001;
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) m.dirichlet.push_back({i, 0, 0.0});
+        if (std::abs(m.nodes[i].y) < 1e-12) m.dirichlet.push_back({i, 1, 0.0});
+        if (std::abs(m.nodes[i].z) < 1e-12) m.dirichlet.push_back({i, 2, 0.0});
+        if (std::abs(m.nodes[i].x - 1.0) < 1e-12) m.dirichlet.push_back({i, 0, eps0});
+    }
+
+    fea::SolverConfig cfg;
+    cfg.solver = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
+    cfg.verbose = false;
+    auto res = fea::solve(m, cfg);
+
+    double expected_sigma = m.mat.E * eps0;
+    for (const auto& st : res.stresses) {
+        EXPECT_NEAR(st.sigma_xx, expected_sigma, 1.0);
+        EXPECT_NEAR(st.sigma_yy, 0.0, 1.0);
+        EXPECT_NEAR(st.sigma_zz, 0.0, 1.0);
+        EXPECT_NEAR(st.sigma_xy, 0.0, 1.0);
+    }
+}
+
+TEST(T10ElementTest, CantileverBeamAccuracy) {
+    double L = 1.0, H = 0.2, W = 0.1, P = -1000.0;
+    auto m = mesh::generate_structured_tet10(L, H, W, 10, 3, 1);
+    m.mat = Material::steel();
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+            m.dirichlet.push_back({i, 2, 0.0});
+        }
+    }
+
+    std::vector<int> tip_nodes;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x - L) < 1e-12) tip_nodes.push_back(i);
+    }
+    for (int nid : tip_nodes) {
+        m.neumann.push_back({nid, 1, P / static_cast<double>(tip_nodes.size())});
+    }
+
+    fea::SolverConfig cfg;
+    cfg.solver = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
+    cfg.verbose = false;
+    auto res = fea::solve(m, cfg);
+
+    double avg_tip_uy = 0.0;
+    for (int nid : tip_nodes) avg_tip_uy += res.displacement[m.dof_index(nid, 1)];
+    avg_tip_uy /= static_cast<double>(tip_nodes.size());
+
+    double I = W * H * H * H / 12.0;
+    double G = m.mat.E / (2.0 * (1.0 + m.mat.nu));
+    double delta_eb = std::abs(P) * L * L * L / (3.0 * m.mat.E * I);
+    double delta_timo = delta_eb + std::abs(P) * L / ((5.0 / 6.0) * G * W * H);
+    double rel_err = std::abs(std::abs(avg_tip_uy) - delta_timo) / delta_timo;
+
+    std::cout << "T10 cantilever tip: " << std::abs(avg_tip_uy)
+              << " m, Timoshenko: " << delta_timo
+              << " m (err = " << rel_err * 100.0 << "%)" << std::endl;
+    EXPECT_LT(rel_err, 0.02);
+}
+
+TEST(T10ElementTest, SurfacePressureAndBodyForce) {
+    // 1x1x1 T10 cube with two T6 triangles covering the top face z=1 (outward normal +z)
+    auto m = mesh::generate_structured_tet10(1.0, 1.0, 1.0, 2, 2, 2);
+    m.mat = Material::steel();
+
+    // Extract top T6 boundary faces from tet10_elements where 3 corner nodes lie on z = 1
+    std::vector<std::vector<int>> top_faces;
+    const int face_corners[4][3] = { {0, 2, 1}, {0, 1, 3}, {1, 2, 3}, {0, 3, 2} };
+    const int face_mids[4][3]    = { {6, 5, 4}, {4, 8, 7}, {5, 9, 8}, {7, 9, 6} };
+    for (const auto& t : m.tet10_elements) {
+        for (int f = 0; f < 4; ++f) {
+            int c0 = t[face_corners[f][0]], c1 = t[face_corners[f][1]], c2 = t[face_corners[f][2]];
+            if (std::abs(m.nodes[c0].z - 1.0) < 1e-12 &&
+                std::abs(m.nodes[c1].z - 1.0) < 1e-12 &&
+                std::abs(m.nodes[c2].z - 1.0) < 1e-12) {
+                // Ensure outward normal is +z
+                double ux = m.nodes[c1].x - m.nodes[c0].x, uy = m.nodes[c1].y - m.nodes[c0].y;
+                double vx = m.nodes[c2].x - m.nodes[c0].x, vy = m.nodes[c2].y - m.nodes[c0].y;
+                if (ux * vy - uy * vx > 0.0) {
+                    top_faces.push_back({c0, c1, c2, t[face_mids[f][0]], t[face_mids[f][1]], t[face_mids[f][2]]});
+                } else {
+                    top_faces.push_back({c0, c2, c1, t[face_mids[f][2]], t[face_mids[f][1]], t[face_mids[f][0]]});
+                }
+            }
+        }
+    }
+    EXPECT_EQ(top_faces.size(), 8u);
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].z) < 1e-12) m.dirichlet.push_back({i, 2, 0.0});
+        if (std::abs(m.nodes[i].x) < 1e-12) m.dirichlet.push_back({i, 0, 0.0});
+        if (std::abs(m.nodes[i].y) < 1e-12) m.dirichlet.push_back({i, 1, 0.0});
+    }
+
+    double p0 = 10.0e6;  // 10 MPa compression inward (-z)
+    loads_3d::apply_surface_pressure(m, top_faces, p0, true);
+
+    fea::SolverConfig cfg;
+    cfg.solver = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
+    cfg.verbose = false;
+    auto res = fea::solve(m, cfg);
+
+    for (const auto& st : res.stresses) {
+        EXPECT_NEAR(st.sigma_zz, -p0, p0 * 1e-3);
+        EXPECT_NEAR(st.sigma_xx, 0.0, p0 * 1e-3);
+        EXPECT_NEAR(st.sigma_yy, 0.0, p0 * 1e-3);
+    }
+
+    // Body force equilibrium check: sum(f_z) == -rho * V * g
+    Mesh m_body = mesh::generate_structured_tet10(1.0, 1.0, 1.0, 2, 2, 2);
+    m_body.mat = Material::steel();
+    loads_3d::apply_body_force(m_body, {0.0, 0.0, -9.81});
+    double total_fz = 0.0;
+    for (const auto& bc : m_body.neumann) {
+        if (bc.dof == 2) total_fz += bc.value;
+    }
+    EXPECT_NEAR(total_fz, -m_body.mat.rho * 1.0 * 9.81, 1e-6);
+}
+
+TEST(T10ThermalTest, ConductionConvectionAndThermoelastic) {
+    auto m = mesh::generate_structured_tet10(1.0, 0.2, 0.2, 4, 1, 1);
+    m.mat = Material::steel();
+    m.T_ref = 300.0;
+
+    // 1. 3D linear conduction: T(x=0)=500 K, T(x=1)=300 K
+    std::vector<thermal::ThermalDirichletBC> dbcs;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) dbcs.push_back({i, 500.0});
+        if (std::abs(m.nodes[i].x - 1.0) < 1e-12) dbcs.push_back({i, 300.0});
+    }
+    auto tres = thermal_3d::solve_thermal_3d(m, dbcs);
+    EXPECT_TRUE(tres.success);
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        double T_exact = 500.0 - 200.0 * m.nodes[i].x;
+        EXPECT_NEAR(tres.temperature[i], T_exact, 1e-6);
+    }
+
+    // 2. Coupled 3D thermoelastic free expansion with uniform dT = +100 K
+    m.temperature.assign(m.num_nodes(), 400.0);
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) m.dirichlet.push_back({i, 0, 0.0});
+        if (std::abs(m.nodes[i].y) < 1e-12) m.dirichlet.push_back({i, 1, 0.0});
+        if (std::abs(m.nodes[i].z) < 1e-12) m.dirichlet.push_back({i, 2, 0.0});
+    }
+    fea::SolverConfig cfg;
+    cfg.solver = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
+    cfg.verbose = false;
+    auto sres = fea::solve(m, cfg);
+
+    double expected_ux = m.mat.alpha * 100.0 * 1.0;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x - 1.0) < 1e-12) {
+            EXPECT_NEAR(sres.displacement[m.dof_index(i, 0)], expected_ux, 1e-9);
+        }
+    }
+    for (const auto& st : sres.stresses) {
+        EXPECT_LT(st.von_mises, 1.0);
+    }
+}
+
+TEST(GmshIOTest, ImportMsh41T10Cube) {
+    if (std::system("which gmsh > /dev/null 2>&1") != 0) {
+        GTEST_SKIP() << "gmsh CLI not installed";
+    }
+
+    std::filesystem::create_directories("output/test_gmsh");
+    std::string geo_path = "output/test_gmsh/cube.geo";
+    std::string msh_path = "output/test_gmsh/cube.msh";
+    {
+        std::ofstream geo(geo_path);
+        geo << "SetFactory(\"OpenCASCADE\");\n"
+            << "Box(1) = {0, 0, 0, 1, 1, 1};\n"
+            << "Physical Surface(\"left\") = {1};\n"
+            << "Physical Surface(\"right\") = {2};\n"
+            << "Physical Surface(\"bottom\") = {3};\n"
+            << "Physical Surface(\"back\") = {5};\n"
+            << "Physical Volume(\"solid\") = {1};\n"
+            << "Mesh.CharacteristicLengthMax = 0.5;\n";
+    }
+
+    std::string cmd = "gmsh " + geo_path + " -3 -order 2 -format msh4 -o " + msh_path + " > /dev/null 2>&1";
+    int rc = std::system(cmd.c_str());
+    ASSERT_EQ(rc, 0);
+
+    Mesh m = gmsh_io::load_msh(msh_path);
+    EXPECT_GT(m.num_tet10s(), 0);
+    EXPECT_FALSE(m.node_sets["left"].empty());
+    EXPECT_FALSE(m.surface_sets["right"].empty());
+
+    // Patch test on imported Gmsh T10 mesh (verifies Gmsh T10 node 8/9 swap)
+    m.mat = Material::steel();
+    double eps0 = 0.001;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-10) m.dirichlet.push_back({i, 0, 0.0});
+        if (std::abs(m.nodes[i].y) < 1e-10) m.dirichlet.push_back({i, 1, 0.0});
+        if (std::abs(m.nodes[i].z) < 1e-10) m.dirichlet.push_back({i, 2, 0.0});
+        if (std::abs(m.nodes[i].x - 1.0) < 1e-10) m.dirichlet.push_back({i, 0, eps0});
+    }
+
+    fea::SolverConfig cfg;
+    cfg.solver = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
+    cfg.verbose = false;
+    auto res = fea::solve(m, cfg);
+
+    double expected_sigma = m.mat.E * eps0;
+    for (const auto& st : res.stresses) {
+        EXPECT_NEAR(st.sigma_xx, expected_sigma, 5.0);
+        EXPECT_NEAR(st.sigma_yy, 0.0, 5.0);
+        EXPECT_NEAR(st.sigma_zz, 0.0, 5.0);
+    }
+
+    vtk_export::write_vtu("output/test_gmsh/cube_t10.vtu", m, res.displacement, res.stresses);
+    EXPECT_TRUE(std::filesystem::exists("output/test_gmsh/cube_t10.vtu"));
 }
 
 // ==========================================================================

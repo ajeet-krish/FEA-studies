@@ -1,6 +1,7 @@
 #include "fea.hpp"
 #include "dynamics.hpp"
 #include "thermal.hpp"
+#include "gmsh_io.hpp"
 #include "vtk_export.hpp"
 #include <iostream>
 #include <filesystem>
@@ -298,7 +299,9 @@ int run_job(const std::string& job_path) {
     bool export_vtk = parse_json_bool_field(content, "vtk", true);
     std::string outdir = parse_json_string_field(content, "output_dir", "output/cli_job");
 
-    Mesh m = mesh::load_json(mesh_path);
+    bool is_msh = (mesh_path.size() >= 4 &&
+                   mesh_path.compare(mesh_path.size() - 4, 4, ".msh") == 0);
+    Mesh m = is_msh ? gmsh_io::load_msh(mesh_path) : mesh::load_json(mesh_path);
     auto res = fea::solve(m, cfg);
 
     std::filesystem::create_directories(outdir);

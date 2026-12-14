@@ -519,7 +519,7 @@ inline std::vector<ElementStress> compute_all_stresses(
     const std::vector<double>& u) {
 
     int total_elements = m.num_quads() + m.num_quad8s() + m.num_tris()
-                       + m.num_hexes() + m.num_tets();
+                       + m.num_hexes() + m.num_tets() + m.num_tet10s();
     std::vector<ElementStress> stresses(total_elements);
 
     // Build temperature arrays if available
@@ -586,9 +586,9 @@ inline std::vector<ElementStress> compute_all_stresses(
 
         for (int i = 0; i < 8; ++i) {
             elem_nodes[i] = m.nodes[elem[i]];
-            u_elem[3 * i]     = u[dof_index(elem[i], 0)];
-            u_elem[3 * i + 1] = u[dof_index(elem[i], 1)];
-            u_elem[3 * i + 2] = u[dof_index(elem[i], 2)];
+            u_elem[3 * i]     = u[m.dof_index(elem[i], 0)];
+            u_elem[3 * i + 1] = u[m.dof_index(elem[i], 1)];
+            u_elem[3 * i + 2] = u[m.dof_index(elem[i], 2)];
         }
 
         stresses[m.num_quads() + m.num_quad8s() + m.num_tris() + e] =
@@ -604,13 +604,48 @@ inline std::vector<ElementStress> compute_all_stresses(
 
         for (int i = 0; i < 4; ++i) {
             elem_nodes[i] = m.nodes[elem[i]];
-            u_elem[3 * i]     = u[dof_index(elem[i], 0)];
-            u_elem[3 * i + 1] = u[dof_index(elem[i], 1)];
-            u_elem[3 * i + 2] = u[dof_index(elem[i], 2)];
+            u_elem[3 * i]     = u[m.dof_index(elem[i], 0)];
+            u_elem[3 * i + 1] = u[m.dof_index(elem[i], 1)];
+            u_elem[3 * i + 2] = u[m.dof_index(elem[i], 2)];
         }
 
         stresses[m.num_quads() + m.num_quad8s() + m.num_tris() + m.num_hexes() + e] =
             compute_t4_stress(elem_nodes, u_elem, m.mat);
+    }
+
+    // Compute T10 stresses (at centroid r=s=t=0.25)
+    #pragma omp parallel for
+    for (int e = 0; e < m.num_tet10s(); ++e) {
+        const auto& elem = m.tet10_elements[e];
+        std::array<Node, 10> elem_nodes;
+        std::array<double, 30> u_elem;
+        std::array<double, 10> temps{};
+
+        for (int i = 0; i < 10; ++i) {
+            elem_nodes[i] = m.nodes[elem[i]];
+            u_elem[3 * i]     = u[m.dof_index(elem[i], 0)];
+            u_elem[3 * i + 1] = u[m.dof_index(elem[i], 1)];
+            u_elem[3 * i + 2] = u[m.dof_index(elem[i], 2)];
+            if (has_temps) temps[i] = m.temperature[elem[i]];
+        }
+
+        const auto& mat_e = m.material_for_element(e);
+        auto sv = elements::T10Element::stress_at_point(
+            elem_nodes, u_elem, mat_e, 0.25, 0.25, 0.25, temps, m.T_ref, has_temps);
+
+        ElementStress es;
+        es.sigma_xx = sv[0];
+        es.sigma_yy = sv[1];
+        es.sigma_zz = sv[2];
+        es.sigma_xy = sv[3];
+        es.sigma_yz = sv[4];
+        es.sigma_xz = sv[5];
+        es.von_mises = von_mises_3d(sv[0], sv[1], sv[2], sv[3], sv[4], sv[5]);
+        auto p = principal_stresses_3d(sv[0], sv[1], sv[2], sv[3], sv[4], sv[5]);
+        es.sigma_1 = p[0];
+        es.sigma_2 = p[1];
+        es.sigma_3 = p[2];
+        stresses[m.num_quads() + m.num_quad8s() + m.num_tris() + m.num_hexes() + m.num_tets() + e] = es;
     }
 
     return stresses;
@@ -772,7 +807,7 @@ inline void write_stress_json(
     const std::vector<ElementStress>& stresses) {
 
     int total_elements = m.num_quads() + m.num_quad8s() + m.num_tris()
-                       + m.num_hexes() + m.num_tets();
+                       + m.num_hexes() + m.num_tets() + m.num_tet10s();
     std::ofstream f(filepath);
     f << std::fixed << std::setprecision(6);
     f << "{\n";
