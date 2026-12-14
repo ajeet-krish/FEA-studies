@@ -511,6 +511,8 @@ inline Mesh generate_structured_quad(
     double grading_x = 1.0, double grading_y = 1.0) {
 
     Mesh m;
+    m.dim = 2;
+    set_dimension(2);
     int num_nodes_x = nx + 1;
     int num_nodes_y = ny + 1;
 
@@ -909,6 +911,7 @@ inline Mesh generate_structured_hex(
     double grading_x = 1.0, double grading_y = 1.0, double grading_z = 1.0)
 {
     Mesh m;
+    m.dim = 3;
     set_dimension(3);
     int num_nodes_x = nx + 1;
     int num_nodes_y = ny + 1;

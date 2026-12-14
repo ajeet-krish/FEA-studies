@@ -11,6 +11,8 @@
 #include "mesh.hpp"
 #include "postprocess.hpp"
 #include "fea.hpp"
+#include "vtk_export.hpp"
+#include <filesystem>
 #include "thermal.hpp"
 #include <cmath>
 
@@ -1839,6 +1841,169 @@ TEST(ThermalSolver, RobinBoundaryCondition) {
             EXPECT_LE(result.temperature[i], T_init + 1.0);
         }
     }
+}
+
+// ==========================================================================
+// PHASE 2 ARCHITECTURE TESTS
+// ==========================================================================
+
+TEST(ArchitectureTest, SymmetricEliminationExactBC) {
+    auto m = mesh::generate_structured_quad(1.0, 1.0, 4, 4);
+    m.dim = 2;
+    m.mat = Material::steel();
+    m.plane = PlaneType::STRESS;
+
+    double u_prescribed = 0.0025;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) m.dirichlet.push_back({i, 0, 0.0});
+        if (std::abs(m.nodes[i].y) < 1e-12) m.dirichlet.push_back({i, 1, 0.0});
+        if (std::abs(m.nodes[i].x - 1.0) < 1e-12) m.dirichlet.push_back({i, 0, u_prescribed});
+    }
+
+    fea::SolverConfig cfg;
+    cfg.solver = LinearSolverType::CHOLESKY_DENSE;
+    cfg.bc_mode = BCEnforcement::ELIMINATION;
+    cfg.verbose = false;
+    auto res = fea::solve(m, cfg);
+
+    for (const auto& bc : m.dirichlet) {
+        int d = m.dof_index(bc.node, bc.dof);
+        EXPECT_NEAR(res.displacement[d], bc.value, 1e-14);
+    }
+
+    double expected_sigma = m.mat.E * u_prescribed;
+    for (const auto& st : res.stresses) {
+        EXPECT_NEAR(st.sigma_xx, expected_sigma, 1e-3);
+        EXPECT_NEAR(st.sigma_yy, 0.0, 1e-3);
+    }
+}
+
+TEST(ArchitectureTest, EigenSparseLDLTMatchesCholesky) {
+    if (!has_eigen_backend()) GTEST_SKIP() << "Eigen3 backend not enabled";
+
+    // 2D Cantilever
+    auto m2 = mesh::generate_structured_quad(1.0, 0.25, 12, 4);
+    m2.dim = 2;
+    m2.mat = Material::steel();
+    for (int i = 0; i < m2.num_nodes(); ++i) {
+        if (std::abs(m2.nodes[i].x) < 1e-12) {
+            m2.dirichlet.push_back({i, 0, 0.0});
+            m2.dirichlet.push_back({i, 1, 0.0});
+        }
+    }
+    m2.neumann.push_back({4 * 13 + 12, 1, -1000.0});
+
+    fea::SolverConfig cfg_chol;
+    cfg_chol.solver = LinearSolverType::CHOLESKY_DENSE;
+    cfg_chol.verbose = false;
+    auto r_chol = fea::solve(m2, cfg_chol);
+
+    fea::SolverConfig cfg_eig = cfg_chol;
+    cfg_eig.solver = LinearSolverType::EIGEN_LDLT;
+    auto r_eig = fea::solve(m2, cfg_eig);
+
+    for (size_t i = 0; i < r_chol.displacement.size(); ++i) {
+        EXPECT_NEAR(r_eig.displacement[i], r_chol.displacement[i], 1e-10);
+    }
+
+    // 3D H8 Cantilever
+    auto m3 = mesh::generate_structured_hex(1.0, 0.25, 0.1, 6, 2, 2);
+    m3.dim = 3;
+    m3.mat = Material::steel();
+    for (int i = 0; i < m3.num_nodes(); ++i) {
+        if (std::abs(m3.nodes[i].x) < 1e-12) {
+            m3.dirichlet.push_back({i, 0, 0.0});
+            m3.dirichlet.push_back({i, 1, 0.0});
+            m3.dirichlet.push_back({i, 2, 0.0});
+        }
+        if (std::abs(m3.nodes[i].x - 1.0) < 1e-12 && std::abs(m3.nodes[i].y - 0.25) < 1e-12) {
+            m3.neumann.push_back({i, 1, -500.0});
+        }
+    }
+    auto r3_chol = fea::solve(m3, cfg_chol);
+    auto r3_eig = fea::solve(m3, cfg_eig);
+    for (size_t i = 0; i < r3_chol.displacement.size(); ++i) {
+        EXPECT_NEAR(r3_eig.displacement[i], r3_chol.displacement[i], 1e-10);
+    }
+}
+
+TEST(ArchitectureTest, VTKExportValidXML) {
+    std::filesystem::create_directories("output/test_vtk");
+
+    // 2D Q4
+    auto m2 = mesh::generate_structured_quad(1.0, 0.5, 4, 2);
+    m2.dim = 2;
+    m2.mat = Material::steel();
+    for (int i = 0; i < m2.num_nodes(); ++i) {
+        if (std::abs(m2.nodes[i].x) < 1e-12) {
+            m2.dirichlet.push_back({i, 0, 0.0});
+            m2.dirichlet.push_back({i, 1, 0.0});
+        }
+    }
+    m2.neumann.push_back({m2.num_nodes() - 1, 1, -500.0});
+    fea::SolverConfig cfg;
+    cfg.verbose = false;
+    auto r2 = fea::solve(m2, cfg);
+    std::string p2 = "output/test_vtk/test_2d.vtu";
+    vtk_export::write_vtu(p2, m2, r2.displacement, r2.stresses);
+    std::string c2 = json::read_file(p2);
+    EXPECT_NE(c2.find("<VTKFile type=\"UnstructuredGrid\""), std::string::npos);
+    EXPECT_NE(c2.find("NumberOfPoints=\"15\""), std::string::npos);
+    EXPECT_NE(c2.find("NumberOfCells=\"8\""), std::string::npos);
+    EXPECT_NE(c2.find("Name=\"Displacement\""), std::string::npos);
+    EXPECT_NE(c2.find("Name=\"VonMises\""), std::string::npos);
+
+    // 3D H8
+    auto m3 = mesh::generate_structured_hex(1.0, 0.25, 0.1, 4, 2, 1);
+    m3.dim = 3;
+    m3.mat = Material::steel();
+    for (int i = 0; i < m3.num_nodes(); ++i) {
+        if (std::abs(m3.nodes[i].x) < 1e-12) {
+            m3.dirichlet.push_back({i, 0, 0.0});
+            m3.dirichlet.push_back({i, 1, 0.0});
+            m3.dirichlet.push_back({i, 2, 0.0});
+        }
+    }
+    m3.neumann.push_back({m3.num_nodes() - 1, 1, -500.0});
+    auto r3 = fea::solve(m3, cfg);
+    std::string p3 = "output/test_vtk/test_3d.vtu";
+    vtk_export::write_vtu(p3, m3, r3.displacement, r3.stresses);
+    std::string c3 = json::read_file(p3);
+    EXPECT_NE(c3.find("<VTKFile type=\"UnstructuredGrid\""), std::string::npos);
+    EXPECT_NE(c3.find("NumberOfCells=\"8\""), std::string::npos);
+    EXPECT_NE(c3.find("Name=\"Displacement\""), std::string::npos);
+    EXPECT_NE(c3.find("Name=\"VonMises\""), std::string::npos);
+}
+
+TEST(ArchitectureTest, SolverConfigNoGlobals) {
+    auto m3 = mesh::generate_structured_hex(1.0, 0.25, 0.1, 4, 2, 1);
+    m3.dim = 3;
+    m3.mat = Material::steel();
+
+    // Save globals and verify fea::solve(m3, cfg) solves 3D without touching them
+    int prev_dim = g_dim;
+    int prev_dof = DOF_PER_NODE;
+    g_dim = 2;
+    DOF_PER_NODE = 2;
+    for (int i = 0; i < m3.num_nodes(); ++i) {
+        if (std::abs(m3.nodes[i].x) < 1e-12) {
+            m3.dirichlet.push_back({i, 0, 0.0});
+            m3.dirichlet.push_back({i, 1, 0.0});
+            m3.dirichlet.push_back({i, 2, 0.0});
+        }
+    }
+    m3.neumann.push_back({m3.num_nodes() - 1, 1, -500.0});
+
+    fea::SolverConfig cfg;
+    cfg.solver = LinearSolverType::CHOLESKY_DENSE;
+    cfg.verbose = false;
+    auto r3 = fea::solve(m3, cfg);
+    EXPECT_EQ(r3.displacement.size(), static_cast<size_t>(m3.num_nodes() * 3));
+    EXPECT_EQ(g_dim, 2);
+    EXPECT_EQ(DOF_PER_NODE, 2);
+
+    g_dim = prev_dim;
+    DOF_PER_NODE = prev_dof;
 }
 
 // ==========================================================================

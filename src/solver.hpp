@@ -35,7 +35,9 @@ struct CholeskySolver {
                 if (i == j) {
                     double diag = K.at(i, i) - sum;
                     if (diag <= 0.0)
-                        throw std::runtime_error("Cholesky: matrix is not SPD (non-positive diagonal)");
+                        throw std::runtime_error(
+                            "Cholesky: matrix is not SPD at row " + std::to_string(i) +
+                            " (diag=" + std::to_string(diag) + ", Kii=" + std::to_string(K.at(i, i)) + ")");
                     L[i * n + j] = std::sqrt(diag);
                 } else {
                     L[i * n + j] = (K.at(i, j) - sum) / L[j * n + j];
@@ -178,3 +180,9 @@ struct CGSolver {
         return result;
     }
 };
+
+// ------------------------------------------------------------------
+// Optional Eigen3 sparse direct LDLT backend (implemented in crucible_fea.cpp)
+// ------------------------------------------------------------------
+bool has_eigen_backend();
+std::vector<double> solve_eigen_ldlt(const CSRMatrix& K, const std::vector<double>& b);

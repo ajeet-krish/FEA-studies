@@ -4,6 +4,8 @@ project(CrucibleFEA VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(CRUCIBLE_ENABLE_EIGEN "Enable Eigen3 sparse direct LDLT backend" ON)
+
 # Homebrew libomp path on Apple Silicon
 if(APPLE)
   set(OpenMP_ROOT "/opt/homebrew/opt/libomp")
@@ -11,8 +13,31 @@ endif()
 
 find_package(OpenMP REQUIRED)
 
+# Optional Eigen3 detection for sparse direct LDLT
+set(CRUCIBLE_HAS_EIGEN 0)
+set(EIGEN3_INCLUDE_DIR "")
+if(CRUCIBLE_ENABLE_EIGEN)
+  find_package(Eigen3 3.3 QUIET NO_MODULE)
+  if(Eigen3_FOUND)
+    set(CRUCIBLE_HAS_EIGEN 1)
+  else()
+    if(EXISTS "/opt/homebrew/include/eigen3/Eigen/Sparse")
+      set(EIGEN3_INCLUDE_DIR "/opt/homebrew/include/eigen3")
+    elseif(EXISTS "/usr/local/include/eigen3/Eigen/Sparse")
+      set(EIGEN3_INCLUDE_DIR "/usr/local/include/eigen3")
+    elseif(EXISTS "/usr/include/eigen3/Eigen/Sparse")
+      set(EIGEN3_INCLUDE_DIR "/usr/include/eigen3")
+    else()
+      find_path(EIGEN3_INCLUDE_DIR Eigen/Sparse)
+    endif()
+    if(EIGEN3_INCLUDE_DIR)
+      set(CRUCIBLE_HAS_EIGEN 1)
+    endif()
+  endif()
+endif()
+
 # ------------------------------------------------------------------
-# Common include directory
+# Compiled static library: crucible_fea
 # ------------------------------------------------------------------
 set(FEA_HEADERS
   src/fea_types.hpp
@@ -30,97 +55,65 @@ set(FEA_HEADERS
   src/dynamics.hpp
   src/nonlinear.hpp
   src/contact.hpp
+  src/vtk_export.hpp
   src/fea.hpp
 )
+
+add_library(crucible_fea STATIC src/crucible_fea.cpp ${FEA_HEADERS})
+target_include_directories(crucible_fea PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(crucible_fea PUBLIC OpenMP::OpenMP_CXX)
+
+if(CRUCIBLE_HAS_EIGEN)
+  message(STATUS "CrucibleFEA: Eigen3 sparse direct backend ENABLED")
+  target_compile_definitions(crucible_fea PUBLIC CRUCIBLE_HAS_EIGEN=1)
+  if(Eigen3_FOUND)
+    target_link_libraries(crucible_fea PUBLIC Eigen3::Eigen)
+  elseif(EIGEN3_INCLUDE_DIR)
+    target_include_directories(crucible_fea PUBLIC ${EIGEN3_INCLUDE_DIR})
+  endif()
+else()
+  message(STATUS "CrucibleFEA: Eigen3 not found, using built-in Cholesky + CG")
+endif()
+
+# ------------------------------------------------------------------
+# Unified CLI executable
+# ------------------------------------------------------------------
+add_executable(crucible src/main_crucible.cpp)
+target_link_libraries(crucible PRIVATE crucible_fea)
 
 # ------------------------------------------------------------------
 # Validation case executables
 # ------------------------------------------------------------------
-add_executable(FEA_Cantilever src/main_cantilever.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Cantilever PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Cantilever PRIVATE OpenMP::OpenMP_CXX)
+set(BENCHMARK_TARGETS
+  FEA_Cantilever:src/main_cantilever.cpp
+  FEA_Michell:src/main_michell.cpp
+  FEA_Cook:src/main_cook.cpp
+  FEA_LBracket:src/main_lbracket.cpp
+  FEA_Patch:src/main_patch.cpp
+  FEA_PlateHole:src/main_plate_hole.cpp
+  FEA_AdaptHole:src/main_adapt_hole.cpp
+  FEA_ThermalCylinder:src/main_thermal.cpp
+  FEA_Cantilever3D:src/main_cantilever_3d.cpp
+  FEA_PlateHole3D:src/main_plate_hole_3d.cpp
+  FEA_Lame3D:src/main_lame_3d.cpp
+  FEA_Thermal1D:src/main_thermal_1d.cpp
+  FEA_ThermalAnnular:src/main_thermal_annular.cpp
+  FEA_ThermalHeatGen:src/main_thermal_heat_gen.cpp
+  FEA_ThermalFin:src/main_thermal_fin.cpp
+  FEA_ThermalComposite:src/main_thermal_composite.cpp
+  FEA_ThermalStress:src/main_thermal_stress.cpp
+  FEA_Modal:src/main_modal.cpp
+  FEA_Nonlinear:src/main_nonlinear.cpp
+  FEA_Contact:src/main_contact.cpp
+)
 
-add_executable(FEA_Michell src/main_michell.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Michell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Michell PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_Cook src/main_cook.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Cook PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Cook PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_LBracket src/main_lbracket.cpp ${FEA_HEADERS})
-target_include_directories(FEA_LBracket PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_LBracket PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_Patch src/main_patch.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Patch PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Patch PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_PlateHole src/main_plate_hole.cpp ${FEA_HEADERS})
-target_include_directories(FEA_PlateHole PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_PlateHole PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_AdaptHole src/main_adapt_hole.cpp ${FEA_HEADERS})
-target_include_directories(FEA_AdaptHole PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_AdaptHole PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_ThermalCylinder src/main_thermal.cpp ${FEA_HEADERS})
-target_include_directories(FEA_ThermalCylinder PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_ThermalCylinder PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_Cantilever3D src/main_cantilever_3d.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Cantilever3D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Cantilever3D PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_PlateHole3D src/main_plate_hole_3d.cpp ${FEA_HEADERS})
-target_include_directories(FEA_PlateHole3D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_PlateHole3D PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_Lame3D src/main_lame_3d.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Lame3D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Lame3D PRIVATE OpenMP::OpenMP_CXX)
-
-# ------------------------------------------------------------------
-# Thermal benchmark case executables
-# ------------------------------------------------------------------
-add_executable(FEA_Thermal1D src/main_thermal_1d.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Thermal1D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Thermal1D PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_ThermalAnnular src/main_thermal_annular.cpp ${FEA_HEADERS})
-target_include_directories(FEA_ThermalAnnular PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_ThermalAnnular PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_ThermalHeatGen src/main_thermal_heat_gen.cpp ${FEA_HEADERS})
-target_include_directories(FEA_ThermalHeatGen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_ThermalHeatGen PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_ThermalFin src/main_thermal_fin.cpp ${FEA_HEADERS})
-target_include_directories(FEA_ThermalFin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_ThermalFin PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_ThermalComposite src/main_thermal_composite.cpp ${FEA_HEADERS})
-target_include_directories(FEA_ThermalComposite PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_ThermalComposite PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_ThermalStress src/main_thermal_stress.cpp ${FEA_HEADERS})
-target_include_directories(FEA_ThermalStress PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_ThermalStress PRIVATE OpenMP::OpenMP_CXX)
-
-# ------------------------------------------------------------------
-# Advanced mechanics benchmark executables (Modal, Nonlinear, Contact)
-# ------------------------------------------------------------------
-add_executable(FEA_Modal src/main_modal.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Modal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Modal PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_Nonlinear src/main_nonlinear.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Nonlinear PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Nonlinear PRIVATE OpenMP::OpenMP_CXX)
-
-add_executable(FEA_Contact src/main_contact.cpp ${FEA_HEADERS})
-target_include_directories(FEA_Contact PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Contact PRIVATE OpenMP::OpenMP_CXX)
+foreach(entry ${BENCHMARK_TARGETS})
+  string(REPLACE ":" ";" pair ${entry})
+  list(GET pair 0 tgt)
+  list(GET pair 1 src)
+  add_executable(${tgt} ${src})
+  target_link_libraries(${tgt} PRIVATE crucible_fea)
+endforeach()
 
 # ------------------------------------------------------------------
 # Unit tests (Google Test)
@@ -134,12 +127,8 @@ set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-add_executable(FEA_Tests
-  src/fea_test.cpp
-  ${FEA_HEADERS}
-)
-target_include_directories(FEA_Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(FEA_Tests PRIVATE GTest::gtest_main OpenMP::OpenMP_CXX)
+add_executable(FEA_Tests src/fea_test.cpp)
+target_link_libraries(FEA_Tests PRIVATE crucible_fea GTest::gtest_main)
 
 # ------------------------------------------------------------------
 # Custom targets

@@ -19,11 +19,12 @@ struct CSRMatrix {
 
     CSRMatrix() = default;
 
-    // Matrix-vector product: y = A * x
+    // Matrix-vector product: y = A * x (OpenMP parallel for large systems)
     std::vector<double> operator*(const std::vector<double>& x) const {
         if (static_cast<int>(x.size()) != nrows)
             throw std::runtime_error("CSR: dimension mismatch in operator*");
         std::vector<double> y(nrows, 0.0);
+        #pragma omp parallel for schedule(static) if(nrows >= 512)
         for (int i = 0; i < nrows; ++i) {
             double sum = 0.0;
             for (int k = row_ptr[i]; k < row_ptr[i + 1]; ++k) {

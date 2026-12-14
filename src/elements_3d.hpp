@@ -192,9 +192,9 @@ struct H8Element {
     static std::array<int, NDOF> dof_indices(const std::array<int, NNODES>& nodes) {
         std::array<int, NDOF> idx;
         for (int i = 0; i < NNODES; ++i) {
-            idx[3*i]   = dof_index(nodes[i], 0);
-            idx[3*i+1] = dof_index(nodes[i], 1);
-            idx[3*i+2] = dof_index(nodes[i], 2);
+            idx[3*i]   = 3 * nodes[i];
+            idx[3*i+1] = 3 * nodes[i] + 1;
+            idx[3*i+2] = 3 * nodes[i] + 2;
         }
         return idx;
     }
@@ -372,9 +372,9 @@ struct T4Element {
     static std::array<int, NDOF> dof_indices(const std::array<int, NNODES>& nodes) {
         std::array<int, NDOF> idx;
         for (int i = 0; i < NNODES; ++i) {
-            idx[3*i]   = dof_index(nodes[i], 0);
-            idx[3*i+1] = dof_index(nodes[i], 1);
-            idx[3*i+2] = dof_index(nodes[i], 2);
+            idx[3*i]   = 3 * nodes[i];
+            idx[3*i+1] = 3 * nodes[i] + 1;
+            idx[3*i+2] = 3 * nodes[i] + 2;
         }
         return idx;
     }

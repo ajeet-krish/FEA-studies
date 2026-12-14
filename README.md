@@ -618,13 +618,23 @@ Crucible-FEA/
 
 - C++20 compiler (Clang 14+ on macOS, GCC 12+ on Linux)
 - CMake 3.20 or later
-- OpenMP (for parallel assembly)
+- OpenMP (for parallel assembly and SpMV)
+- Eigen3 (optional, auto-detected for sparse direct `SimplicialLDLT` solving)
 - Python 3.8+ with NumPy and Matplotlib (for postprocessing, optional)
 
 ### Build
 
 ```bash
 cmake -B build && cmake --build build -j$(nproc)
+```
+
+### Unified CLI (`crucible`)
+
+```bash
+./build/crucible list
+./build/crucible bench cantilever --solver eigen --bc elim --vtk --out output/cli_cantilever
+./build/crucible bench cantilever_3d --solver eigen --bc elim --vtk --out output/cli_cantilever_3d
+./build/crucible run path/to/job.json
 ```
 
 ### Run All Tests

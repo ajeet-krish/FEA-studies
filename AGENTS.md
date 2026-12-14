@@ -30,6 +30,8 @@ Mechanical/aerospace hiring managers at SpaceX, Lockheed Martin, Northrop Grumma
 | 8 | Thermal solver (heat conduction, Robin BCs, thermoelastic coupling) | Complete |
 | 9 | 3D element support (H8, T4) | Complete |
 | 10 | Advanced solvers (preconditioners, nonlinear, dynamics, contact) | Complete |
+| A | Phase A: Integrity, dynamics/Q8 bug fixes, pure FEA cleanup, CrucibleFEA branding | Complete |
+| 2 | Phase 2: C++20 static library (`crucible_fea`), `SolverConfig`, symmetric elimination, Eigen LDLT, VTK `.vtu`, `crucible` CLI | Complete |
 
 ## Architecture Decisions
 

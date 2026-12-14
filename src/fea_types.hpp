@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
 
 // ==========================================================================
 // FINITE ELEMENT ANALYSIS -- Type definitions and global config
@@ -45,6 +46,12 @@ enum class PlaneType { STRESS, STRAIN };
 
 // Q4 integration type (for shear locking mitigation)
 enum class IntegrationType { FULL, SRI, BBAR };
+
+// Linear solver selection
+enum class LinearSolverType { AUTO, CHOLESKY_DENSE, EIGEN_LDLT, CG };
+
+// Dirichlet BC enforcement strategy
+enum class BCEnforcement { ELIMINATION, PENALTY };
 
 // Convert CaseType to string for JSON output
 inline const char* case_name(CaseType c) {
@@ -191,6 +198,11 @@ struct Mesh {
     double T_ref = 0.0;                                // Reference temperature
     Material mat;
     PlaneType plane = PlaneType::STRESS;
+    int dim = 2;
+    std::vector<Material> materials;
+    std::vector<int> element_material_ids;
+    std::unordered_map<std::string, std::vector<int>> node_sets;
+    std::unordered_map<std::string, std::vector<std::vector<int>>> surface_sets;
 
     int num_nodes() const { return static_cast<int>(nodes.size()); }
     int num_quads() const { return static_cast<int>(quad_elements.size()); }
@@ -199,8 +211,24 @@ struct Mesh {
     int num_bars() const { return static_cast<int>(bar_elements.size()); }
     int num_hexes() const { return static_cast<int>(hex_elements.size()); }
     int num_tets() const { return static_cast<int>(tet_elements.size()); }
-    int num_dofs() const { return num_nodes() * DOF_PER_NODE; }
-    bool is_3d() const { return g_dim == 3; }
+
+    int effective_dim() const {
+        if (!hex_elements.empty() || !tet_elements.empty() || dim == 3) {
+            return 3;
+        }
+        if (!quad_elements.empty() || !quad8_elements.empty() ||
+            !tri_elements.empty() || !bar_elements.empty()) {
+            return 2;
+        }
+        return (g_dim == 3) ? 3 : 2;
+    }
+
+    int dof_index(int node, int comp) const {
+        return node * effective_dim() + comp;
+    }
+
+    int num_dofs() const { return num_nodes() * effective_dim(); }
+    bool is_3d() const { return effective_dim() == 3; }
 };
 
 // ------------------------------------------------------------------

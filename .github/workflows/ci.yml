@@ -16,13 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install OpenMP (Linux)
+      - name: Install OpenMP & Eigen3 (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libomp-dev
+        run: sudo apt-get update && sudo apt-get install -y libomp-dev libeigen3-dev
 
-      - name: Install OpenMP (macOS)
+      - name: Install OpenMP & Eigen3 (macOS)
         if: runner.os == 'macOS'
-        run: brew install libomp
+        run: brew install libomp eigen
 
       - name: Configure CMake
         run: cmake -B build

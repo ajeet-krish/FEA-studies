@@ -22,7 +22,7 @@ namespace fea {
 // ------------------------------------------------------------------
 // Assemble global stiffness matrix (COO format)
 // ------------------------------------------------------------------
-inline COOMatrix assemble(const Mesh& m) {
+inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
     int ndof = m.num_dofs();
     COOMatrix K(ndof, ndof);
 
@@ -41,9 +41,9 @@ inline COOMatrix assemble(const Mesh& m) {
 
             // Select Q4 element formulation based on integration type
             std::array<std::array<double, 8>, 8> Ke;
-            if (g_integration == IntegrationType::SRI) {
+            if (integration == IntegrationType::SRI) {
                 Ke = locking::Q4SRIElement::stiffness(elem_nodes, m.mat, m.plane);
-            } else if (g_integration == IntegrationType::BBAR) {
+            } else if (integration == IntegrationType::BBAR) {
                 Ke = locking::Q4BBarElement::stiffness(elem_nodes, m.mat, m.plane);
             } else {
                 Ke = elements::Q4Element::stiffness(elem_nodes, m.mat, m.plane);
@@ -154,6 +154,10 @@ inline COOMatrix assemble(const Mesh& m) {
     return K;
 }
 
+inline COOMatrix assemble(const Mesh& m) {
+    return assemble(m, g_integration);
+}
+
 // ------------------------------------------------------------------
 // Compute penalty value from assembled stiffness matrix
 // Must be called BEFORE adding penalty to the matrix
@@ -187,7 +191,10 @@ inline void apply_dirichlet_penalty(COOMatrix& K, const Mesh& m, double penalty)
 inline std::vector<double> build_rhs(const Mesh& m) {
     std::vector<double> f(m.num_dofs(), 0.0);
     for (const auto& bc : m.neumann) {
-        f[dof_index(bc.node, bc.dof)] += bc.value;
+        int dof = m.dof_index(bc.node, bc.dof);
+        if (dof >= 0 && dof < static_cast<int>(f.size())) {
+            f[dof] += bc.value;
+        }
     }
 
     // Assemble thermal load if temperature field is defined
@@ -240,6 +247,59 @@ inline void modify_rhs_dirichlet(std::vector<double>& f, const Mesh& m, double p
 }
 
 // ------------------------------------------------------------------
+// Exact symmetric elimination (lifting) for Dirichlet BCs
+// Zeroes constrained columns (lifting into RHS), zeroes constrained rows,
+// and sets K(i, i) = 1.0, f[i] = prescribed[i].
+// ------------------------------------------------------------------
+inline void apply_dirichlet_elimination(
+    CSRMatrix& K,
+    std::vector<double>& f,
+    const Mesh& m) {
+
+    const int ndof = K.nrows;
+    std::vector<bool> is_constrained(ndof, false);
+    std::vector<double> prescribed(ndof, 0.0);
+
+    for (const auto& bc : m.dirichlet) {
+        int dof = m.dof_index(bc.node, bc.dof);
+        if (dof >= 0 && dof < ndof) {
+            is_constrained[dof] = true;
+            prescribed[dof] = bc.value;
+        }
+    }
+
+    for (int i = 0; i < ndof; ++i) {
+        if (is_constrained[i]) {
+            for (int k = K.row_ptr[i]; k < K.row_ptr[i + 1]; ++k) {
+                K.values[k] = (K.col_ind[k] == i) ? 1.0 : 0.0;
+            }
+            f[i] = prescribed[i];
+        } else {
+            for (int k = K.row_ptr[i]; k < K.row_ptr[i + 1]; ++k) {
+                int j = K.col_ind[k];
+                if (is_constrained[j]) {
+                    f[i] -= K.values[k] * prescribed[j];
+                    K.values[k] = 0.0;
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// Re-entrant solver configuration
+// ------------------------------------------------------------------
+struct SolverConfig {
+    LinearSolverType solver = LinearSolverType::AUTO;
+    preconditioners::PreconditionerType prec = preconditioners::PreconditionerType::JACOBI;
+    BCEnforcement bc_mode = BCEnforcement::ELIMINATION;
+    IntegrationType integration = IntegrationType::FULL;
+    int cg_max_iter = 10000;
+    double cg_tol = 1e-10;
+    bool verbose = true;
+};
+
+// ------------------------------------------------------------------
 // Full solve: assemble, apply BCs, solve
 // ------------------------------------------------------------------
 struct SolveResult {
@@ -274,131 +334,123 @@ inline preconditioners::PreconditionerType auto_select_preconditioner(
     return preconditioners::PreconditionerType::BLOCK_JACOBI;
 }
 
-inline SolveResult solve(Mesh& m, bool use_cg = false,
-    preconditioners::PreconditionerType prec_type =
-        preconditioners::PreconditionerType::JACOBI) {
-
+inline SolveResult solve(Mesh& m, const SolverConfig& config) {
     auto t_start = std::chrono::high_resolution_clock::now();
 
-    // Auto-switch to CG for large systems (Cholesky is O(n^3) with dense matrix)
-    if (!use_cg && m.num_dofs() > 2000) {
-        std::cout << "Auto-switching to CG (DOFs=" << m.num_dofs() << " > 2000)" << std::endl;
-        use_cg = true;
+    // 1. Assemble
+    if (config.verbose) std::cout << "Assembling global stiffness matrix..." << std::endl;
+    auto K_coo = assemble(m, config.integration);
+    if (config.verbose) std::cout << "  COO entries: " << K_coo.val.size() << std::endl;
+
+    // 2. Build RHS
+    auto f = build_rhs(m);
+
+    // 3. Apply Dirichlet BCs & convert to CSR
+    CSRMatrix K_csr;
+    if (config.bc_mode == BCEnforcement::PENALTY) {
+        double penalty = compute_penalty(K_coo);
+        apply_dirichlet_penalty(K_coo, m, penalty);
+        K_csr = K_coo.to_csr();
+        modify_rhs_dirichlet(f, m, penalty);
+    } else {
+        K_csr = K_coo.to_csr();
+        apply_dirichlet_elimination(K_csr, f, m);
+    }
+    if (config.verbose) std::cout << "  CSR non-zeros: " << K_csr.values.size() << std::endl;
+
+    // 4. Select linear solver
+    LinearSolverType chosen = config.solver;
+    if (chosen == LinearSolverType::AUTO) {
+        if (has_eigen_backend() && m.num_dofs() > 400) {
+            chosen = LinearSolverType::EIGEN_LDLT;
+        } else if (m.num_dofs() <= 2000) {
+            chosen = LinearSolverType::CHOLESKY_DENSE;
+        } else {
+            chosen = LinearSolverType::CG;
+        }
     }
 
-    // 1. Assemble
-    std::cout << "Assembling global stiffness matrix..." << std::endl;
-    auto K_coo = assemble(m);
-    std::cout << "  COO entries: " << K_coo.val.size() << std::endl;
-
-    // 2. Compute penalty BEFORE modifying matrix
-    double penalty = compute_penalty(K_coo);
-
-    // 3. Apply Dirichlet BCs (penalty method)
-    apply_dirichlet_penalty(K_coo, m, penalty);
-
-    // 4. Convert to CSR
-    auto K_csr = K_coo.to_csr();
-    std::cout << "  CSR non-zeros: " << K_csr.values.size() << std::endl;
-
-    // 5. Build RHS and apply Dirichlet penalty
-    auto f = build_rhs(m);
-    modify_rhs_dirichlet(f, m, penalty);
-
-    // 6. Solve
+    // 5. Solve
     std::vector<double> u;
     int cg_iters = 0;
     bool cg_conv = false;
+    auto prec_type = config.prec;
     auto final_prec = prec_type;
 
-    if (use_cg) {
-        // Auto-select preconditioner if using default Jacobi on large systems
+    if (chosen == LinearSolverType::EIGEN_LDLT) {
+        if (config.verbose) std::cout << "Solving with Eigen SimplicialLDLT..." << std::endl;
+        u = solve_eigen_ldlt(K_csr, f);
+    } else if (chosen == LinearSolverType::CG) {
         if (prec_type == preconditioners::PreconditionerType::JACOBI && m.num_dofs() > 5000) {
             prec_type = auto_select_preconditioner(K_csr);
-            std::cout << "  Auto-selected preconditioner: "
-                      << preconditioners::preconditioner_name(prec_type) << std::endl;
+            final_prec = prec_type;
+            if (config.verbose) {
+                std::cout << "  Auto-selected preconditioner: "
+                          << preconditioners::preconditioner_name(prec_type) << std::endl;
+            }
         }
-
-        std::string prec_label = preconditioners::preconditioner_name(prec_type);
 
         if (prec_type == preconditioners::PreconditionerType::IC0) {
             preconditioners::IncompleteCholesky M;
             M.setup(K_csr);
-            CGSolver cg(10000, 1e-10);
+            CGSolver cg(config.cg_max_iter, config.cg_tol);
             auto result = cg.solve(K_csr, f, M);
             u = result.x;
             cg_iters = result.iterations;
             cg_conv = result.converged;
             final_prec = result.prec_type;
-            std::cout << "  CG iterations: " << cg_iters
-                      << ", residual: " << std::scientific << std::setprecision(2)
-                      << result.residual_norm
-                      << (cg_conv ? " (converged)" : " (DID NOT converge)")
-                      << std::endl;
         } else if (prec_type == preconditioners::PreconditionerType::SSOR) {
             preconditioners::SSOR M(1.0);
             M.setup(K_csr);
-            CGSolver cg(10000, 1e-10);
+            CGSolver cg(config.cg_max_iter, config.cg_tol);
             auto result = cg.solve(K_csr, f, M);
             u = result.x;
             cg_iters = result.iterations;
             cg_conv = result.converged;
-            std::cout << "  CG iterations: " << cg_iters
-                      << ", residual: " << std::scientific << std::setprecision(2)
-                      << result.residual_norm
-                      << (cg_conv ? " (converged)" : " (DID NOT converge)")
-                      << std::endl;
         } else if (prec_type == preconditioners::PreconditionerType::BLOCK_JACOBI) {
-            preconditioners::BlockJacobi M(2);  // block_size = DOF_PER_NODE
+            preconditioners::BlockJacobi M(m.effective_dim());
             M.setup(K_csr);
-            CGSolver cg(10000, 1e-10);
+            CGSolver cg(config.cg_max_iter, config.cg_tol);
             auto result = cg.solve(K_csr, f, M);
             u = result.x;
             cg_iters = result.iterations;
             cg_conv = result.converged;
-            std::cout << "  CG iterations: " << cg_iters
-                      << ", residual: " << std::scientific << std::setprecision(2)
-                      << result.residual_norm
-                      << (cg_conv ? " (converged)" : " (DID NOT converge)")
-                      << std::endl;
         } else {
-            // Jacobi (default)
             preconditioners::Jacobi M;
             M.setup(K_csr);
-            CGSolver cg(10000, 1e-10);
+            CGSolver cg(config.cg_max_iter, config.cg_tol);
             auto result = cg.solve(K_csr, f, M);
             u = result.x;
             cg_iters = result.iterations;
             cg_conv = result.converged;
-            std::cout << "  CG iterations: " << cg_iters
-                      << ", residual: " << std::scientific << std::setprecision(2)
-                      << result.residual_norm
-                      << (cg_conv ? " (converged)" : " (DID NOT converge)")
-                      << std::endl;
         }
 
-        std::cout << "  Preconditioner: " << preconditioners::preconditioner_name(final_prec) << std::endl;
+        if (config.verbose) {
+            std::cout << "  CG iterations: " << cg_iters
+                      << (cg_conv ? " (converged)" : " (DID NOT converge)") << std::endl;
+            std::cout << "  Preconditioner: " << preconditioners::preconditioner_name(final_prec) << std::endl;
+        }
     } else {
-        std::cout << "Solving with Cholesky..." << std::endl;
+        if (config.verbose) std::cout << "Solving with Cholesky..." << std::endl;
         auto K_dense = DenseMatrix::from_csr(K_csr);
         CholeskySolver chol;
         chol.factor(K_dense);
         u = chol.solve(f);
     }
 
-    // 7. Post-process
-    std::cout << "Computing stresses..." << std::endl;
+    // 6. Post-process
+    if (config.verbose) std::cout << "Computing stresses..." << std::endl;
     auto stresses = postprocess::compute_all_stresses(m, u);
 
     auto t_end = std::chrono::high_resolution_clock::now();
     double solve_time = std::chrono::duration<double, std::milli>(t_end - t_start).count();
 
-    // Report
     double max_disp = 0.0;
+    const int dim = m.effective_dim();
     for (int i = 0; i < m.num_nodes(); ++i) {
-        double ux = u[dof_index(i, 0)];
-        double uy = u[dof_index(i, 1)];
-        double uz = (g_dim == 3) ? u[dof_index(i, 2)] : 0.0;
+        double ux = u[m.dof_index(i, 0)];
+        double uy = u[m.dof_index(i, 1)];
+        double uz = (dim == 3) ? u[m.dof_index(i, 2)] : 0.0;
         double d = std::sqrt(ux * ux + uy * uy + uz * uz);
         if (d > max_disp) max_disp = d;
     }
@@ -408,13 +460,33 @@ inline SolveResult solve(Mesh& m, bool use_cg = false,
         if (s.von_mises > max_stress) max_stress = s.von_mises;
     }
 
-    std::cout << "  Max displacement: " << std::scientific << std::setprecision(4)
-              << max_disp << " m" << std::endl;
-    std::cout << "  Max von Mises stress: " << max_stress << " Pa" << std::endl;
-    std::cout << "  Solve time: " << std::fixed << std::setprecision(1)
-              << solve_time << " ms" << std::endl;
+    if (config.verbose) {
+        std::cout << "  Max displacement: " << std::scientific << std::setprecision(4)
+                  << max_disp << " m" << std::endl;
+        std::cout << "  Max von Mises stress: " << max_stress << " Pa" << std::endl;
+        std::cout << "  Solve time: " << std::fixed << std::setprecision(1)
+                  << solve_time << " ms" << std::endl;
+    }
 
     return { u, stresses, K_csr, f, cg_iters, solve_time, cg_conv, final_prec };
+}
+
+inline SolveResult solve(Mesh& m, bool use_cg = false,
+    preconditioners::PreconditionerType prec_type =
+        preconditioners::PreconditionerType::JACOBI) {
+
+    SolverConfig config;
+    config.integration = g_integration;
+    config.bc_mode = BCEnforcement::ELIMINATION;
+    config.prec = prec_type;
+    if (use_cg) {
+        config.solver = LinearSolverType::CG;
+    } else if (m.num_dofs() > 2000) {
+        config.solver = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
+    } else {
+        config.solver = LinearSolverType::CHOLESKY_DENSE;
+    }
+    return solve(m, config);
 }
 
 // ------------------------------------------------------------------
