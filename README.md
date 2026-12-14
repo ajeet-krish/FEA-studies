@@ -2,12 +2,25 @@
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-65-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-74-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+## Executive V&V Scorecard
+
+| Benchmark | Element | DOFs | Analytical / Reference | Error | Status |
+|-----------|---------|------|------------------------|-------|--------|
+| 2D/3D Patch Test | Q4, Q8, T10 | 50 to 432 | Exact constant stress | 0.00% | PASS |
+| Cantilever Bending | Q8 / T10 | 1,698 / 1,100+ | Timoshenko beam theory | 1.3% / 1.64% | PASS |
+| Plate with Hole | Q4 (ZZ Adapt) | 2,119 nodes | Kirsch SCF = 3.0 | < 3% | PASS |
+| 1D Heat Conduction | Q4 / T10 | 165 / 99 | Fourier linear T(x) | 0.00% | PASS |
+| Cantilever Modal | Q4 (SRI) | 150 | Euler-Bernoulli modes 1 to 3 | 1.24% / 0.58% / 0.28% | PASS |
+| Node-to-Surface Contact | Q4 | 306 | 50 kN reaction equilibrium | 1.5e-12% | PASS |
+| 3D Aerospace Lug (CAD) | T10 (Gmsh) | 8,664 | 15 kN cosine bearing load | 0.16% load / K_tn=2.38 | PASS |
+| 3D Rocket Chamber | T10 (Coupled) | 10,941 | Lame + Timoshenko-Goodier | 0.037% T / 0.60% hoop | PASS |
 
 ## Abstract
 
-CrucibleFEA is a custom finite element solver for 2D/3D structural, thermal, modal, nonlinear, and contact mechanics, implemented in C++20. The solver implements the complete finite element pipeline from first principles: element formulation (Bar, T3, Q4 with Full/SRI/B-Bar integration, Q8 serendipity, H8 hexahedron, and T4 tetrahedron), sparse matrix assembly (COO to CSR compression with OpenMP), direct (Cholesky) and iterative (Conjugate Gradient with Jacobi, SSOR, IC(0), and Block Jacobi preconditioners) linear solvers, and adaptive mesh refinement driven by the Zienkiewicz-Zhu superconvergent patch recovery (SPR) error estimator.
+CrucibleFEA is a custom finite element solver for 2D/3D structural, thermal, modal, nonlinear, and contact mechanics, implemented in C++20. The solver implements the complete finite element pipeline from first principles: element formulation (Bar, T3, Q4 with Full/SRI/B-Bar integration, Q8 serendipity, H8 hexahedron, T4 and T10 quadratic tetrahedra), Gmsh `.msh` v4.1 CAD import with physical surface/volume groups, sparse matrix assembly (COO to CSR compression with OpenMP), symmetric Dirichlet elimination, direct (dense Cholesky and Eigen `SimplicialLDLT`) and iterative (Conjugate Gradient with Jacobi, SSOR, IC(0), and Block Jacobi preconditioners) linear solvers, VTK `.vtu` export, and adaptive mesh refinement driven by the Zienkiewicz-Zhu SPR error estimator.
 
 The solver is validated against 10 benchmark cases with known analytical solutions, covering the canonical problems encountered in structural mechanics coursework and practice: Euler-Bernoulli beam bending, Cook's membrane benchmark, Kirsch stress concentration around a circular hole, L-bracket stress singularity, patch test element verification, Michell truss assembly, and Lame thick-cylinder plane strain. A steady-state thermal analysis pipeline is also implemented, solving the heat conduction equation with Dirichlet, Neumann, and Robin (convective) boundary conditions, plus volumetric heat generation. The thermal pipeline is validated against 1D linear gradients, annular cylinder radial conduction, convective fin cooling, multi-material interface problems, and thermoelastic coupling.
 
@@ -395,6 +408,26 @@ Large-deflection cantilever bending (`L=1.0 m, H=0.05 m, E=10 MPa`, 20x2 Q4) sol
 A crowned aluminum block (`1.0 m x 0.5 m`, 16x8 Q4, plane strain) pressed onto a rigid foundation at `y=0` under a 50,000 N distributed load. Solved in 5 active-set penalty iterations with 11/17 active contact nodes, `1.5e-12%` reaction equilibrium error, and `6.55e-8 m` maximum penetration.
 
 ![Contact Mechanics - Von Mises Stress](docs/assets/images/contact/simulations/contact_stress_contour.png)
+
+### 18. 3D Aerospace Clevis / Lug Bracket (Gmsh T10)
+
+Parametric Aluminum 7075-T6 clevis lug (`E = 71.7 GPa, nu = 0.33, yield = 503 MPa`) modeled in OpenCASCADE/Gmsh (`2,888` nodes, `1,478` T10 elements, `8,664` DOFs), clamped at the base and loaded with a cosine bearing pressure (`15,000 N` tensile pull) integrated over quadratic T6 bore faces. Recovers `36.0 MPa` net-section stress, `85.7 MPa` peak Von Mises stress, stress concentration factor `K_tn = 2.38`, and Factor of Safety `5.87`.
+
+![3D Aerospace Lug Bracket - Von Mises Stress](docs/assets/images/lug_bracket/simulations/lug_bracket_stress.png)
+
+### 19. 3D Rocket Chamber Wall (Coupled T10 Thermoelastic)
+
+Quarter-symmetry Inconel 718 combustion chamber wall (`a = 50 mm, b = 62 mm, L = 60 mm`, `3,647` nodes, `1,930` T10 elements, `10,941` DOFs) subjected to `T_inner = 900 K`, `T_outer = 350 K`, and `10 MPa` internal pressure. The 3D thermal solve matches the logarithmic analytical profile within `0.037%`, and the coupled thermoelastic hoop stress matches the Lame + Timoshenko-Goodier analytical solution within `0.60%` L2 error.
+
+![3D Rocket Chamber - Temperature Profile](docs/assets/images/nozzle_thermoelastic/simulations/nozzle_temperature.png)
+
+![3D Rocket Chamber - Thermoelastic Stress Validation](docs/assets/images/nozzle_thermoelastic/simulations/nozzle_stress_validation.png)
+
+### 20. 3D Linear Solver Scaling Benchmark
+
+Benchmarked on 3D H8 cantilever meshes from `396` to `12,177` DOFs (`843,975` CSR non-zeros): at `12,177` DOFs, OpenMP-parallel `CG + Jacobi` (`1,422 ms`, `373` iterations) outperforms `Eigen SimplicialLDLT` (`5,120 ms`) by `3.6x`.
+
+![3D Solver Scaling Benchmark](docs/assets/images/scaling/scaling_benchmark.png)
 
 ---
 

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Aerospace Lug Bracket | CrucibleFEA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+
+<body>
+
+  <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+
+  <div class="sidebar">
+    <div class="sidebar-brand"><a href="index.html">CrucibleFEA</a></div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-heading">Project</div>
+        <a href="index.html" class="nav-item">Home</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Aerospace 3D Studies</div>
+        <a href="lug_bracket.html" class="nav-item active">3D Lug Bracket (T10)</a>
+        <a href="nozzle_thermoelastic.html" class="nav-item">3D Nozzle Thermoelastic</a>
+        <a href="scaling.html" class="nav-item">Solver Scaling Benchmark</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">2D Structural</div>
+        <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
+        <a href="cook.html" class="nav-item">Cook's Membrane</a>
+        <a href="patch.html" class="nav-item">Patch Test</a>
+        <a href="plate_hole.html" class="nav-item">Plate with Hole</a>
+        <a href="lbracket.html" class="nav-item">L-Bracket</a>
+        <a href="michell.html" class="nav-item">Michell Truss</a>
+        <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">3D Structural</div>
+        <a href="cantilever_3d.html" class="nav-item">3D Cantilever (H8)</a>
+        <a href="plate_hole_3d.html" class="nav-item">3D Plate Hole (H8)</a>
+        <a href="lame_3d.html" class="nav-item">3D Lame (H8)</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Analysis</div>
+        <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Advanced Mechanics</div>
+        <a href="modal.html" class="nav-item">Modal Analysis</a>
+        <a href="nonlinear.html" class="nav-item">Geometric Nonlinearity</a>
+        <a href="contact.html" class="nav-item">Contact Mechanics</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Reference</div>
+        <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
+        <a href="implementation.html" class="nav-item">Implementation</a>
+        <a href="https://github.com/ajeet-krish/Cauchy-FEA" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+      </div>
+    </nav>
+  </div>
+
+  <div class="main-content">
+
+    <h1>3D Aerospace Clevis / Lug Bracket</h1>
+    <p class="section-intro">
+      3D quadratic tetrahedral (T10) structural analysis of an Aluminum 7075-T6 aerospace clevis lug
+      imported from Gmsh OpenCASCADE CAD, subjected to a spatially varying cosine bearing pressure
+      in the pin bore under a 15,000 N tensile pull.
+    </p>
+
+    <h2>Problem Setup &amp; Geometry</h2>
+    <table>
+      <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Geometry</td><td>60 mm base + 25 mm outer ear radius, 12 mm pin bore radius, 16 mm thickness</td></tr>
+        <tr><td>CAD &amp; Mesh</td><td>Gmsh OpenCASCADE (2,888 nodes, 1,478 T10 elements, 8,664 DOFs)</td></tr>
+        <tr><td>Material</td><td>Aluminum 7075-T6 (E = 71.7 GPa, &nu; = 0.33, &sigma;<sub>y</sub> = 503 MPa)</td></tr>
+        <tr><td>Boundary Condition</td><td>Clamped base at x = 0 (u<sub>x</sub> = u<sub>y</sub> = u<sub>z</sub> = 0, symmetric elimination)</td></tr>
+        <tr><td>Bearing Load</td><td>Cosine pressure p(&theta;) = p<sub>0</sub> cos(&theta;) on +x bore half, resultant F<sub>x</sub> = 14,975.4 N</td></tr>
+        <tr><td>Linear Solver</td><td>Eigen SimplicialLDLT (1,644.3 ms total)</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Results</h2>
+    <div class="static-plots">
+      <div class="plot-item">
+        <h3>Von Mises Stress Distribution</h3>
+        <img src="assets/images/lug_bracket/simulations/lug_bracket_stress.png" alt="3D Lug Bracket Von Mises stress" loading="lazy" />
+        <p>Peak Von Mises stress of 85.7 MPa occurs at the pin bore net-section shoulder, yielding a stress concentration factor K<sub>tn</sub> = 2.38 and Factor of Safety 5.87.</p>
+      </div>
+    </div>
+
+    <h2>Verification Summary</h2>
+    <div class="callout">
+      <p>
+        Cosine bearing resultant: $$F = \int_{-\pi/2}^{\pi/2} p_0 \cos^2\theta \, R_i t \, d\theta = \frac{\pi}{2} p_0 R_i t \implies p_0 = \frac{2F}{\pi R_i t}$$
+        Net-section stress: $$\sigma_{\text{net}} = \frac{F}{(2R_o - 2R_i)t} = 36.0 \text{ MPa}$$
+      </p>
+    </div>
+
+    <table>
+      <thead><tr><th>Metric</th><th>CrucibleFEA Value</th><th>Engineering Interpretation</th></tr></thead>
+      <tbody>
+        <tr><td>Integrated Bearing Load F<sub>x</sub></td><td>14,975.4 N</td><td>0.16% discretization error vs 15,000 N target</td></tr>
+        <tr><td>Peak Displacement</td><td>0.0494 mm</td><td>Stiff 7075-T6 lug ear response</td></tr>
+        <tr><td>Net-Section Stress &sigma;<sub>net</sub></td><td>36.0 MPa</td><td>Nominal tensile ligament stress</td></tr>
+        <tr><td>Peak Von Mises Stress</td><td>85.7 MPa</td><td>Pin bore shoulder hotspot</td></tr>
+        <tr><td>Stress Concentration K<sub>tn</sub></td><td>2.38</td><td>Matches classic aerospace lug K<sub>tn</sub> (~2.3 to 2.6)</td></tr>
+        <tr><td>Factor of Safety (Yield)</td><td>5.87</td><td>Safe under 15 kN static limit load</td></tr>
+      </tbody>
+    </table>
+
+    <div class="site-footer">
+      <p>CrucibleFEA: C++ 2D/3D Structural, Thermal, &amp; Modal Finite Element Solver</p>
+    </div>
+
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <script src="assets/js/ui-controls.js"></script>
+</body>
+
+</html>

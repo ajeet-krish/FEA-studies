@@ -24,6 +24,12 @@
         <a href="index.html" class="nav-item active">Home</a>
       </div>
       <div class="nav-section">
+        <div class="nav-heading">Aerospace 3D Studies</div>
+        <a href="lug_bracket.html" class="nav-item">3D Lug Bracket (T10)</a>
+        <a href="nozzle_thermoelastic.html" class="nav-item">3D Nozzle Thermoelastic</a>
+        <a href="scaling.html" class="nav-item">Solver Scaling Benchmark</a>
+      </div>
+      <div class="nav-section">
         <div class="nav-heading">2D Structural</div>
         <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
         <a href="cook.html" class="nav-item">Cook's Membrane</a>
@@ -74,20 +80,86 @@
       <p class="subtitle">
         CrucibleFEA is a custom 2D/3D finite element solver written in C++20, built from first principles
         for structural, thermal, modal, nonlinear, and contact mechanics. It implements Q4, Q8, T3, Bar,
-        H8, and T4 elements with Gauss quadrature, COO-to-CSR sparse assembly, Cholesky and Preconditioned
-        CG solvers, Zienkiewicz-Zhu adaptive refinement, and interactive Three.js 3D visualization.
+        H8, T4, and T10 quadratic tetrahedral elements with Gmsh v4.1 CAD import, symmetric Dirichlet
+        elimination, OpenMP-parallel CG and Eigen SimplicialLDLT solvers, VTK export, and Three.js visualization.
       </p>
       <div class="status-badge">
         <span class="dot"></span>
-        19 validated benchmarks across 2D/3D structural, thermal, modal, nonlinear &amp; contact
+        74 passing unit tests &bull; 22 validated benchmarks &bull; 3D CAD to T10 V&amp;V
       </div>
     </section>
+
+    <h2>Executive V&amp;V Scorecard</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Benchmark</th>
+          <th>Element</th>
+          <th>DOFs</th>
+          <th>Analytical / Reference</th>
+          <th>Error</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><a href="patch.html">2D/3D Patch Test</a></td><td>Q4, Q8, T10</td><td>50 to 432</td><td>Exact constant &sigma;<sub>xx</sub></td><td>0.00%</td><td>PASS</td></tr>
+        <tr><td><a href="cantilever.html">Cantilever Bending</a></td><td>Q8 / T10</td><td>1,698 / 1,100+</td><td>Timoshenko beam theory</td><td>1.3% / 1.64%</td><td>PASS</td></tr>
+        <tr><td><a href="plate_hole.html">Plate with Hole</a></td><td>Q4 (ZZ Adapt)</td><td>2,119 nodes</td><td>Kirsch SCF = 3.0</td><td>&lt; 3%</td><td>PASS</td></tr>
+        <tr><td><a href="thermal_1d.html">1D Heat Conduction</a></td><td>Q4 / T10</td><td>165 / 99</td><td>Fourier linear T(x)</td><td>0.00%</td><td>PASS</td></tr>
+        <tr><td><a href="modal.html">Cantilever Modal</a></td><td>Q4 (SRI)</td><td>150</td><td>Euler-Bernoulli f<sub>1</sub>, f<sub>2</sub>, f<sub>3</sub></td><td>1.24% / 0.58% / 0.28%</td><td>PASS</td></tr>
+        <tr><td><a href="contact.html">Node-to-Surface Contact</a></td><td>Q4</td><td>306</td><td>50 kN reaction equilibrium</td><td>1.5e-12%</td><td>PASS</td></tr>
+        <tr><td><a href="lug_bracket.html">3D Aerospace Lug (CAD)</a></td><td>T10 (Gmsh)</td><td>8,664</td><td>15 kN cosine bearing</td><td>0.16% load / K<sub>tn</sub>=2.38</td><td>PASS</td></tr>
+        <tr><td><a href="nozzle_thermoelastic.html">3D Rocket Chamber</a></td><td>T10 (Coupled)</td><td>10,941</td><td>Lame + Timoshenko-Goodier</td><td>0.037% T / 0.60% &sigma;<sub>&theta;</sub></td><td>PASS</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Flagship 3D Aerospace Studies</h2>
+    <div class="case-grid">
+      <a href="lug_bracket.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/lug_bracket/simulations/lug_bracket_stress.png"
+               alt="3D Aerospace Lug Bracket Von Mises stress"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>3D Aerospace Lug Bracket</h3>
+          <p>7075-T6 clevis lug (T10 Gmsh CAD, cosine bearing load, K<sub>tn</sub> = 2.38, FoS = 5.87).</p>
+          <span class="case-link">View report &rarr;</span>
+        </div>
+      </a>
+
+      <a href="nozzle_thermoelastic.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/nozzle_thermoelastic/simulations/nozzle_stress_validation.png"
+               alt="3D Rocket Chamber Thermoelastic Validation"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>3D Rocket Chamber Thermoelastic</h3>
+          <p>Inconel 718 coupled 3D thermal + 10 MPa pressure (0.037% T error, 0.60% hoop stress error).</p>
+          <span class="case-link">View report &rarr;</span>
+        </div>
+      </a>
+
+      <a href="scaling.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/scaling/scaling_benchmark.png"
+               alt="3D Solver Scaling Benchmark"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>3D Solver Scaling Benchmark</h3>
+          <p>Eigen SimplicialLDLT vs OpenMP-parallel CG (Jacobi &amp; Block Jacobi) up to 12,177 DOFs.</p>
+          <span class="case-link">View report &rarr;</span>
+        </div>
+      </a>
+    </div>
 
     <!-- ================================================================
          BENCHMARK CASES
          ================================================================ -->
 
-    <h2>Structural Cases</h2>
+    <h2>2D Structural Cases</h2>
 
     <div class="case-grid">
 

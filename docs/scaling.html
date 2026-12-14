@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solver Performance &amp; Scaling | CrucibleFEA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+  <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+
+  <div class="sidebar">
+    <div class="sidebar-brand"><a href="index.html">CrucibleFEA</a></div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-heading">Project</div>
+        <a href="index.html" class="nav-item">Home</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Aerospace 3D Studies</div>
+        <a href="lug_bracket.html" class="nav-item">3D Lug Bracket (T10)</a>
+        <a href="nozzle_thermoelastic.html" class="nav-item">3D Nozzle Thermoelastic</a>
+        <a href="scaling.html" class="nav-item active">Solver Scaling Benchmark</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">2D Structural</div>
+        <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
+        <a href="cook.html" class="nav-item">Cook's Membrane</a>
+        <a href="patch.html" class="nav-item">Patch Test</a>
+        <a href="plate_hole.html" class="nav-item">Plate with Hole</a>
+        <a href="lbracket.html" class="nav-item">L-Bracket</a>
+        <a href="michell.html" class="nav-item">Michell Truss</a>
+        <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">3D Structural</div>
+        <a href="cantilever_3d.html" class="nav-item">3D Cantilever (H8)</a>
+        <a href="plate_hole_3d.html" class="nav-item">3D Plate Hole (H8)</a>
+        <a href="lame_3d.html" class="nav-item">3D Lame (H8)</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Analysis</div>
+        <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Advanced Mechanics</div>
+        <a href="modal.html" class="nav-item">Modal Analysis</a>
+        <a href="nonlinear.html" class="nav-item">Geometric Nonlinearity</a>
+        <a href="contact.html" class="nav-item">Contact Mechanics</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Reference</div>
+        <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
+        <a href="implementation.html" class="nav-item">Implementation</a>
+        <a href="https://github.com/ajeet-krish/Cauchy-FEA" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+      </div>
+    </nav>
+  </div>
+
+  <div class="main-content">
+
+    <h1>3D Linear Solver Scaling Benchmark</h1>
+    <p class="section-intro">
+      Performance scaling comparison between sparse direct factorization (Eigen SimplicialLDLT)
+      and OpenMP-parallel Preconditioned Conjugate Gradient (Jacobi and Block Jacobi) on 3D H8
+      cantilever meshes from 396 to 12,177 DOFs.
+    </p>
+
+    <h2>Scaling Results</h2>
+    <div class="static-plots">
+      <div class="plot-item">
+        <h3>Solve Time &amp; CG Iteration Scaling</h3>
+        <img src="assets/images/scaling/scaling_benchmark.png" alt="3D Solver Scaling Benchmark" loading="lazy" />
+        <p>For 3D solid meshes, sparse direct LDLT fill-in grows superlinearly while OpenMP-parallel PCG scales smoothly, outperforming LDLT by 3.6x at 12,177 DOFs.</p>
+      </div>
+    </div>
+
+    <h2>Measured Timings</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>DOFs</th>
+          <th>CSR Non-Zeros</th>
+          <th>Eigen LDLT (ms)</th>
+          <th>CG + Jacobi (ms / iters)</th>
+          <th>CG + Block Jacobi (ms / iters)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>396</td><td>19,530</td><td>20.9</td><td>19.1 (90)</td><td>21.1 (86)</td></tr>
+        <tr><td>1,020</td><td>57,330</td><td>72.6</td><td>53.7 (139)</td><td>63.4 (136)</td></tr>
+        <tr><td>2,625</td><td>162,279</td><td>303.3</td><td>170.0 (198)</td><td>204.6 (195)</td></tr>
+        <tr><td>6,237</td><td>414,675</td><td>1,337.9</td><td>634.8 (284)</td><td>616.1 (284)</td></tr>
+        <tr><td>12,177</td><td>843,975</td><td>5,119.8</td><td>1,422.3 (373)</td><td>1,428.0 (373)</td></tr>
+      </tbody>
+    </table>
+
+    <div class="site-footer">
+      <p>CrucibleFEA: C++ 2D/3D Structural, Thermal, &amp; Modal Finite Element Solver</p>
+    </div>
+
+  </div>
+
+  <script src="assets/js/ui-controls.js"></script>
+</body>
+
+</html>

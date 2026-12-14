@@ -108,6 +108,9 @@ set(BENCHMARK_TARGETS
   FEA_Modal:src/main_modal.cpp
   FEA_Nonlinear:src/main_nonlinear.cpp
   FEA_Contact:src/main_contact.cpp
+  FEA_LugBracket:src/main_lug_bracket.cpp
+  FEA_NozzleThermoelastic:src/main_nozzle_thermoelastic.cpp
+  FEA_Scaling:src/main_scaling.cpp
 )
 
 foreach(entry ${BENCHMARK_TARGETS})

@@ -244,3 +244,40 @@ class FEAControls {
     document.head.appendChild(style);
   }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem('crucible-theme') || 'light';
+  if (saved === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+
+  if (!document.getElementById('themeToggle')) {
+    const btn = document.createElement('button');
+    btn.id = 'themeToggle';
+    btn.className = 'theme-toggle';
+    const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = isDark() ? 'Light Report' : 'Dark Terminal';
+    btn.addEventListener('click', () => {
+      if (isDark()) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('crucible-theme', 'light');
+        btn.textContent = 'Dark Terminal';
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('crucible-theme', 'dark');
+        btn.textContent = 'Light Report';
+      }
+    });
+    document.body.appendChild(btn);
+  }
+
+  const sidebarToggle = document.getElementById('sidebarToggle');
+  const sidebar = document.querySelector('.sidebar');
+  if (sidebarToggle && sidebar && !sidebarToggle.dataset.bound) {
+    sidebarToggle.dataset.bound = '1';
+    sidebarToggle.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+      document.body.classList.toggle('sidebar-open');
+    });
+  }
+});
