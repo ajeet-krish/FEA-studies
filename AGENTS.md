@@ -1,4 +1,4 @@
-# Project Context, Crucible-FEA: 2D Finite Element Structural and Thermal Solver
+# Project Context, CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver
 
 ## Style Rules
 - **No em dashes, no double hyphens, no triple hyphens**: Never use ---, --, &mdash;, &ndash;, or literal Unicode em dash. Use normal punctuation (commas, periods, parentheses, colons) to separate clauses. For lists, use semicolons or restructure sentences.

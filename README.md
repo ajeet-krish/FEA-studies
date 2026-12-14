@@ -1,13 +1,13 @@
-# Crucible-FEA: A Custom C++ Finite Element Solver for 2D Structural and Thermal Analysis
+# CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-64-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-65-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ## Abstract
 
-This project presents a custom finite element solver for 2D structural and thermal analysis, implemented in C++20 as a header-only library. The solver implements the complete finite element pipeline from first principles: element formulation (bilinear quadrilateral Q4, serendipity quadratic Q8, linear triangle T3, and truss bar elements), sparse matrix assembly (COO to CSR compression), direct (Cholesky) and iterative (Conjugate Gradient with Jacobi, SSOR, Incomplete Cholesky, and Block Jacobi preconditioners) linear solvers, and adaptive mesh refinement driven by the Zienkiewicz-Zhu superconvergent patch recovery error estimator.
+CrucibleFEA is a custom finite element solver for 2D/3D structural, thermal, modal, nonlinear, and contact mechanics, implemented in C++20. The solver implements the complete finite element pipeline from first principles: element formulation (Bar, T3, Q4 with Full/SRI/B-Bar integration, Q8 serendipity, H8 hexahedron, and T4 tetrahedron), sparse matrix assembly (COO to CSR compression with OpenMP), direct (Cholesky) and iterative (Conjugate Gradient with Jacobi, SSOR, IC(0), and Block Jacobi preconditioners) linear solvers, and adaptive mesh refinement driven by the Zienkiewicz-Zhu superconvergent patch recovery (SPR) error estimator.
 
 The solver is validated against 10 benchmark cases with known analytical solutions, covering the canonical problems encountered in structural mechanics coursework and practice: Euler-Bernoulli beam bending, Cook's membrane benchmark, Kirsch stress concentration around a circular hole, L-bracket stress singularity, patch test element verification, Michell truss assembly, and Lame thick-cylinder plane strain. A steady-state thermal analysis pipeline is also implemented, solving the heat conduction equation with Dirichlet, Neumann, and Robin (convective) boundary conditions, plus volumetric heat generation. The thermal pipeline is validated against 1D linear gradients, annular cylinder radial conduction, convective fin cooling, multi-material interface problems, and thermoelastic coupling.
 
@@ -30,6 +30,9 @@ The repository serves as a portfolio centerpiece demonstrating competency in fin
   - [12. Convective Cooling Fin](#12-convective-cooling-fin)
   - [13. Multi-Material Plate](#13-multi-material-plate)
   - [14. Thermal Stress Coupling](#14-thermal-stress-coupling)
+  - [15. Cantilever Modal Analysis](#15-cantilever-modal-analysis)
+  - [16. Geometric Nonlinearity (Total Lagrangian)](#16-geometric-nonlinearity-total-lagrangian)
+  - [17. Node-to-Surface Contact](#17-node-to-surface-contact)
 - [Solver Architecture](#solver-architecture)
 - [Thermal Analysis](#thermal-analysis)
 - [Validation Coverage](#validation-coverage)
@@ -367,6 +370,32 @@ A cantilever beam subjected to a linear temperature gradient (hot at bottom, col
 
 ![Thermal Stress - Bending Stress](docs/assets/images/thermal_stress/simulations/thermal_stress_stress_contour.png)
 
+### 15. Cantilever Modal Analysis
+
+Free vibration eigenvalue analysis of a slender clamped-free steel cantilever beam (`L=1.0 m, H=0.05 m, t=0.01 m`, 24x2 Q4 with SRI integration) solved via subspace iteration with Dirichlet DOF elimination, consistent mass matrix, and Rayleigh-Ritz projection.
+
+| Mode | CrucibleFEA (Hz) | Euler-Bernoulli (Hz) | Relative Error |
+|------|------------------|----------------------|----------------|
+| Mode 1 (1st bending) | 41.41 | 40.90 | 1.24% |
+| Mode 2 (2nd bending) | 257.81 | 256.31 | 0.58% |
+| Mode 3 (3rd bending) | 715.67 | 717.68 | 0.28% |
+
+![Modal Analysis - Mode Shapes](docs/assets/images/modal/simulations/modal_modes.png)
+
+### 16. Geometric Nonlinearity (Total Lagrangian)
+
+Large-deflection cantilever bending (`L=1.0 m, H=0.05 m, E=10 MPa`, 20x2 Q4) solved with incremental Total Lagrangian Newton-Raphson using Green-Lagrange strain and Second Piola-Kirchhoff stress. Captures membrane stress stiffening (`|uy| = 0.210 m` vs `0.213 m` linear) and axial foreshortening (`ux = -0.0270 m`).
+
+![Geometric Nonlinearity - Load Displacement](docs/assets/images/nonlinear/simulations/nonlinear_load_disp.png)
+
+![Geometric Nonlinearity - Deformed Configuration](docs/assets/images/nonlinear/simulations/nonlinear_deformed.png)
+
+### 17. Node-to-Surface Contact
+
+A crowned aluminum block (`1.0 m x 0.5 m`, 16x8 Q4, plane strain) pressed onto a rigid foundation at `y=0` under a 50,000 N distributed load. Solved in 5 active-set penalty iterations with 11/17 active contact nodes, `1.5e-12%` reaction equilibrium error, and `6.55e-8 m` maximum penetration.
+
+![Contact Mechanics - Von Mises Stress](docs/assets/images/contact/simulations/contact_stress_contour.png)
+
 ---
 
 ## Solver Architecture
@@ -480,6 +509,9 @@ where B is the strain-displacement matrix, D is the constitutive matrix, alpha i
 | Cantilever 3D | 3D | H8 | Euler-Bernoulli beam | <2% |
 | Plate with hole 3D | 3D | H8 | 3D stress concentration | <10% |
 | Lame 3D | 3D | H8 | Analytical thick cylinder | <3% |
+| Modal analysis | 2D | Q4 (SRI) | Euler-Bernoulli modes 1 to 3 | 1.24% (Mode 1), 0.28% (Mode 3) |
+| Geometric nonlinearity | 2D | Q4 (TL) | Stress stiffening + foreshortening | Converged (rel. res. 1.47e-7) |
+| Contact mechanics | 2D | Q4 | Force equilibrium + Signorini | 1.5e-12% equilibrium error |
 
 ---
 
@@ -627,6 +659,9 @@ cmake -B build && cmake --build build -j$(nproc)
 ./build/FEA_ThermalFin                 # Convective cooling fin
 ./build/FEA_ThermalComposite           # Multi-material plate
 ./build/FEA_ThermalStress              # Thermal stress coupling
+./build/FEA_Modal                      # Cantilever modal analysis
+./build/FEA_Nonlinear                  # Total Lagrangian large deflection
+./build/FEA_Contact                    # Node-to-surface contact
 ```
 
 ### Post-Process
@@ -661,7 +696,7 @@ open http://localhost:8765
 
 ## Contributing
 
-Contributions are welcome. Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Contributions, bug reports, and validation benchmarks are welcome via GitHub issues and pull requests.
 
 ---
 

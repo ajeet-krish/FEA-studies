@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contact Mechanics | CrucibleFEA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+
+<body>
+
+  <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
+
+  <div class="sidebar">
+    <div class="sidebar-brand"><a href="index.html">CrucibleFEA</a></div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-heading">Project</div>
+        <a href="index.html" class="nav-item">Home</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">2D Structural</div>
+        <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
+        <a href="cook.html" class="nav-item">Cook's Membrane</a>
+        <a href="patch.html" class="nav-item">Patch Test</a>
+        <a href="plate_hole.html" class="nav-item">Plate with Hole</a>
+        <a href="lbracket.html" class="nav-item">L-Bracket</a>
+        <a href="michell.html" class="nav-item">Michell Truss</a>
+        <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">3D Structural</div>
+        <a href="cantilever_3d.html" class="nav-item">3D Cantilever (H8)</a>
+        <a href="plate_hole_3d.html" class="nav-item">3D Plate Hole (H8)</a>
+        <a href="lame_3d.html" class="nav-item">3D Lame (H8)</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Analysis</div>
+        <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
+        <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
+        <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
+        <a href="thermal_fin.html" class="nav-item">Cooling Fin</a>
+        <a href="thermal_composite.html" class="nav-item">Multi-Material</a>
+        <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Advanced Mechanics</div>
+        <a href="modal.html" class="nav-item">Modal Analysis</a>
+        <a href="nonlinear.html" class="nav-item">Geometric Nonlinearity</a>
+        <a href="contact.html" class="nav-item active">Contact Mechanics</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Reference</div>
+        <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
+        <a href="implementation.html" class="nav-item">Implementation</a>
+        <a href="https://github.com/ajeet-krish/Cauchy-FEA" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+      </div>
+    </nav>
+  </div>
+
+  <div class="main-content">
+
+    <h1>Contact Mechanics</h1>
+    <p class="section-intro">
+      Frictionless node-to-surface penalty contact of a crowned aluminum block pressed onto a rigid
+      flat foundation using an active-set iteration loop.
+    </p>
+
+    <h2>Problem Setup</h2>
+    <table>
+      <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Domain</td><td>1.0 m x 0.5 m (crowned bottom profile)</td></tr>
+        <tr><td>Thickness (t)</td><td>0.01 m (plane strain)</td></tr>
+        <tr><td>Material</td><td>Aluminum (E = 70 GPa, &nu; = 0.33)</td></tr>
+        <tr><td>Applied Downward Load</td><td>50,000 N (distributed on top edge)</td></tr>
+        <tr><td>Mesh</td><td>16 x 8 Q4 (153 nodes, 128 elements)</td></tr>
+        <tr><td>Contact Penalty</td><td>1.0e11 N/m</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Results</h2>
+    <div class="static-plots">
+      <div class="plot-item">
+        <h3>Von Mises Stress Distribution</h3>
+        <img src="assets/images/contact/simulations/contact_stress_contour.png" alt="Contact Von Mises stress contour" loading="lazy" />
+        <p>Compressive contact stress concentration beneath the active contact patch at y = 0.</p>
+      </div>
+    </div>
+
+    <h2>Validation</h2>
+    <div class="callout">
+      <p>
+        Signorini contact conditions: $$g_N \ge 0, \quad p_N \le 0, \quad g_N p_N = 0$$
+        Active-set penalty enforcement: $$f_c = k_N \cdot \min(0, g_N) \, \mathbf{n}$$
+      </p>
+    </div>
+
+    <table>
+      <thead><tr><th>Metric</th><th>CrucibleFEA</th><th>Expected</th></tr></thead>
+      <tbody>
+        <tr><td>Active Contact Nodes</td><td>11 / 17</td><td>Center patch in contact, outer edges lifted</td></tr>
+        <tr><td>Total Contact Reaction</td><td>50,000.00 N</td><td>50,000.00 N (1.5e-12% equilibrium error)</td></tr>
+        <tr><td>Max Penetration</td><td>6.55e-8 m</td><td>&lt; 1.0e-6 m</td></tr>
+        <tr><td>Active-Set Iterations</td><td>5</td><td>Converged</td></tr>
+      </tbody>
+    </table>
+
+    <div class="site-footer">
+      <p>CrucibleFEA: C++ 2D/3D Structural, Thermal, &amp; Modal Finite Element Solver</p>
+    </div>
+
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <script src="assets/js/ui-controls.js"></script>
+</body>
+
+</html>

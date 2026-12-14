@@ -4,7 +4,6 @@ build/
 # Simulation output
 output/
 docs/output/
-docs/assets/data/
 docs/assets/videos/*.mp4
 
 # OS files
@@ -15,11 +14,6 @@ __pycache__/
 *.pyc
 *.pyo
 .venv/
-
-# PINN models and data
-*.onnx
-pinn/data/
-pinn/models/
 
 # OpenCode
 .cache/

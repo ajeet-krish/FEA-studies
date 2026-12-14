@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """
-Run all FEA-2D simulation cases and generate output.
-
-Phase 2: Finer Q8 meshes for production-grade convergence data.
+Run all CrucibleFEA simulation cases and generate output.
 """
 
 import subprocess
 import sys
 import os
 
-# Primary meshes (Q8 as the main element type)
 PRIMARY_CASES = [
     ("FEA_Cantilever", ["32", "--q8"], "cantilever"),
     ("FEA_Cook", ["32", "--q8"], "cook"),
@@ -18,35 +15,51 @@ PRIMARY_CASES = [
     ("FEA_Michell", [], "michell"),
     ("FEA_LBracket", ["16"], "lbracket"),
     ("FEA_ThermalCylinder", ["32"], "thermal_cylinder"),
+    ("FEA_AdaptHole", ["8", "--iters", "4"], "plate_hole"),
 ]
 
-# Finer convergence meshes (Q8 where supported, Q4 otherwise)
+THREED_CASES = [
+    ("FEA_Cantilever3D", [], "cantilever_3d"),
+    ("FEA_PlateHole3D", [], "plate_hole_3d"),
+    ("FEA_Lame3D", [], "lame_3d"),
+]
+
+THERMAL_CASES = [
+    ("FEA_Thermal1D", [], "thermal_1d"),
+    ("FEA_ThermalAnnular", [], "thermal_annular"),
+    ("FEA_ThermalHeatGen", [], "thermal_heat_gen"),
+    ("FEA_ThermalFin", [], "thermal_fin"),
+    ("FEA_ThermalComposite", [], "thermal_composite"),
+    ("FEA_ThermalStress", [], "thermal_stress"),
+]
+
+ADVANCED_CASES = [
+    ("FEA_Modal", [], "modal"),
+    ("FEA_Nonlinear", [], "nonlinear"),
+    ("FEA_Contact", [], "contact"),
+]
+
 CONVERGENCE_CASES = [
-    # Cantilever: nx x nx/4 aspect ratio
     ("FEA_Cantilever", ["8", "--q8"], "cantilever"),
     ("FEA_Cantilever", ["16", "--q8"], "cantilever"),
     ("FEA_Cantilever", ["32", "--q8"], "cantilever"),
     ("FEA_Cantilever", ["64", "--q8"], "cantilever"),
     ("FEA_Cantilever", ["128", "--q8"], "cantilever"),
-    # Cook: nx x nx
     ("FEA_Cook", ["8", "--q8"], "cook"),
     ("FEA_Cook", ["16", "--q8"], "cook"),
     ("FEA_Cook", ["32", "--q8"], "cook"),
     ("FEA_Cook", ["64", "--q8"], "cook"),
     ("FEA_Cook", ["128", "--q8"], "cook"),
-    # Plate hole: nx x nx
     ("FEA_PlateHole", ["8", "--q8"], "plate_hole"),
     ("FEA_PlateHole", ["16", "--q8"], "plate_hole"),
     ("FEA_PlateHole", ["32", "--q8"], "plate_hole"),
     ("FEA_PlateHole", ["64", "--q8"], "plate_hole"),
     ("FEA_PlateHole", ["128", "--q8"], "plate_hole"),
-    # L-bracket: Q4 only (no Q8 mesh generator)
     ("FEA_LBracket", ["8"], "lbracket"),
     ("FEA_LBracket", ["16"], "lbracket"),
     ("FEA_LBracket", ["32"], "lbracket"),
     ("FEA_LBracket", ["64"], "lbracket"),
     ("FEA_LBracket", ["128"], "lbracket"),
-    # Thermal cylinder: Q4 only
     ("FEA_ThermalCylinder", ["8"], "thermal_cylinder"),
     ("FEA_ThermalCylinder", ["16"], "thermal_cylinder"),
     ("FEA_ThermalCylinder", ["32"], "thermal_cylinder"),
@@ -80,20 +93,20 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "primary"
 
     if mode == "primary":
-        print("=== Running primary case meshes ===")
-        for exe, args, outdir in PRIMARY_CASES:
+        print("=== Running all primary cases (2D, 3D, thermal, advanced) ===")
+        for exe, args, _ in PRIMARY_CASES + THREED_CASES + THERMAL_CASES + ADVANCED_CASES:
             run_case(build_dir, exe, args, "primary")
 
     elif mode == "convergence":
         print("=== Running convergence study meshes ===")
-        for exe, args, outdir in CONVERGENCE_CASES:
+        for exe, args, _ in CONVERGENCE_CASES:
             run_case(build_dir, exe, args, "convergence")
 
     elif mode == "all":
-        print("=== Running all cases ===")
-        for exe, args, outdir in PRIMARY_CASES:
+        print("=== Running all cases + convergence ===")
+        for exe, args, _ in PRIMARY_CASES + THREED_CASES + THERMAL_CASES + ADVANCED_CASES:
             run_case(build_dir, exe, args, "primary")
-        for exe, args, outdir in CONVERGENCE_CASES:
+        for exe, args, _ in CONVERGENCE_CASES:
             run_case(build_dir, exe, args, "convergence")
 
     else:

@@ -169,6 +169,7 @@ int main(int argc, char* argv[]) {
     std::string outdir = "output/thermal_stress/simulations";
     std::filesystem::create_directories(outdir);
 
+    postprocess::write_mesh_json(outdir + "/mesh.json", m_struct);
     postprocess::write_temperature_json(outdir + "/temperature.json",
                                         m_thermal.nodes, thermal_result.temperature);
     postprocess::write_displacement_json(outdir + "/displacement.json",

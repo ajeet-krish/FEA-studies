@@ -468,11 +468,10 @@ inline NewtonRaphsonResult newton_raphson(
             }
 
             // Apply penalty for Dirichlet BCs to residual
-            // At Dirichlet DOFs: r = penalty * (u - u_prescribed)
-            double penalty = 1e8;
+            double penalty = std::max(1e8, 1e4 * m.mat.E * m.mat.t);
             for (const auto& bc : m.dirichlet) {
                 int dof = dof_index(bc.node, bc.dof);
-                residual[dof] = penalty * (u_total[dof] - bc.value);
+                residual[dof] = penalty * (bc.value - u_total[dof]);
             }
 
             // Check convergence

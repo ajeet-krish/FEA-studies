@@ -17,13 +17,19 @@ find_package(OpenMP REQUIRED)
 set(FEA_HEADERS
   src/fea_types.hpp
   src/elements.hpp
+  src/elements_3d.hpp
+  src/locking_mitigation.hpp
   src/sparse.hpp
+  src/preconditioners.hpp
   src/solver.hpp
   src/mesh.hpp
   src/postprocess.hpp
   src/convergence.hpp
   src/adaptivity.hpp
   src/thermal.hpp
+  src/dynamics.hpp
+  src/nonlinear.hpp
+  src/contact.hpp
   src/fea.hpp
 )
 
@@ -100,6 +106,21 @@ target_link_libraries(FEA_ThermalComposite PRIVATE OpenMP::OpenMP_CXX)
 add_executable(FEA_ThermalStress src/main_thermal_stress.cpp ${FEA_HEADERS})
 target_include_directories(FEA_ThermalStress PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(FEA_ThermalStress PRIVATE OpenMP::OpenMP_CXX)
+
+# ------------------------------------------------------------------
+# Advanced mechanics benchmark executables (Modal, Nonlinear, Contact)
+# ------------------------------------------------------------------
+add_executable(FEA_Modal src/main_modal.cpp ${FEA_HEADERS})
+target_include_directories(FEA_Modal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_Modal PRIVATE OpenMP::OpenMP_CXX)
+
+add_executable(FEA_Nonlinear src/main_nonlinear.cpp ${FEA_HEADERS})
+target_include_directories(FEA_Nonlinear PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_Nonlinear PRIVATE OpenMP::OpenMP_CXX)
+
+add_executable(FEA_Contact src/main_contact.cpp ${FEA_HEADERS})
+target_include_directories(FEA_Contact PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(FEA_Contact PRIVATE OpenMP::OpenMP_CXX)
 
 # ------------------------------------------------------------------
 # Unit tests (Google Test)

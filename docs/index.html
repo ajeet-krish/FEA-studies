@@ -4,8 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Crucible-FEA: 2D Finite Element Structural and Thermal Solver in C++20">
-  <title>Crucible-FEA: 2D Finite Element Structural and Thermal Solver</title>
+  <meta name="description" content="CrucibleFEA: 2D Finite Element Structural and Thermal Solver in C++20">
+  <title>CrucibleFEA: C++ 2D/3D Structural, Thermal, &amp; Modal Finite Element Solver</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -17,14 +17,14 @@
   <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
 
   <div class="sidebar">
-    <div class="sidebar-brand"><a href="index.html">Crucible-FEA</a></div>
+    <div class="sidebar-brand"><a href="index.html">CrucibleFEA</a></div>
     <nav class="sidebar-nav">
       <div class="nav-section">
         <div class="nav-heading">Project</div>
         <a href="index.html" class="nav-item active">Home</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">Validation Cases</div>
+        <div class="nav-heading">2D Structural</div>
         <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
         <a href="cook.html" class="nav-item">Cook's Membrane</a>
         <a href="patch.html" class="nav-item">Patch Test</a>
@@ -34,7 +34,13 @@
         <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">Thermal Cases</div>
+        <div class="nav-heading">3D Structural</div>
+        <a href="cantilever_3d.html" class="nav-item">3D Cantilever (H8)</a>
+        <a href="plate_hole_3d.html" class="nav-item">3D Plate Hole (H8)</a>
+        <a href="lame_3d.html" class="nav-item">3D Lame (H8)</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Analysis</div>
         <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
         <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
         <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
@@ -43,11 +49,16 @@
         <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
       </div>
       <div class="nav-section">
+        <div class="nav-heading">Advanced Mechanics</div>
+        <a href="modal.html" class="nav-item">Modal Analysis</a>
+        <a href="nonlinear.html" class="nav-item">Geometric Nonlinearity</a>
+        <a href="contact.html" class="nav-item">Contact Mechanics</a>
+      </div>
+      <div class="nav-section">
         <div class="nav-heading">Reference</div>
         <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
         <a href="implementation.html" class="nav-item">Implementation</a>
-        <a href="pinn.html" class="nav-item">PINN Surrogate</a>
-        <a href="https://github.com/ajeet-krish/fea-2d" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+        <a href="https://github.com/ajeet-krish/Cauchy-FEA" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
       </div>
     </nav>
   </div>
@@ -59,18 +70,16 @@
          ================================================================ -->
 
     <section class="hero" id="overview">
-      <h1>Crucible-FEA: <span class="accent-orange">2D Finite Element</span> Structural and Thermal Solver</h1>
+      <h1>CrucibleFEA: <span class="accent-orange">C++ 2D/3D Structural, Thermal, &amp; Modal</span> Finite Element Solver</h1>
       <p class="subtitle">
-        Crucible-FEA is a custom 2D structural and thermal solver written in C++20, built from scratch to
-        understand Finite Element Analysis at the implementation level. It uses bilinear
-        quad (Q4) and serendipity (Q8) elements with Gauss quadrature, sparse matrix
-        assembly, direct and iterative solvers, and adaptive mesh refinement driven by the
-        Zienkiewicz-Zhu error estimator. The solver validates against 13 benchmark cases
-        including structural and thermal analysis with analytical references.
+        CrucibleFEA is a custom 2D/3D finite element solver written in C++20, built from first principles
+        for structural, thermal, modal, nonlinear, and contact mechanics. It implements Q4, Q8, T3, Bar,
+        H8, and T4 elements with Gauss quadrature, COO-to-CSR sparse assembly, Cholesky and Preconditioned
+        CG solvers, Zienkiewicz-Zhu adaptive refinement, and interactive Three.js 3D visualization.
       </p>
       <div class="status-badge">
         <span class="dot"></span>
-        13 validated benchmarks with thermal analysis
+        19 validated benchmarks across 2D/3D structural, thermal, modal, nonlinear &amp; contact
       </div>
     </section>
 
@@ -246,7 +255,7 @@
 
       <a href="thermal_stress.html" class="case-card">
         <div class="case-thumb">
-          <img src="assets/images/thermal_stress/simulations/thermal_stress_deformed.png"
+          <img src="assets/images/thermal_stress/simulations/thermal_stress_deformation.png"
                alt="Thermal stress deformed mesh"
                loading="lazy" />
         </div>
@@ -259,8 +268,77 @@
 
     </div>
 
+    <h2>3D Structural &amp; Advanced Mechanics</h2>
+
+    <div class="case-grid">
+
+      <a href="cantilever_3d.html" class="case-card">
+        <div class="case-info">
+          <h3>3D Cantilever (H8)</h3>
+          <p>8-node trilinear hexahedron beam bending with interactive Three.js 3D viewer.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="plate_hole_3d.html" class="case-card">
+        <div class="case-info">
+          <h3>3D Plate with Hole (H8)</h3>
+          <p>3D stress concentration around a circular bore validated against Kirsch theory.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="lame_3d.html" class="case-card">
+        <div class="case-info">
+          <h3>3D Lame Thick Cylinder (H8)</h3>
+          <p>3D pressurized cylinder radial and hoop stress distribution.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="modal.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/modal/simulations/modal_modes.png"
+               alt="Cantilever modal analysis"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Modal Analysis</h3>
+          <p>Subspace iteration with Rayleigh-Ritz projection matching Euler-Bernoulli modes within 1.24%.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="nonlinear.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/nonlinear/simulations/nonlinear_load_disp.png"
+               alt="Nonlinear load-deflection curve"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Geometric Nonlinearity</h3>
+          <p>Total Lagrangian Newton-Raphson large-deflection cantilever with stress stiffening.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+      <a href="contact.html" class="case-card">
+        <div class="case-thumb">
+          <img src="assets/images/contact/simulations/contact_stress_contour.png"
+               alt="Contact mechanics stress contour"
+               loading="lazy" />
+        </div>
+        <div class="case-info">
+          <h3>Contact Mechanics</h3>
+          <p>Node-to-surface frictionless penalty contact with active-set iteration.</p>
+          <span class="case-link">View case &rarr;</span>
+        </div>
+      </a>
+
+    </div>
+
     <div class="site-footer">
-      <p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver, Portfolio Project</p>
+      <p>CrucibleFEA: C++ 2D/3D Structural, Thermal, &amp; Modal Finite Element Solver</p>
     </div>
 
   </div>

@@ -103,12 +103,28 @@ struct Q4MassMatrix {
         const std::array<Node, 4>& elem_nodes,
         double rho, double t) {
 
-        // Element area
-        double J11 = elem_nodes[1].x - elem_nodes[0].x;
-        double J12 = elem_nodes[1].y - elem_nodes[0].y;
-        double J21 = elem_nodes[3].x - elem_nodes[0].x;
-        double J22 = elem_nodes[3].y - elem_nodes[0].y;
-        double area = 0.5 * std::abs(J11 * J22 - J12 * J21);
+        // Exact quad area via 2x2 Gauss integration of det(J)
+        const double GP = 1.0 / std::sqrt(3.0);
+        const double gp2[2] = { -GP, GP };
+        static const double xi_pts[4]  = { -1.0,  1.0,  1.0, -1.0 };
+        static const double eta_pts[4] = { -1.0, -1.0,  1.0,  1.0 };
+
+        double area = 0.0;
+        for (int gi = 0; gi < 2; ++gi) {
+            for (int gj = 0; gj < 2; ++gj) {
+                double xi = gp2[gi], eta = gp2[gj];
+                double J11 = 0.0, J12 = 0.0, J21 = 0.0, J22 = 0.0;
+                for (int i = 0; i < 4; ++i) {
+                    double dN_dxi  = 0.25 * xi_pts[i]  * (1.0 + eta_pts[i] * eta);
+                    double dN_deta = 0.25 * (1.0 + xi_pts[i] * xi) * eta_pts[i];
+                    J11 += dN_dxi  * elem_nodes[i].x;
+                    J12 += dN_dxi  * elem_nodes[i].y;
+                    J21 += dN_deta * elem_nodes[i].x;
+                    J22 += dN_deta * elem_nodes[i].y;
+                }
+                area += std::abs(J11 * J22 - J12 * J21);
+            }
+        }
 
         double total_mass = rho * area * t;
         double mass_per_node = total_mass / 4.0;
@@ -371,6 +387,156 @@ struct ModalResult {
     int num_modes;
 };
 
+namespace detail {
+
+// Cyclic Jacobi eigenvalue solver for small dense symmetric matrix A (q x q)
+// Returns eigenvalues ascending and corresponding orthonormal eigenvectors V (columns)
+inline void jacobi_symmetric_eigen(
+    int q,
+    std::vector<double>& A,
+    std::vector<double>& eigenvalues,
+    std::vector<double>& V,
+    double tol = 1e-12,
+    int max_sweeps = 100) {
+
+    V.assign(q * q, 0.0);
+    for (int i = 0; i < q; ++i) V[i * q + i] = 1.0;
+
+    for (int sweep = 0; sweep < max_sweeps; ++sweep) {
+        double off_diag_max = 0.0;
+        for (int p = 0; p < q; ++p) {
+            for (int r = p + 1; r < q; ++r) {
+                off_diag_max = std::max(off_diag_max, std::abs(A[p * q + r]));
+            }
+        }
+        if (off_diag_max < tol) break;
+
+        for (int p = 0; p < q; ++p) {
+            for (int r = p + 1; r < q; ++r) {
+                double apq = A[p * q + r];
+                if (std::abs(apq) < tol * 0.1) continue;
+
+                double app = A[p * q + p];
+                double arr = A[r * q + r];
+                double tau = (arr - app) / (2.0 * apq);
+                double t = (tau >= 0.0)
+                    ? (1.0 / (tau + std::sqrt(1.0 + tau * tau)))
+                    : (-1.0 / (-tau + std::sqrt(1.0 + tau * tau)));
+                double c = 1.0 / std::sqrt(1.0 + t * t);
+                double s = t * c;
+
+                A[p * q + p] = app - t * apq;
+                A[r * q + r] = arr + t * apq;
+                A[p * q + r] = 0.0;
+                A[r * q + p] = 0.0;
+
+                for (int k = 0; k < q; ++k) {
+                    if (k == p || k == r) continue;
+                    double akp = A[k * q + p];
+                    double akr = A[k * q + r];
+                    A[k * q + p] = c * akp - s * akr;
+                    A[p * q + k] = A[k * q + p];
+                    A[k * q + r] = s * akp + c * akr;
+                    A[r * q + k] = A[k * q + r];
+                }
+
+                for (int k = 0; k < q; ++k) {
+                    double vkp = V[k * q + p];
+                    double vkr = V[k * q + r];
+                    V[k * q + p] = c * vkp - s * vkr;
+                    V[k * q + r] = s * vkp + c * vkr;
+                }
+            }
+        }
+    }
+
+    // Sort eigenvalues ascending
+    std::vector<int> idx(q);
+    for (int i = 0; i < q; ++i) idx[i] = i;
+    std::sort(idx.begin(), idx.end(), [&](int a, int b) {
+        return A[a * q + a] < A[b * q + b];
+    });
+
+    eigenvalues.resize(q);
+    std::vector<double> V_sorted(q * q);
+    for (int j = 0; j < q; ++j) {
+        eigenvalues[j] = A[idx[j] * q + idx[j]];
+        for (int i = 0; i < q; ++i) {
+            V_sorted[i * q + j] = V[i * q + idx[j]];
+        }
+    }
+    V = std::move(V_sorted);
+}
+
+// Solve small q x q generalized symmetric eigenproblem: K_sub * Q = M_sub * Q * Lambda
+inline void solve_generalized_eigen(
+    int q,
+    const std::vector<double>& K_sub,
+    const std::vector<double>& M_sub,
+    std::vector<double>& eigenvalues,
+    std::vector<double>& Q) {
+
+    // Cholesky factor M_sub = L * L^T
+    std::vector<double> L(q * q, 0.0);
+    for (int i = 0; i < q; ++i) {
+        for (int j = 0; j <= i; ++j) {
+            double sum = 0.0;
+            for (int k = 0; k < j; ++k) sum += L[i * q + k] * L[j * q + k];
+            if (i == j) {
+                double diag = std::max(M_sub[i * q + i] - sum, 1e-18);
+                L[i * q + j] = std::sqrt(diag);
+            } else {
+                L[i * q + j] = (M_sub[i * q + j] - sum) / L[j * q + j];
+            }
+        }
+    }
+
+    // Compute L^{-1} (lower triangular)
+    std::vector<double> Linv(q * q, 0.0);
+    for (int j = 0; j < q; ++j) {
+        Linv[j * q + j] = 1.0 / L[j * q + j];
+        for (int i = j + 1; i < q; ++i) {
+            double sum = 0.0;
+            for (int k = j; k < i; ++k) sum += L[i * q + k] * Linv[k * q + j];
+            Linv[i * q + j] = -sum / L[i * q + i];
+        }
+    }
+
+    // A = L^{-1} * K_sub * L^{-T}
+    std::vector<double> tmp(q * q, 0.0);
+    for (int i = 0; i < q; ++i) {
+        for (int j = 0; j < q; ++j) {
+            double sum = 0.0;
+            for (int k = 0; k <= i; ++k) sum += Linv[i * q + k] * K_sub[k * q + j];
+            tmp[i * q + j] = sum;
+        }
+    }
+
+    std::vector<double> A(q * q, 0.0);
+    for (int i = 0; i < q; ++i) {
+        for (int j = 0; j < q; ++j) {
+            double sum = 0.0;
+            for (int k = 0; k <= j; ++k) sum += tmp[i * q + k] * Linv[j * q + k];
+            A[i * q + j] = sum;
+        }
+    }
+
+    std::vector<double> V;
+    jacobi_symmetric_eigen(q, A, eigenvalues, V);
+
+    // Recover Q = L^{-T} * V
+    Q.assign(q * q, 0.0);
+    for (int i = 0; i < q; ++i) {
+        for (int j = 0; j < q; ++j) {
+            double sum = 0.0;
+            for (int k = i; k < q; ++k) sum += Linv[k * q + i] * V[k * q + j];
+            Q[i * q + j] = sum;
+        }
+    }
+}
+
+}  // namespace detail
+
 inline ModalResult modal_analysis(
     const Mesh& m,
     const CSRMatrix& K,
@@ -379,195 +545,181 @@ inline ModalResult modal_analysis(
     double tolerance = 1e-8) {
 
     int ndof = m.num_dofs();
-    num_modes = std::min(num_modes, ndof);
-
-    std::cout << "Modal analysis: " << num_modes << " modes, " << ndof << " DOFs" << std::endl;
-
-    // Assemble mass matrix
-    auto M = assemble_mass(m, true);  // lumped mass for efficiency
-
-    // Apply penalty for Dirichlet BCs
-    COOMatrix K_coo(ndof, ndof);
-    COOMatrix M_coo(ndof, ndof);
-    for (int i = 0; i < ndof; ++i) {
-        for (int k = K.row_ptr[i]; k < K.row_ptr[i + 1]; ++k) {
-            K_coo.add(i, K.col_ind[k], K.values[k]);
-        }
-        for (int k = M.row_ptr[i]; k < M.row_ptr[i + 1]; ++k) {
-            M_coo.add(i, M.col_ind[k], M.values[k]);
-        }
-    }
-
-    double penalty = 1e8;
+    std::vector<bool> is_constrained(ndof, false);
     for (const auto& bc : m.dirichlet) {
         int dof = dof_index(bc.node, bc.dof);
-        K_coo.add(dof, dof, penalty);
-        M_coo.add(dof, dof, penalty);
+        if (dof >= 0 && dof < ndof) is_constrained[dof] = true;
     }
 
-    auto K_csr = K_coo.to_csr();
-    auto M_csr = M_coo.to_csr();
-
-    // Subspace iteration
-    // X is n x num_modes (column-major stored as vector of vectors)
-    std::vector<std::vector<double>> X(ndof, std::vector<double>(num_modes, 0.0));
-
-    // Initialize with random values (simplified: use identity-like)
-    for (int j = 0; j < num_modes; ++j) {
-        // Set mode j to have support near node j*ndof/num_modes
-        int start_dof = (j * ndof) / num_modes;
-        int end_dof = std::min(start_dof + ndof / num_modes, ndof);
-        for (int i = start_dof; i < end_dof; ++i) {
-            X[i][j] = 1.0;
+    std::vector<int> free_dofs;
+    std::vector<int> full_to_free(ndof, -1);
+    for (int i = 0; i < ndof; ++i) {
+        if (!is_constrained[i]) {
+            full_to_free[i] = static_cast<int>(free_dofs.size());
+            free_dofs.push_back(i);
         }
     }
 
-    // M-orthonormalize initial vectors
-    for (int j = 0; j < num_modes; ++j) {
-        // Compute M-norm
-        double norm_M = 0.0;
-        for (int i = 0; i < ndof; ++i) {
-            double mx = 0.0;
-            for (int k = M_csr.row_ptr[i]; k < M_csr.row_ptr[i + 1]; ++k) {
-                mx += M_csr.values[k] * X[M_csr.col_ind[k]][j];
-            }
-            norm_M += X[i][j] * mx;
-        }
-        norm_M = std::sqrt(std::abs(norm_M));
+    int nfree = static_cast<int>(free_dofs.size());
+    num_modes = std::min(num_modes, nfree);
+    int q = std::min(nfree, std::max(num_modes + 4, 2 * num_modes));
 
-        if (norm_M > 1e-15) {
-            for (int i = 0; i < ndof; ++i) X[i][j] /= norm_M;
-        }
+    std::cout << "Modal analysis: " << num_modes << " modes, " << nfree
+              << " free DOFs (total " << ndof << ")" << std::endl;
 
-        // M-orthogonalize against previous modes
+    // Assemble consistent mass matrix for accurate natural frequencies
+    auto M = assemble_mass(m, false);
+
+    // Extract reduced K_ff and M_ff on unconstrained DOFs (exact Dirichlet elimination)
+    COOMatrix K_coo(nfree, nfree);
+    COOMatrix M_coo(nfree, nfree);
+    for (int fi = 0; fi < nfree; ++fi) {
+        int i = free_dofs[fi];
+        for (int k = K.row_ptr[i]; k < K.row_ptr[i + 1]; ++k) {
+            int fj = full_to_free[K.col_ind[k]];
+            if (fj >= 0) K_coo.add(fi, fj, K.values[k]);
+        }
+        for (int k = M.row_ptr[i]; k < M.row_ptr[i + 1]; ++k) {
+            int fj = full_to_free[M.col_ind[k]];
+            if (fj >= 0) M_coo.add(fi, fj, M.values[k]);
+        }
+    }
+
+    auto K_ff = K_coo.to_csr();
+    auto M_ff = M_coo.to_csr();
+
+    // Factor K_ff once with Cholesky for small/medium systems, else use CG
+    bool use_cholesky = (nfree <= 1500);
+    CholeskySolver chol;
+    if (use_cholesky) {
+        chol.factor(DenseMatrix::from_csr(K_ff));
+    }
+
+    // Initialize subspace X (nfree x q) with linearly independent smooth modes
+    std::vector<std::vector<double>> X(q, std::vector<double>(nfree, 0.0));
+    const double pi = std::acos(-1.0);
+    for (int j = 0; j < q; ++j) {
+        for (int i = 0; i < nfree; ++i) {
+            X[j][i] = std::sin((j + 1) * pi * (i + 1) / (nfree + 1));
+        }
+    }
+
+    // M-orthonormalize initial X via Modified Gram-Schmidt
+    for (int j = 0; j < q; ++j) {
         for (int k = 0; k < j; ++k) {
+            auto Mx_k = M_ff * X[k];
             double dot = 0.0;
-            for (int i = 0; i < ndof; ++i) {
-                double mx = 0.0;
-                for (int p = M_csr.row_ptr[i]; p < M_csr.row_ptr[i + 1]; ++p) {
-                    mx += M_csr.values[p] * X[M_csr.col_ind[p]][k];
-                }
-                dot += X[i][j] * mx;
-            }
-            for (int i = 0; i < ndof; ++i) X[i][j] -= dot * X[i][k];
+            for (int i = 0; i < nfree; ++i) dot += X[j][i] * Mx_k[i];
+            for (int i = 0; i < nfree; ++i) X[j][i] -= dot * X[k][i];
         }
+        auto Mx_j = M_ff * X[j];
+        double norm_M = 0.0;
+        for (int i = 0; i < nfree; ++i) norm_M += X[j][i] * Mx_j[i];
+        norm_M = std::sqrt(std::max(norm_M, 1e-30));
+        for (int i = 0; i < nfree; ++i) X[j][i] /= norm_M;
     }
 
-    // Iteration
+    std::vector<double> prev_evals(num_modes, 0.0);
+    std::vector<double> eigenvalues(q, 0.0);
+
     for (int iter = 0; iter < max_iterations; ++iter) {
-        // Y = K^{-1} * M * X (solve K * Y = M * X for each mode)
-        std::vector<std::vector<double>> Y(ndof, std::vector<double>(num_modes, 0.0));
-
-        for (int j = 0; j < num_modes; ++j) {
-            // Compute M * X_j
-            std::vector<double> rhs(ndof, 0.0);
-            for (int i = 0; i < ndof; ++i) {
-                double sum = 0.0;
-                for (int k = M_csr.row_ptr[i]; k < M_csr.row_ptr[i + 1]; ++k) {
-                    sum += M_csr.values[k] * X[M_csr.col_ind[k]][j];
-                }
-                rhs[i] = sum;
+        // 1. Solve K_ff * Y_j = M_ff * X_j
+        std::vector<std::vector<double>> Y(q, std::vector<double>(nfree, 0.0));
+        for (int j = 0; j < q; ++j) {
+            auto rhs = M_ff * X[j];
+            if (use_cholesky) {
+                Y[j] = chol.solve(rhs);
+            } else {
+                CGSolver cg(2000, 1e-10);
+                preconditioners::SSOR M_prec;
+                M_prec.setup(K_ff);
+                Y[j] = cg.solve(K_ff, rhs, M_prec).x;
             }
-
-            // Solve K * y = rhs
-            CGSolver cg(500, 1e-6);
-            preconditioners::Jacobi M_prec;
-            M_prec.setup(K_csr);
-            auto result = cg.solve(K_csr, rhs, M_prec);
-
-            for (int i = 0; i < ndof; ++i) Y[i][j] = result.x[i];
         }
 
-        // M-orthonormalize Y using modified Gram-Schmidt
-        for (int j = 0; j < num_modes; ++j) {
-            // M-orthogonalize against all previous modes
-            for (int k = 0; k < j; ++k) {
-                double dot = 0.0;
-                for (int i = 0; i < ndof; ++i) {
-                    double my = 0.0;
-                    for (int p = M_csr.row_ptr[i]; p < M_csr.row_ptr[i + 1]; ++p) {
-                        my += M_csr.values[p] * Y[M_csr.col_ind[p]][k];
-                    }
-                    dot += Y[i][j] * my;
+        // 2. M-orthonormalize Y via Modified Gram-Schmidt (2 passes for stability)
+        //    so that Y^T M_ff Y = I and K_sub * Q = Q * Lambda is a standard eigenproblem
+        for (int j = 0; j < q; ++j) {
+            for (int pass = 0; pass < 2; ++pass) {
+                for (int k = 0; k < j; ++k) {
+                    auto My_k = M_ff * Y[k];
+                    double dot = 0.0;
+                    for (int i = 0; i < nfree; ++i) dot += Y[j][i] * My_k[i];
+                    for (int i = 0; i < nfree; ++i) Y[j][i] -= dot * Y[k][i];
                 }
-                for (int i = 0; i < ndof; ++i) Y[i][j] -= dot * Y[i][k];
             }
-
-            // Compute M-norm
+            auto My_j = M_ff * Y[j];
             double norm_M = 0.0;
-            for (int i = 0; i < ndof; ++i) {
-                double my = 0.0;
-                for (int k = M_csr.row_ptr[i]; k < M_csr.row_ptr[i + 1]; ++k) {
-                    my += M_csr.values[k] * Y[M_csr.col_ind[k]][j];
+            for (int i = 0; i < nfree; ++i) norm_M += Y[j][i] * My_j[i];
+            norm_M = std::sqrt(std::max(norm_M, 1e-30));
+            for (int i = 0; i < nfree; ++i) Y[j][i] /= norm_M;
+        }
+
+        // 3. Rayleigh-Ritz projection: K_sub = Y^T K_ff Y
+        std::vector<std::vector<double>> KY(q);
+        for (int j = 0; j < q; ++j) {
+            KY[j] = K_ff * Y[j];
+        }
+
+        std::vector<double> K_sub(q * q, 0.0);
+        for (int a = 0; a < q; ++a) {
+            for (int b = a; b < q; ++b) {
+                double kab = 0.0;
+                for (int i = 0; i < nfree; ++i) {
+                    kab += Y[a][i] * KY[b][i];
                 }
-                norm_M += Y[i][j] * my;
-            }
-            norm_M = std::sqrt(std::abs(norm_M));
-
-            if (norm_M > 1e-15) {
-                for (int i = 0; i < ndof; ++i) Y[i][j] /= norm_M;
+                K_sub[a * q + b] = K_sub[b * q + a] = kab;
             }
         }
 
-        // Check convergence: ||Y - X||_M
-        double diff_norm = 0.0;
-        for (int j = 0; j < num_modes; ++j) {
-            for (int i = 0; i < ndof; ++i) {
-                double d = Y[i][j] - X[i][j];
-                diff_norm += d * d;
+        // 4. Solve standard symmetric eigenproblem K_sub * Q = Q * Lambda
+        std::vector<double> Q;
+        detail::jacobi_symmetric_eigen(q, K_sub, eigenvalues, Q);
+
+        // 4. Update X = Y * Q
+        for (int j = 0; j < q; ++j) {
+            std::fill(X[j].begin(), X[j].end(), 0.0);
+            for (int k = 0; k < q; ++k) {
+                double qkj = Q[k * q + j];
+                for (int i = 0; i < nfree; ++i) {
+                    X[j][i] += Y[k][i] * qkj;
+                }
             }
         }
-        diff_norm = std::sqrt(diff_norm);
 
-        X = Y;
-
-        if (diff_norm < tolerance) {
-            std::cout << "  Subspace iteration converged in " << iter + 1 << " iterations" << std::endl;
-            break;
+        // 5. Check convergence on lowest num_modes eigenvalues
+        double max_rel_diff = 0.0;
+        if (iter > 0) {
+            for (int j = 0; j < num_modes; ++j) {
+                double denom = std::max(std::abs(eigenvalues[j]), 1e-12);
+                max_rel_diff = std::max(max_rel_diff, std::abs(eigenvalues[j] - prev_evals[j]) / denom);
+            }
+            if (max_rel_diff < tolerance) {
+                std::cout << "  Subspace iteration converged in " << iter + 1 << " iterations" << std::endl;
+                break;
+            }
         }
+        for (int j = 0; j < num_modes; ++j) prev_evals[j] = eigenvalues[j];
     }
 
-    // Compute eigenvalues: omega_i^2 = (X^T * K * X) / (X^T * M * X)
     ModalResult result;
     result.num_modes = num_modes;
     result.natural_frequencies.resize(num_modes);
     result.frequencies_hz.resize(num_modes);
-    result.mode_shapes.resize(num_modes, std::vector<double>(ndof));
+    result.mode_shapes.assign(num_modes, std::vector<double>(ndof, 0.0));
 
     for (int j = 0; j < num_modes; ++j) {
-        // K * X_j
-        std::vector<double> Kx(ndof, 0.0);
-        for (int i = 0; i < ndof; ++i) {
-            double sum = 0.0;
-            for (int k = K_csr.row_ptr[i]; k < K_csr.row_ptr[i + 1]; ++k) {
-                sum += K_csr.values[k] * X[K_csr.col_ind[k]][j];
-            }
-            Kx[i] = sum;
-        }
+        double omega = std::sqrt(std::max(eigenvalues[j], 0.0));
+        result.natural_frequencies[j] = omega;
+        result.frequencies_hz[j] = omega / (2.0 * pi);
 
-        // M * X_j
-        std::vector<double> Mx(ndof, 0.0);
-        for (int i = 0; i < ndof; ++i) {
-            double sum = 0.0;
-            for (int k = M_csr.row_ptr[i]; k < M_csr.row_ptr[i + 1]; ++k) {
-                sum += M_csr.values[k] * X[M_csr.col_ind[k]][j];
-            }
-            Mx[i] = sum;
-        }
+        // Normalize mode shape to unit max magnitude and map back to full DOFs
+        double max_val = 0.0;
+        for (int i = 0; i < nfree; ++i) max_val = std::max(max_val, std::abs(X[j][i]));
+        double scale = (max_val > 1e-15) ? (1.0 / max_val) : 1.0;
 
-        double xKx = 0.0, xMx = 0.0;
-        for (int i = 0; i < ndof; ++i) {
-            xKx += X[i][j] * Kx[i];
-            xMx += X[i][j] * Mx[i];
-        }
-
-        double omega_sq = (xMx > 1e-30) ? xKx / xMx : 0.0;
-        result.natural_frequencies[j] = std::sqrt(std::abs(omega_sq));
-        result.frequencies_hz[j] = result.natural_frequencies[j] / (2.0 * M_PI);
-
-        // Store mode shape
-        for (int i = 0; i < ndof; ++i) {
-            result.mode_shapes[j][i] = X[i][j];
+        for (int fi = 0; fi < nfree; ++fi) {
+            result.mode_shapes[j][free_dofs[fi]] = X[j][fi] * scale;
         }
 
         std::cout << "  Mode " << j + 1

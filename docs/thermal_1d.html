@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>1D Heat Conduction | Crucible-FEA</title>
+  <title>1D Heat Conduction | CrucibleFEA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -17,14 +17,14 @@
   <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
 
   <div class="sidebar">
-    <div class="sidebar-brand"><a href="index.html">Crucible-FEA</a></div>
+    <div class="sidebar-brand"><a href="index.html">CrucibleFEA</a></div>
     <nav class="sidebar-nav">
       <div class="nav-section">
         <div class="nav-heading">Project</div>
         <a href="index.html" class="nav-item">Home</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">Validation Cases</div>
+        <div class="nav-heading">2D Structural</div>
         <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
         <a href="cook.html" class="nav-item">Cook's Membrane</a>
         <a href="patch.html" class="nav-item">Patch Test</a>
@@ -34,7 +34,13 @@
         <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">Thermal Cases</div>
+        <div class="nav-heading">3D Structural</div>
+        <a href="cantilever_3d.html" class="nav-item">3D Cantilever (H8)</a>
+        <a href="plate_hole_3d.html" class="nav-item">3D Plate Hole (H8)</a>
+        <a href="lame_3d.html" class="nav-item">3D Lame (H8)</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Analysis</div>
         <a href="thermal_1d.html" class="nav-item active">1D Heat Conduction</a>
         <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
         <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
@@ -43,11 +49,16 @@
         <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
       </div>
       <div class="nav-section">
+        <div class="nav-heading">Advanced Mechanics</div>
+        <a href="modal.html" class="nav-item">Modal Analysis</a>
+        <a href="nonlinear.html" class="nav-item">Geometric Nonlinearity</a>
+        <a href="contact.html" class="nav-item">Contact Mechanics</a>
+      </div>
+      <div class="nav-section">
         <div class="nav-heading">Reference</div>
         <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
         <a href="implementation.html" class="nav-item">Implementation</a>
-        <a href="pinn.html" class="nav-item">PINN Surrogate</a>
-        <a href="https://github.com/ajeet-krish/fea-2d" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+        <a href="https://github.com/ajeet-krish/Cauchy-FEA" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
       </div>
     </nav>
   </div>
@@ -56,7 +67,7 @@
 
     <h1>1D Heat Conduction</h1>
     <p class="section-intro">
-      Steady-state heat conduction through a 1D slab with fixed temperatures on both ends.
+      Steady-state heat conduction through a 2D thin strip with prescribed temperatures on both ends and insulated top/bottom edges.
       Validates the thermal conductivity matrix against Fourier's law analytical solution.
     </p>
 
@@ -66,10 +77,11 @@
       <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
       <tbody>
         <tr><td>Length (L)</td><td>1.0 m</td></tr>
-        <tr><td>Thermal conductivity (k)</td><td>50 W/(m*K) (steel)</td></tr>
-        <tr><td>Left temperature (T<sub>left</sub>)</td><td>100 C</td></tr>
-        <tr><td>Right temperature (T<sub>right</sub>)</td><td>0 C</td></tr>
-        <tr><td>Cross-sectional area (A)</td><td>1.0 m<sup>2</sup></td></tr>
+        <tr><td>Height (H)</td><td>0.1 m</td></tr>
+        <tr><td>Thickness (t)</td><td>0.01 m</td></tr>
+        <tr><td>Thermal conductivity (k)</td><td>45 W/(m*K) (steel)</td></tr>
+        <tr><td>Left temperature (T<sub>hot</sub>)</td><td>500 K</td></tr>
+        <tr><td>Right temperature (T<sub>cold</sub>)</td><td>300 K</td></tr>
       </tbody>
     </table>
 
@@ -78,13 +90,11 @@
     <table>
       <thead><tr><th>Property</th><th>Value</th></tr></thead>
       <tbody>
-        <tr><td>Nodes</td><td>17</td></tr>
-        <tr><td>Elements</td><td>16</td></tr>
-        <tr><td>Element Type</td><td>Q4 (4-node bilinear quadrilateral)</td></tr>
-        <tr><td>DOFs</td><td>17</td></tr>
-        <tr><td>Material</td><td>k = 50 W/(m*K)</td></tr>
-        <tr><td>Solver</td><td>Cholesky (direct)</td></tr>
-        <tr><td>Solve Time</td><td>0.5 ms</td></tr>
+        <tr><td>Mesh</td><td>32 x 4 structured quad</td></tr>
+        <tr><td>Nodes</td><td>165</td></tr>
+        <tr><td>Elements</td><td>128 Q4 thermal</td></tr>
+        <tr><td>DOFs</td><td>165</td></tr>
+        <tr><td>Solver</td><td>CG (Jacobi)</td></tr>
       </tbody>
     </table>
 
@@ -93,8 +103,9 @@
     <table>
       <thead><tr><th>Type</th><th>Location</th><th>DOF</th><th>Value</th></tr></thead>
       <tbody>
-        <tr><td>Fixed Temperature</td><td>Left end (x = 0)</td><td>T</td><td>100 C</td></tr>
-        <tr><td>Fixed Temperature</td><td>Right end (x = 1.0)</td><td>T</td><td>0 C</td></tr>
+        <tr><td>Dirichlet</td><td>Left edge (x = 0)</td><td>T</td><td>500 K</td></tr>
+        <tr><td>Dirichlet</td><td>Right edge (x = 1.0 m)</td><td>T</td><td>300 K</td></tr>
+        <tr><td>Insulated (Natural)</td><td>Top &amp; bottom edges</td><td>q<sub>n</sub></td><td>0 W/m<sup>2</sup></td></tr>
       </tbody>
     </table>
 
@@ -104,19 +115,13 @@
       <div class="plot-item">
         <h3>Temperature Distribution</h3>
         <img src="assets/images/thermal_1d/simulations/thermal_1d_temperature.png" alt="Temperature contour along slab" loading="lazy" />
-        <p>Linear temperature profile from 100 C (left) to 0 C (right) across the 1D slab.</p>
+        <p>Linear temperature profile from 500 K (left) to 300 K (right) across the 1.0 m domain.</p>
       </div>
 
       <div class="plot-item">
         <h3>Heat Flux</h3>
-        <img src="assets/images/thermal_1d/simulations/thermal_1d_flux.png" alt="Heat flux contour" loading="lazy" />
-        <p>Constant heat flux of 5000 W/m<sup>2</sup> across all elements, confirming correct thermal conductivity matrix assembly.</p>
-      </div>
-
-      <div class="plot-item">
-        <h3>Temperature Gradient</h3>
-        <img src="assets/images/thermal_1d/simulations/thermal_1d_gradient.png" alt="Temperature gradient plot" loading="lazy" />
-        <p>Uniform temperature gradient dT/dx = -100 K/m across the slab length.</p>
+        <img src="assets/images/thermal_1d/simulations/thermal_1d_heat_flux.png" alt="Heat flux contour" loading="lazy" />
+        <p>Uniform heat flux of 9000 W/m<sup>2</sup> across all 128 elements, confirming correct thermal conductivity assembly.</p>
       </div>
     </div>
 
@@ -125,52 +130,37 @@
     <div class="callout">
       <p>
         Analytical solution (Fourier's law, 1D steady-state):<br>
-        $$T(x) = T_{\text{left}} + (T_{\text{right}} - T_{\text{left}}) \frac{x}{L} = 100 - 100x$$<br>
-        $$q = -k \frac{dT}{dx} = -k \frac{T_{\text{right}} - T_{\text{left}}}{L} = \frac{50 \times 100}{1.0} = 5000 \text{ W/m}^2$$
+        $$T(x) = T_{\text{hot}} + (T_{\text{cold}} - T_{\text{hot}}) \frac{x}{L} = 500 - 200x$$<br>
+        $$q_x = -k \frac{dT}{dx} = -45 \times (-200) = 9000 \text{ W/m}^2$$
       </p>
     </div>
 
     <table>
       <thead><tr><th>Metric</th><th>FEA</th><th>Analytical</th><th>Error</th></tr></thead>
       <tbody>
-        <tr><td>T at x = 0.5 m</td><td>50 C</td><td>50 C</td><td>0%</td></tr>
-        <tr><td>Heat flux</td><td>5000 W/m<sup>2</sup></td><td>5000 W/m<sup>2</sup></td><td>0%</td></tr>
+        <tr><td>T at x = 0.5 m</td><td>400.00 K</td><td>400.00 K</td><td>0.00%</td></tr>
+        <tr><td>Heat flux q<sub>x</sub></td><td>9000.00 W/m<sup>2</sup></td><td>9000.00 W/m<sup>2</sup></td><td>0.00%</td></tr>
       </tbody>
     </table>
 
     <h2>Discussion</h2>
 
     <p class="section-intro">
-      The 1D heat conduction case validates the simplest thermal analysis. The linear temperature profile is
-      exactly reproduced by Q4 elements because the bilinear shape functions can represent linear fields exactly.
-      The heat flux is constant across all elements, confirming correct thermal conductivity matrix assembly.
-      This case is the thermal equivalent of the patch test.
+      The 1D heat conduction benchmark is the thermal equivalent of the structural patch test. Because Q4 bilinear shape
+      functions represent linear fields exactly, the solver recovers the exact temperature gradient and uniform heat flux
+      to machine precision.
     </p>
 
     <div class="site-footer">
-      <p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver</p>
+      <p>CrucibleFEA: C++ 2D/3D Structural, Thermal, &amp; Modal Finite Element Solver</p>
     </div>
 
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
-  <script>
-    document.getElementById('sidebarToggle').addEventListener('click', function() {
-      document.querySelector('.sidebar').classList.toggle('open');
-      document.body.classList.toggle('sidebar-open');
-    });
-
-    document.addEventListener("DOMContentLoaded", function() {
-      renderMathInElement(document.body, {
-        delimiters: [
-          { left: "$$", right: "$$", display: true },
-          { left: "$", right: "$", display: false }
-        ]
-      });
-    });
-  </script>
-
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <script src="assets/js/ui-controls.js"></script>
 </body>
 
 </html>

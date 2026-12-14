@@ -867,6 +867,11 @@ def plot_all_cases(outdir_base, image_dir):
         else:
             print(f'\nSkipping {case_name}: output not found at {outdir}')
 
+    from plot_extra import plot_thermal_cases, plot_adaptive_case, plot_advanced_cases
+    plot_thermal_cases(outdir_base, image_dir)
+    plot_adaptive_case(outdir_base, image_dir)
+    plot_advanced_cases(outdir_base, image_dir)
+
 
 def generate_thumbnails(outdir_base, image_dir):
     """Generate small thumbnails for landing page."""

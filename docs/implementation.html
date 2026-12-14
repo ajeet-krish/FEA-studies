@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Implementation, Crucible-FEA</title>
+  <title>Implementation, CrucibleFEA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -14,14 +14,14 @@
   <button class="sidebar-toggle" id="sidebarToggle">&#9776;</button>
 
   <div class="sidebar">
-    <div class="sidebar-brand"><a href="index.html">Crucible-FEA</a></div>
+    <div class="sidebar-brand"><a href="index.html">CrucibleFEA</a></div>
     <nav class="sidebar-nav">
       <div class="nav-section">
         <div class="nav-heading">Project</div>
         <a href="index.html" class="nav-item">Home</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">Validation Cases</div>
+        <div class="nav-heading">2D Structural</div>
         <a href="cantilever.html" class="nav-item">Cantilever Beam</a>
         <a href="cook.html" class="nav-item">Cook's Membrane</a>
         <a href="patch.html" class="nav-item">Patch Test</a>
@@ -31,7 +31,13 @@
         <a href="thermal_cylinder.html" class="nav-item">Thick Cylinder</a>
       </div>
       <div class="nav-section">
-        <div class="nav-heading">Thermal Cases</div>
+        <div class="nav-heading">3D Structural</div>
+        <a href="cantilever_3d.html" class="nav-item">3D Cantilever (H8)</a>
+        <a href="plate_hole_3d.html" class="nav-item">3D Plate Hole (H8)</a>
+        <a href="lame_3d.html" class="nav-item">3D Lame (H8)</a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-heading">Thermal Analysis</div>
         <a href="thermal_1d.html" class="nav-item">1D Heat Conduction</a>
         <a href="thermal_annular.html" class="nav-item">Annular Cylinder</a>
         <a href="thermal_heat_gen.html" class="nav-item">Heat Generation</a>
@@ -40,11 +46,16 @@
         <a href="thermal_stress.html" class="nav-item">Thermal Stress</a>
       </div>
       <div class="nav-section">
+        <div class="nav-heading">Advanced Mechanics</div>
+        <a href="modal.html" class="nav-item">Modal Analysis</a>
+        <a href="nonlinear.html" class="nav-item">Geometric Nonlinearity</a>
+        <a href="contact.html" class="nav-item">Contact Mechanics</a>
+      </div>
+      <div class="nav-section">
         <div class="nav-heading">Reference</div>
         <a href="theory.html" class="nav-item">Theory &amp; Methodology</a>
         <a href="implementation.html" class="nav-item active">Implementation</a>
-        <a href="pinn.html" class="nav-item">PINN Surrogate</a>
-        <a href="https://github.com/ajeet-krish/fea-2d" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
+        <a href="https://github.com/ajeet-krish/Cauchy-FEA" class="nav-item" target="_blank">GitHub Repository &nearr;</a>
       </div>
     </nav>
   </div>
@@ -52,7 +63,7 @@
   <div class="main-content">
     <h1>Implementation</h1>
     <p class="section-intro">
-      Crucible-FEA is a header-only C++20 codebase with 9 core headers,
+      CrucibleFEA is a header-only C++20 codebase with 9 core headers,
       6 validation entry points, and 22 Google Test cases. The architecture
       mirrors the LBM-2D solver for consistency across the portfolio.
     </p>
@@ -60,7 +71,7 @@
     <div class="callout" style="margin-bottom: 2rem;">
       <p>
         <strong>Source Code:</strong>
-        <a href="https://github.com/ajeet-krish/fea-2d" target="_blank" style="color: var(--accent-orange);">github.com/ajeet-krish/fea-2d &nearr;</a><br>
+        <a href="https://github.com/ajeet-krish/Cauchy-FEA" target="_blank" style="color: var(--accent-orange);">github.com/ajeet-krish/Cauchy-FEA &nearr;</a><br>
         MIT License. C++20, CMake 3.15+, Google Test. Cross-platform (macOS, Linux).
       </p>
     </div>
@@ -373,7 +384,7 @@
       cross-platform compatibility.
     </p>
 
-    <div class="site-footer"><p>Crucible-FEA, 2D Finite Element Structural and Thermal Solver</p></div>
+    <div class="site-footer"><p>CrucibleFEA, 2D Finite Element Structural and Thermal Solver</p></div>
   </div>
   <script>
     document.getElementById('sidebarToggle').addEventListener('click', function() {

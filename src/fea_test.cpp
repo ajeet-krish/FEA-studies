@@ -461,7 +461,10 @@ TEST(Q8ElementTest, CantileverComparison) {
     auto mat = Material::steel();
     mat.t = t;
     double I = t * H * H * H / 12.0;
-    double delta_exact = P * L * L * L / (3.0 * mat.E * I);
+    double G = mat.E / (2.0 * (1.0 + mat.nu));
+    double kappa = 5.0 / 6.0;
+    double delta_eb = std::abs(P) * L * L * L / (3.0 * mat.E * I);
+    double delta_timo = delta_eb + std::abs(P) * L / (kappa * G * t * H);
 
     // Q4 mesh
     auto m4 = mesh::generate_structured_quad(L, H, nx, ny);
@@ -503,20 +506,18 @@ TEST(Q8ElementTest, CantileverComparison) {
     auto r8 = fea::solve(m8);
     double delta8 = std::abs(r8.displacement[dof_index(tip8, 1)]);
 
-    double delta_exact_abs = std::abs(P * L * L * L / (3.0 * mat.E * I));
+    std::cout << std::scientific << "Q4 tip: " << delta4 << ", Q8 tip: " << delta8
+              << ", Timoshenko: " << delta_timo << std::fixed << std::endl;
 
-    std::cout << "Q4 tip: " << delta4 << ", Q8 tip: " << delta8
-              << ", exact: " << delta_exact_abs << std::endl;
+    double err4 = std::abs(delta4 - delta_timo) / delta_timo;
+    double err8 = std::abs(delta8 - delta_timo) / delta_timo;
 
-    double err4 = std::abs(delta4 - delta_exact_abs) / delta_exact_abs;
-    double err8 = std::abs(delta8 - delta_exact_abs) / delta_exact_abs;
+    std::cout << "Q4 error vs Timoshenko: " << err4 * 100.0 << "%" << std::endl;
+    std::cout << "Q8 error vs Timoshenko: " << err8 * 100.0 << "%" << std::endl;
 
-    std::cout << "Q4 error: " << err4 * 100.0 << "%" << std::endl;
-    std::cout << "Q8 error: " << err8 * 100.0 << "%" << std::endl;
-
-    // Both should be reasonable
-    EXPECT_LT(err4, 0.50);
-    EXPECT_LT(err8, 0.50);
+    // Q8 should match Timoshenko within 3%
+    EXPECT_LT(err4, 0.15);
+    EXPECT_LT(err8, 0.03);
 }
 
 // ==========================================================================
@@ -1412,11 +1413,15 @@ TEST(DynamicsTest, LumpedMassMatrix) {
         }
     }
 
-    // Total mass should be rho * area * t
-    double total_mass = 0.0;
-    for (int i = 0; i < 8; ++i) total_mass += M[i][i];
+    // Total x-mass and y-mass should each equal rho * area * t
+    double mass_x = 0.0, mass_y = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        mass_x += M[2 * i][2 * i];
+        mass_y += M[2 * i + 1][2 * i + 1];
+    }
     double expected_mass = rho * 1.0 * t;
-    EXPECT_NEAR(total_mass, expected_mass, 1e-6);
+    EXPECT_NEAR(mass_x, expected_mass, 1e-6);
+    EXPECT_NEAR(mass_y, expected_mass, 1e-6);
 }
 
 // Test global mass matrix assembly
@@ -1517,16 +1522,51 @@ TEST(DynamicsTest, ModalAnalysis) {
     // Should find 5 modes
     EXPECT_EQ(result.num_modes, 5);
 
-    // All frequencies should be positive
+    // All frequencies should be positive and distinct (strictly ascending)
     for (int i = 0; i < result.num_modes; ++i) {
         EXPECT_GT(result.frequencies_hz[i], 0.0);
     }
+    EXPECT_LT(result.frequencies_hz[0], result.frequencies_hz[1]);
+    EXPECT_LT(result.frequencies_hz[1], result.frequencies_hz[2]);
+}
 
-    // First mode should have reasonable frequency for a cantilever
-    // (roughly f1 ~ 1.875^2 / (2*pi*L^2) * sqrt(EI/rhoA) for a beam)
-    // For steel cantilever: f1 ~ 50-200 Hz depending on geometry
-    EXPECT_GT(result.frequencies_hz[0], 10.0);
-    EXPECT_LT(result.frequencies_hz[0], 1000.0);
+// Validate slender cantilever first bending frequency against Euler-Bernoulli
+TEST(DynamicsTest, SlenderCantileverModalValidation) {
+    set_dimension(2);
+    double L = 1.0, H = 0.05, t = 0.01;
+    auto m = mesh::generate_structured_quad(L, H, 20, 2);
+    m.mat = Material::steel();
+    m.mat.t = t;
+    m.plane = PlaneType::STRESS;
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-10) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+        }
+    }
+
+    auto prev_int = g_integration;
+    g_integration = IntegrationType::SRI;
+    auto K_coo = fea::assemble(m);
+    g_integration = prev_int;
+    auto K = K_coo.to_csr();
+    auto result = dynamics::modal_analysis(m, K, 4, 80, 1e-8);
+
+    double I = t * H * H * H / 12.0;
+    double A = t * H;
+    double pi = std::acos(-1.0);
+    double beta1L = 1.87510407;
+    double f1_exact = (beta1L * beta1L / (2.0 * pi * L * L)) * std::sqrt(m.mat.E * I / (m.mat.rho * A));
+    double rel_err = std::abs(result.frequencies_hz[0] - f1_exact) / f1_exact;
+
+    std::cout << "Slender cantilever f1: FEA = " << result.frequencies_hz[0]
+              << " Hz, Euler-Bernoulli = " << f1_exact
+              << " Hz (err = " << rel_err * 100.0 << "%)" << std::endl;
+
+    EXPECT_LT(rel_err, 0.10);
+    EXPECT_LT(result.frequencies_hz[0], result.frequencies_hz[1]);
+    EXPECT_LT(result.frequencies_hz[1], result.frequencies_hz[2]);
 }
 
 // ==========================================================================
