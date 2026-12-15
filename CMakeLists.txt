@@ -118,6 +118,7 @@ set(BENCHMARK_TARGETS
   FEA_BrakeRotor:src/main_brake_rotor.cpp
   FEA_CompliantGripper:src/main_compliant_gripper.cpp
   FEA_RoverWheel:src/main_rover_wheel.cpp
+  FEA_SuspensionUpright:src/main_suspension_upright.cpp
   FEA_Scaling:src/main_scaling.cpp
 )
 
