@@ -1,89 +1,109 @@
 import React, { useState } from 'react';
 import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
-import { KpiGrid, SectionCard, SpecTable, StatusBadge } from '../components/ReportPrimitives';
-import { SplitStudioLayout } from '../components/SplitStudioLayout';
+import {
+  BooktabsTable,
+  EditorialTabs,
+  MonographChapter,
+  ReportSection,
+  StaticFigure,
+  WideBand,
+} from '../components/ReportPrimitives';
 
 type ThermalKey = '1d' | 'annular' | 'heat_gen' | 'fin' | 'composite' | 'stress';
 
 interface ThermalSpec {
   label: string;
   dataset: string;
-  title: string;
+  staticImg: string;
+  staticCaption: string;
   range: string;
   accuracy: string;
   bcs: string;
   eq: string;
+  eqNum: string;
   caption: string;
-  summary: string;
+  prose: string;
 }
 
 const THERMAL_CASES: Record<ThermalKey, ThermalSpec> = {
   '1d': {
-    label: '1D Conduction',
+    label: '7.1 1D Conduction',
     dataset: 'thermal_1d.json',
-    title: '1D Steady Heat Conduction · 165 Nodes, 128 Q4',
+    staticImg: './assets/images/thermal_1d/simulations/thermal_1d_temperature.png',
+    staticCaption: 'Static Matplotlib temperature contour verifying exact linear variation between 500 K and 300 K.',
     range: '300 K to 500 K',
     accuracy: 'Machine precision',
     bcs: 'T(0) = 500 K, T(L) = 300 K, insulated top/bottom',
     eq: String.raw`T(x) = T_0 + (T_L - T_0)\frac{x}{L}, \qquad q_x = -k\frac{dT}{dx}`,
-    caption: 'Linear temperature profile reproduced exactly by bilinear Q4 thermal elements.',
-    summary: 'Validates Fourier conduction matrix assembly and Dirichlet boundary enforcement on a uniform bar.',
+    eqNum: '7.1',
+    caption: 'Linear steady-state conduction reproduced exactly by Q4 bilinear elements.',
+    prose: 'Validates Fourier conductivity matrix assembly and essential temperature boundary conditions along a uniform steel slab (k = 45 W/(m K)).',
   },
   annular: {
-    label: 'Annular Cylinder',
+    label: '7.2 Annular Cylinder',
     dataset: 'thermal_annular.json',
-    title: 'Annular Cylinder Radial Conduction · 1,930 Nodes',
+    staticImg: './assets/images/thermal_annular/simulations/thermal_annular_temperature.png',
+    staticCaption: 'Static Matplotlib radial conduction contour across the quarter-annulus mesh.',
     range: '300 K to 500 K',
     accuracy: '< 1% L2 error',
     bcs: 'Ti(r=a) = 500 K, To(r=b) = 300 K',
     eq: String.raw`T(r) = T_i + (T_o - T_i)\frac{\ln(r/a)}{\ln(b/a)}`,
-    caption: 'Axisymmetric radial conduction solved on a full 2D quarter-annulus mesh.',
-    summary: 'Confirms curved-boundary isoparametric mapping and radial flux continuity.',
+    eqNum: '7.2',
+    caption: 'Axisymmetric logarithmic temperature profile solved on a curved 2D mesh.',
+    prose: 'Confirms accurate isoparametric Jacobian mapping and radial heat flux continuity on curved annular geometries (1,930 nodes).',
   },
   heat_gen: {
-    label: 'Heat Generation',
+    label: '7.3 Heat Generation',
     dataset: 'thermal_heat_gen.json',
-    title: 'Internal Volumetric Heat Generation · 1,089 Nodes',
+    staticImg: './assets/images/thermal_heat_gen/simulations/thermal_heat_gen_temperature.png',
+    staticCaption: 'Static Matplotlib temperature distribution under uniform internal volumetric heat generation.',
     range: '0.00 to 1.638 C',
     accuracy: '< 2% vs Fourier series',
     bcs: 'T = 0 on all 4 walls, uniform q_dot > 0',
     eq: String.raw`-k\nabla^2 T = \dot{q}, \qquad T_{\max} = T(L/2, H/2)`,
-    caption: 'Poisson steady-state diffusion with consistent nodal source vector integration.',
-    summary: 'Validates 2x2 Gauss quadrature integration of volumetric internal heat generation.',
+    eqNum: '7.3',
+    caption: 'Steady Poisson diffusion with consistent 2x2 Gauss-integrated nodal source vector.',
+    prose: 'Verifies volumetric heat source integration against the analytical 2D Fourier series peak temperature at the domain center.',
   },
   fin: {
-    label: 'Convective Fin',
+    label: '7.4 Convective Fin',
     dataset: 'thermal_fin.json',
-    title: 'Convective Cooling Fin (Robin BC) · Al k = 237 W/mK',
+    staticImg: './assets/images/thermal_fin/simulations/thermal_fin_validation.png',
+    staticCaption: 'Static Matplotlib validation comparing Q4 convective fin temperature against analytical cosh(m(L-x)) decay.',
     range: '300 K to 400 K',
     accuracy: '< 3% vs cosh profile',
-    bcs: 'Base T0 = 400 K, convective h = 25 W/(m2 K) to T_inf = 300 K',
+    bcs: 'Base T0 = 400 K, h = 25 W/(m2 K), T_inf = 300 K',
     eq: String.raw`\frac{T(x) - T_\infty}{T_0 - T_\infty} = \frac{\cosh(m(L - x))}{\cosh(m L)}, \qquad m = \sqrt{\frac{h P}{k A_c}}`,
-    caption: 'Robin boundary stiffness K_h and ambient load vector f_h assembled along convective edges.',
-    summary: 'Demonstrates accurate surface convection matrix integration on an aluminum cooling fin.',
+    eqNum: '7.4',
+    caption: 'Robin convective stiffness matrix and ambient load vector along cooling surfaces.',
+    prose: 'Demonstrates surface convection (Robin) boundary enforcement on an aluminum fin (k = 237 W/(m K)).',
   },
   composite: {
-    label: 'Composite Wall',
+    label: '7.5 Composite Wall',
     dataset: 'thermal_composite.json',
-    title: 'Multi-Material Composite Plate · k1 / k2 Interface',
+    staticImg: './assets/images/thermal_composite/simulations/thermal_composite_interface.png',
+    staticCaption: 'Static Matplotlib profile highlighting the piecewise-linear temperature slope discontinuity at the k1/k2 interface.',
     range: '300 K to 500 K',
     accuracy: '< 1% interface T',
     bcs: 'Two-layer conductivity jump across mid-plane',
     eq: String.raw`q_x = -k_1 \left.\frac{\partial T}{\partial x}\right|_{x^-} = -k_2 \left.\frac{\partial T}{\partial x}\right|_{x^+}`,
-    caption: 'Piecewise-linear temperature slope jump satisfying heat flux continuity at material interface.',
-    summary: 'Verifies per-element material property assignment across multi-material interfaces.',
+    eqNum: '7.5',
+    caption: 'Natural heat flux continuity across dissimilar thermal conductivity layers.',
+    prose: 'Validates per-element material property lookup and continuous temperature with discontinuous gradient at material interfaces.',
   },
   stress: {
-    label: 'Thermoelastic Bending',
+    label: '7.6 Thermoelastic Bending',
     dataset: 'thermal_stress.json',
-    title: 'Coupled Thermoelastic Plate · Switch Temperature / Von Mises',
+    staticImg: './assets/images/thermal_stress/simulations/thermal_stress_deformation.png',
+    staticCaption: 'Static Matplotlib thermoelastic bending deformation induced by a through-thickness thermal gradient.',
     range: '300 K to 400 K',
     accuracy: 'Verified coupled load',
-    bcs: 'Through-thickness thermal gradient + clamped left edge',
+    bcs: 'Through-thickness gradient + clamped left edge',
     eq: String.raw`\mathbf{f}_{\text{th}} = \int_\Omega \mathbf{B}^T \mathbf{D}\,\boldsymbol{\varepsilon}_{\text{th}}\,d\Omega, \qquad \boldsymbol{\varepsilon}_{\text{th}} = \alpha \Delta T \begin{bmatrix}1 & 1 & 0\end{bmatrix}^T`,
-    caption: 'Thermal nodal field exported from steady-state thermal solve drives elastic bending deformation.',
-    summary: 'Weakly coupled thermal-to-structural pipeline with live switchable Temperature and Stress contours.',
+    eqNum: '7.6',
+    caption: 'Consistent nodal thermal force vector driving elastic plate bending.',
+    prose: 'Demonstrates the weakly coupled 2D thermal-to-structural pipeline. Switch between Temperature and Von Mises Stress in the interactive viewport.',
   },
 };
 
@@ -92,79 +112,71 @@ export const ThermalSuitePage: React.FC = () => {
   const spec = THERMAL_CASES[active];
 
   return (
-    <SplitStudioLayout
-      eyebrow="Thermal & Thermoelastic · 6-Case V&V Suite"
-      title="Steady-State Heat Conduction & Thermal Stress"
-      subtitle="Consolidated verification suite covering Dirichlet conduction, curved annular walls, Poisson heat generation, Robin convection, multi-material interfaces, and thermoelastic coupling."
-      badge="6 / 6 VERIFIED"
-      headerExtra={
-        <div className="flex flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
-          {(Object.keys(THERMAL_CASES) as ThermalKey[]).map((k) => (
+    <MonographChapter
+      chapterLabel="Chapter 07 · Thermal & Thermoelastic Verification"
+      title="Steady-State Heat Conduction & Thermal Stress Suite"
+      lead="Six analytical thermal benchmarks verifying Fourier conduction, curved isoparametric mapping, volumetric heat generation, Robin convection boundaries, multi-material interfaces, and thermoelastic coupling."
+    >
+      <EditorialTabs
+        tabs={(Object.keys(THERMAL_CASES) as ThermalKey[]).map((k) => ({
+          key: k,
+          label: THERMAL_CASES[k].label,
+        }))}
+        activeKey={active}
+        onChange={(k) => setActive(k as ThermalKey)}
+      />
+
+      <ReportSection number={spec.label.split(' ')[0]} title={spec.label.replace(/^\d+\.\d+\s*/, '')}>
+        <p>{spec.prose}</p>
+        <MathBlock tex={spec.eq} eqNumber={spec.eqNum} caption={spec.caption} />
+      </ReportSection>
+
+      <WideBand>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <FeaViewport
+            datasetFile={spec.dataset}
+            figureNumber="Figure 7.1a"
+            caption={`Interactive thermal/structural field (${spec.range}).`}
+            defaultField={active === 'stress' ? 'von_mises' : 'temperature'}
+            defaultColormap="coolwarm"
+            temperatureUnit={active === 'heat_gen' ? 'C' : 'K'}
+            heightClass="h-[380px]"
+          />
+          <StaticFigure
+            src={spec.staticImg}
+            alt={spec.staticCaption}
+            figureNumber="Figure 7.1b"
+            caption={spec.staticCaption}
+          />
+        </div>
+      </WideBand>
+
+      <BooktabsTable
+        tableNumber="Table 7.1"
+        caption="Summary of all six steady-state thermal and thermoelastic verification benchmarks."
+        columns={[
+          { key: 'name', header: 'Benchmark' },
+          { key: 'bcs', header: 'Boundary Conditions' },
+          { key: 'range', header: 'T Range', align: 'right', mono: true },
+          { key: 'acc', header: 'Accuracy', align: 'right', mono: true },
+        ]}
+        rows={(Object.keys(THERMAL_CASES) as ThermalKey[]).map((k) => ({
+          name: (
             <button
-              key={k}
               type="button"
               onClick={() => setActive(k)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition active:scale-[0.98] ${
-                active === k
-                  ? 'bg-[var(--accent-primary)] text-white'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+              className={`text-left font-medium hover:underline ${
+                active === k ? 'text-[var(--accent-blueprint)] font-semibold' : 'text-[var(--ink-primary)]'
               }`}
             >
               {THERMAL_CASES[k].label}
             </button>
-          ))}
-        </div>
-      }
-      viewport={
-        <FeaViewport
-          datasetFile={spec.dataset}
-          title={spec.title}
-          defaultField={active === 'stress' ? 'von_mises' : 'temperature'}
-          defaultColormap="coolwarm"
-        />
-      }
-      report={
-        <>
-          <KpiGrid
-            cols={3}
-            items={[
-              { label: 'Temperature Range', value: spec.range, detail: 'Nodal thermal field', accent: 'amber' },
-              { label: 'Analytical Match', value: spec.accuracy, detail: 'Exact closed-form ref', accent: 'emerald' },
-              { label: 'Boundary Setup', value: 'Q4 Steady 2D', detail: spec.bcs, accent: 'primary' },
-            ]}
-          />
-
-          <SectionCard title={spec.label} subtitle={spec.summary}>
-            <MathBlock tex={spec.eq} caption={spec.caption} />
-          </SectionCard>
-
-          <SpecTable
-            caption="All 6 Thermal V&V Benchmarks"
-            columns={[
-              { key: 'name', header: 'Benchmark' },
-              { key: 'range', header: 'T Range', align: 'right', mono: true },
-              { key: 'acc', header: 'Accuracy', align: 'right', mono: true },
-              { key: 'status', header: 'Status', align: 'right' },
-            ]}
-            rows={(Object.keys(THERMAL_CASES) as ThermalKey[]).map((k) => ({
-              name: (
-                <button
-                  type="button"
-                  onClick={() => setActive(k)}
-                  className={`text-left font-medium hover:underline ${
-                    active === k ? 'text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'
-                  }`}
-                >
-                  {THERMAL_CASES[k].label}
-                </button>
-              ),
-              range: THERMAL_CASES[k].range,
-              acc: THERMAL_CASES[k].accuracy,
-              status: <StatusBadge label="PASS" tone="pass" />,
-            }))}
-          />
-        </>
-      }
-    />
+          ),
+          bcs: THERMAL_CASES[k].bcs,
+          range: THERMAL_CASES[k].range,
+          acc: THERMAL_CASES[k].accuracy,
+        }))}
+      />
+    </MonographChapter>
   );
 };

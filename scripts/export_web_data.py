@@ -247,8 +247,8 @@ def export_benchmarks() -> None:
     node_pairs = sorted(zip(nozzle_prof["node_r"], nozzle_prof["node_T"]))
     step_n = max(1, len(node_pairs) // 45)
     sampled_temp = []
-    # Exact analytical parameters from main_nozzle_thermoelastic.cpp: r_i=0.05, r_o=0.08, T_i=850, T_o=350
-    ri, ro, ti, to = 0.05, 0.08, 850.0, 350.0
+    # Exact analytical parameters from nozzle_thermoelastic simulation: r_i=0.05, r_o=0.062, T_i=900 K, T_o=350 K
+    ri, ro, ti, to = 0.05, 0.062, 900.0, 350.0
     for r, T in node_pairs[::step_n]:
         T_ana = ti + (to - ti) * math.log(r / ri) / math.log(ro / ri)
         sampled_temp.append({"r_mm": round(r * 1000.0, 2), "fea_c": round(T, 2), "analytical_c": round(T_ana, 2)})

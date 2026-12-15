@@ -10,7 +10,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { ColormapKey, colormapGradientCss, sampleColormap } from '../lib/colormaps';
 import { Disp3D, Element2D, FeaDataset, FieldKey, formatEngineeringValue, HexElement3D } from '../lib/feaTypes';
@@ -18,17 +17,19 @@ import { useFeaDataset } from '../lib/useFeaData';
 
 interface FeaViewportProps {
   datasetFile: string;
-  title?: string;
+  figureNumber?: string;
+  caption?: string;
   heightClass?: string;
   defaultField?: FieldKey;
   defaultColormap?: ColormapKey;
+  temperatureUnit?: 'C' | 'K';
   heroMode?: boolean;
   externalModeIndex?: number;
 }
 
 interface TriMeshBuild {
-  triNodeIndices: number[]; // length = 3 * numTris
-  edgePairs: number[]; // length = 2 * numEdges
+  triNodeIndices: number[];
+  edgePairs: number[];
   is3D: boolean;
   isBar: boolean;
   barSegments: Array<[number, number]>;
@@ -123,7 +124,6 @@ function buildMeshTopology(dataset: FeaDataset): TriMeshBuild {
   for (const raw of elements) {
     const nodes = getElemNodeList(raw);
     if (nodes.length === 8) {
-      // Q8 serendipity: corners 0..3, midsides 4..7
       const [n0, n1, n2, n3, n4, n5, n6, n7] = nodes;
       triNodeIndices.push(
         n0, n4, n7,
@@ -168,9 +168,7 @@ function computeNodalField(
     if (mode) {
       for (let i = 0; i < n; i++) {
         const d = mode.displacement[i];
-        if (d) {
-          values[i] = Math.hypot(d.ux, d.uy, d.uz ?? 0);
-        }
+        if (d) values[i] = Math.hypot(d.ux, d.uy, d.uz ?? 0);
       }
       return { values, unit: '', label: `${mode.label} (${mode.frequency_hz.toFixed(2)} Hz)` };
     }
@@ -194,7 +192,6 @@ function computeNodalField(
     return { values, unit: 'Pa', label: 'Principal Stress S1' };
   }
 
-  // Fallback: average element stress onto nodes
   const stressKey =
     field === 'sigma_xx' || field === 'sigma_yy' || field === 'sigma_1' ? field : 'von_mises';
   const elemStress = dataset.stress?.[stressKey];
@@ -227,7 +224,6 @@ function computeNodalField(
     return { values, unit: 'Pa', label: labelMap[stressKey] ?? 'Stress' };
   }
 
-  // Final fallback: displacement magnitude if available
   if (dataset.displacement && dataset.displacement.length === n) {
     for (let i = 0; i < n; i++) {
       const d = dataset.displacement[i];
@@ -241,23 +237,24 @@ function computeNodalField(
 
 export const FeaViewport: React.FC<FeaViewportProps> = ({
   datasetFile,
-  title,
-  heightClass = 'h-[440px] lg:h-[560px]',
+  figureNumber,
+  caption,
+  heightClass = 'h-[430px] sm:h-[490px]',
   defaultField,
   defaultColormap = 'turbo',
+  temperatureUnit = 'C',
   heroMode = false,
   externalModeIndex,
 }) => {
   const { data: dataset, loading, error } = useFeaDataset(datasetFile);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Detect available fields for this dataset
   const availableFields = useMemo<Array<{ key: FieldKey; label: string }>>(() => {
     if (!dataset) return [];
     const list: Array<{ key: FieldKey; label: string }> = [];
     if (dataset.modes && dataset.modes.length > 0) {
       dataset.modes.forEach((m, idx) => {
-        list.push({ key: `mode_${idx}` as FieldKey, label: `${m.label}` });
+        list.push({ key: `mode_${idx}` as FieldKey, label: m.label });
       });
     }
     if (dataset.nodalStress?.von_mises?.length || dataset.stress?.von_mises?.length) {
@@ -282,24 +279,21 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
   const [colormap, setColormap] = useState<ColormapKey>(defaultColormap);
   const [deformSlider, setDeformSlider] = useState<number>(heroMode ? 0.35 : 0.45);
   const [animating, setAnimating] = useState<boolean>(false);
-  const [showWireframe, setShowWireframe] = useState<boolean>(!heroMode);
+  const [showWireframe, setShowWireframe] = useState<boolean>(true);
   const [showGhost, setShowGhost] = useState<boolean>(false);
   const [clipAxis, setClipAxis] = useState<'off' | 'x' | 'y' | 'z'>('off');
   const [clipRatio, setClipRatio] = useState<number>(0.5);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [showControls, setShowControls] = useState<boolean>(!heroMode);
   const [probe, setProbe] = useState<{ x: number; y: number; coords: string; value: string } | null>(
     null
   );
 
-  // Sync external mode index if provided (for Modal Analysis page)
   useEffect(() => {
     if (typeof externalModeIndex === 'number') {
       setField(`mode_${externalModeIndex}` as FieldKey);
     }
   }, [externalModeIndex]);
 
-  // Ensure active field exists in dataset
   useEffect(() => {
     if (availableFields.length === 0) return;
     if (!availableFields.some((f) => f.key === field)) {
@@ -316,6 +310,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
   const fieldData = useMemo(() => {
     if (!dataset) return null;
     const res = computeNodalField(dataset, field);
+    const unit = field === 'temperature' ? temperatureUnit : res.unit;
     let min = Infinity;
     let max = -Infinity;
     for (let i = 0; i < res.values.length; i++) {
@@ -327,10 +322,9 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       min = 0;
       max = 1;
     }
-    return { ...res, min, max };
-  }, [dataset, field]);
+    return { ...res, unit, min, max };
+  }, [dataset, field, temperatureUnit]);
 
-  // Refs for Three.js live scene updates without recreating WebGL context
   const sceneRefs = useRef<{
     renderer?: THREE.WebGLRenderer;
     scene?: THREE.Scene;
@@ -343,17 +337,13 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     clipPlane?: THREE.Plane;
     center: THREE.Vector3;
     radius: number;
-    baseMaxDisp: number;
     is3D: boolean;
-    activeDisp?: Disp3D[];
   }>({
     center: new THREE.Vector3(),
     radius: 1,
-    baseMaxDisp: 0,
     is3D: false,
   });
 
-  // Initialize Three.js WebGL scene once per dataset
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !dataset || !topology) return;
@@ -374,7 +364,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
 
     const scene = new THREE.Scene();
 
-    // Compute bounding box of undeformed nodes
     const box = new THREE.Box3();
     for (const nd of dataset.nodes) {
       box.expandByPoint(new THREE.Vector3(nd.x, nd.y, nd.z ?? 0));
@@ -385,9 +374,8 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     box.getSize(size);
     const radius = Math.max(size.length() * 0.5, 1e-4);
 
-    // Camera
     const camera = new THREE.PerspectiveCamera(40, width / height, radius * 0.005, radius * 80);
-    const camDist = radius * 2.35;
+    const camDist = radius * 2.3;
     if (topology.is3D) {
       camera.position.set(center.x + camDist * 0.65, center.y + camDist * 0.52, center.z + camDist * 0.72);
     } else {
@@ -400,7 +388,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.autoRotate = heroMode;
-    controls.autoRotateSpeed = 1.4;
+    controls.autoRotateSpeed = 1.25;
     controls.update();
 
     const stopAutoRotate = () => {
@@ -408,8 +396,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     };
     controls.addEventListener('start', stopAutoRotate);
 
-    // Studio lighting for crisp 3D depth without harsh glare
-    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
     const keyLight = new THREE.DirectionalLight(0xffffff, 0.72);
     keyLight.position.set(center.x + radius * 2.5, center.y + radius * 3.0, center.z + radius * 2.5);
     scene.add(keyLight);
@@ -427,7 +414,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       clipPlane,
       center,
       radius,
-      baseMaxDisp: 0,
       is3D: topology.is3D,
     };
 
@@ -441,7 +427,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
         const dir = new THREE.Vector3().subVectors(pb, pa);
         const len = dir.length();
         const geom = new THREE.CylinderGeometry(radius * 0.025, radius * 0.025, len, 12);
-        const mat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.1 });
+        const mat = new THREE.MeshStandardMaterial({ color: 0x1b4965, roughness: 0.35, metalness: 0.1 });
         const cyl = new THREE.Mesh(geom, mat);
         cyl.position.copy(pa).add(pb).multiplyScalar(0.5);
         cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
@@ -450,7 +436,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       scene.add(barGroup);
       sceneRefs.current.barGroup = barGroup;
     } else {
-      // Build non-indexed triangle geometry for crisp shading + clipping + vertex colors
       const triCount = topology.triNodeIndices.length / 3;
       const positions = new Float32Array(triCount * 9);
       const colors = new Float32Array(triCount * 9);
@@ -481,7 +466,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       scene.add(mesh);
       sceneRefs.current.mesh = mesh;
 
-      // Wireframe overlay
       const wirePos = new Float32Array(topology.edgePairs.length * 3);
       for (let i = 0; i < topology.edgePairs.length; i++) {
         const nd = dataset.nodes[topology.edgePairs[i]];
@@ -492,22 +476,21 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       const wireGeom = new THREE.BufferGeometry();
       wireGeom.setAttribute('position', new THREE.BufferAttribute(wirePos, 3));
       const wireMat = new THREE.LineBasicMaterial({
-        color: 0x0f172a,
+        color: 0x141413,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.25,
         clippingPlanes: [],
       });
       const wire = new THREE.LineSegments(wireGeom, wireMat);
       scene.add(wire);
       sceneRefs.current.wire = wire;
 
-      // Undeformed ghost mesh
       const ghostGeom = geom.clone();
       const ghostMat = new THREE.MeshBasicMaterial({
-        color: 0x94a3b8,
+        color: 0x837e75,
         wireframe: true,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.24,
       });
       const ghost = new THREE.Mesh(ghostGeom, ghostMat);
       ghost.visible = false;
@@ -515,7 +498,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       sceneRefs.current.ghost = ghost;
     }
 
-    // Resize observer
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = Math.max(container.clientWidth, 240);
@@ -543,7 +525,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     };
   }, [dataset, topology, heroMode]);
 
-  // Update vertex colors when field or colormap changes
   useEffect(() => {
     const mesh = sceneRefs.current.mesh;
     if (!mesh || !dataset || !topology || !fieldData) return;
@@ -564,7 +545,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     colorAttr.needsUpdate = true;
   }, [dataset, topology, fieldData, colormap]);
 
-  // Determine active displacement vector (either modal mode shape or static displacement)
   const activeDisplacement = useMemo<Disp3D[] | undefined>(() => {
     if (!dataset) return undefined;
     if (field.startsWith('mode_') && dataset.modes) {
@@ -574,7 +554,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     return dataset.displacement;
   }, [dataset, field]);
 
-  // Helper to apply deformation factor (0..1 normalized slider)
   const applyDeformation = (normalizedScale: number) => {
     const refs = sceneRefs.current;
     if (!dataset || !topology || !refs.mesh || !refs.wire) return;
@@ -615,14 +594,10 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     wAttr.needsUpdate = true;
   };
 
-  // Apply static deformation slider when not animating
   useEffect(() => {
-    if (!animating) {
-      applyDeformation(deformSlider);
-    }
+    if (!animating) applyDeformation(deformSlider);
   }, [deformSlider, animating, activeDisplacement, dataset, topology]);
 
-  // Animation loop for Play/Pause load cycle
   useEffect(() => {
     if (!animating) return;
     let raf = 0;
@@ -641,7 +616,6 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [animating, deformSlider, field, activeDisplacement]);
 
-  // Toggle wireframe, ghost, and 3D clip plane
   useEffect(() => {
     const refs = sceneRefs.current;
     if (refs.wire) refs.wire.visible = showWireframe;
@@ -654,8 +628,16 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
         mat.clippingPlanes = [];
         wMat.clippingPlanes = [];
       } else {
-        const bMin = dataset.bounds?.min ?? [refs.center.x - refs.radius, refs.center.y - refs.radius, refs.center.z - refs.radius];
-        const bMax = dataset.bounds?.max ?? [refs.center.x + refs.radius, refs.center.y + refs.radius, refs.center.z + refs.radius];
+        const bMin = dataset.bounds?.min ?? [
+          refs.center.x - refs.radius,
+          refs.center.y - refs.radius,
+          refs.center.z - refs.radius,
+        ];
+        const bMax = dataset.bounds?.max ?? [
+          refs.center.x + refs.radius,
+          refs.center.y + refs.radius,
+          refs.center.z + refs.radius,
+        ];
         const axIdx = clipAxis === 'x' ? 0 : clipAxis === 'y' ? 1 : 2;
         const cutPos = bMin[axIdx] + (bMax[axIdx] - bMin[axIdx]) * clipRatio;
         const normal = new THREE.Vector3(
@@ -675,7 +657,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
   const setCameraPreset = (preset: 'iso' | 'front' | 'top' | 'side' | 'reset') => {
     const { camera, controls, center, radius, is3D } = sceneRefs.current;
     if (!camera || !controls) return;
-    const dist = radius * 2.35;
+    const dist = radius * 2.3;
     if (preset === 'front' || (preset === 'reset' && !is3D)) {
       camera.position.set(center.x, center.y, center.z + dist * 1.15);
     } else if (preset === 'top') {
@@ -730,260 +712,235 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     });
   };
 
-  const wrapperClasses = isFullscreen
-    ? 'fixed inset-4 z-50 flex flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl'
-    : `relative flex flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden ${heightClass}`;
+  const frameClasses = isFullscreen
+    ? 'fixed inset-4 z-50 flex flex-col border border-[var(--rule-strong)] bg-[var(--bg-plate)] shadow-2xl'
+    : `relative flex flex-col border border-[var(--rule-hairline)] bg-[var(--bg-plate)] ${heightClass}`;
 
   return (
-    <div className={wrapperClasses}>
-      {/* Compact Top HUD Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-block h-2 w-2 rounded-full bg-[var(--status-pass)]" />
-          <span className="text-xs font-medium tracking-tight text-[var(--text-primary)]">
-            {title ?? 'Interactive WebGL Viewport'}
-          </span>
-          {dataset?.meta?.num_nodes ? (
-            <span className="hidden sm:inline-block rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-              {String(dataset.meta.num_nodes)} nodes
-            </span>
-          ) : null}
-        </div>
+    <figure className="my-4">
+      <div className={frameClasses}>
+        {/* Drafting-Frame Corner Crosshair Ticks */}
+        <span className="pointer-events-none absolute left-0 top-0 z-10 h-2.5 w-2.5 border-l-2 border-t-2 border-[var(--rule-strong)]" />
+        <span className="pointer-events-none absolute right-0 top-0 z-10 h-2.5 w-2.5 border-r-2 border-t-2 border-[var(--rule-strong)]" />
+        <span className="pointer-events-none absolute bottom-0 left-0 z-10 h-2.5 w-2.5 border-b-2 border-l-2 border-[var(--rule-strong)]" />
+        <span className="pointer-events-none absolute bottom-0 right-0 z-10 h-2.5 w-2.5 border-b-2 border-r-2 border-[var(--rule-strong)]" />
 
-        <div className="flex items-center gap-1">
-          {/* Camera presets */}
-          <div className="hidden md:flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5">
-            {(['iso', 'front', 'top', 'side'] as const).map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setCameraPreset(preset)}
-                className="rounded px-2 py-0.5 font-mono text-[11px] uppercase text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] active:scale-[0.98]"
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
+        {/* Unobstructed WebGL Canvas */}
+        <div
+          className="relative flex-1 min-h-[260px] cursor-grab active:cursor-grabbing bg-[var(--bg-plate)]"
+          onPointerMove={handlePointerMove}
+          onPointerLeave={() => setProbe(null)}
+        >
+          <div ref={containerRef} className="h-full w-full" />
 
-          <button
-            type="button"
-            title="Reset camera"
-            onClick={() => setCameraPreset('reset')}
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] active:scale-[0.98]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            title="Export PNG"
-            onClick={handleExportPng}
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] active:scale-[0.98]"
-          >
-            <Camera className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            title="Toggle controls"
-            onClick={() => setShowControls((s) => !s)}
-            className={`rounded-md border border-[var(--border-hairline)] p-1.5 transition active:scale-[0.98] ${
-              showControls
-                ? 'bg-[var(--accent-primary)] text-white border-transparent'
-                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            onClick={() => setIsFullscreen((f) => !f)}
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] active:scale-[0.98]"
-          >
-            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Collapsible Controls Strip */}
-      {showControls && availableFields.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
-          {/* Field Selector */}
-          <div className="flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-0.5">
-            {availableFields.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => setField(f.key)}
-                className={`rounded px-2 py-0.5 font-medium transition active:scale-[0.98] ${
-                  field === f.key
-                    ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Colormap Selector */}
-          <select
-            aria-label="Colormap"
-            value={colormap}
-            onChange={(e) => setColormap(e.target.value as ColormapKey)}
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[11px] text-[var(--text-primary)] outline-none"
-          >
-            <option value="turbo">Turbo</option>
-            <option value="viridis">Viridis</option>
-            <option value="coolwarm">Coolwarm</option>
-          </select>
-
-          {/* Deformation & Animation */}
-          {activeDisplacement && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAnimating((a) => !a)}
-                className="flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)] active:scale-[0.98]"
-              >
-                {animating ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                <span>{animating ? 'Pause' : 'Animate'}</span>
-              </button>
-              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                <span>Scale</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={deformSlider}
-                  onChange={(e) => setDeformSlider(Number(e.target.value))}
-                  className="h-1 w-16 accent-[var(--accent-primary)]"
-                />
-              </label>
+          {/* Minimal Floating Camera & Export Bar */}
+          <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1">
+            <div className="hidden sm:flex items-center border border-[var(--rule-hairline)] bg-[var(--bg-plate)]">
+              {(['iso', 'front', 'top', 'side'] as const).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setCameraPreset(preset)}
+                  className="px-2 py-1 font-mono text-[10px] font-medium uppercase text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
+                >
+                  {preset}
+                </button>
+              ))}
             </div>
-          )}
 
-          {/* Wireframe & Ghost */}
-          <button
-            type="button"
-            onClick={() => setShowWireframe((w) => !w)}
-            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition active:scale-[0.98] ${
-              showWireframe
-                ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]'
-                : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Grid className="h-3 w-3" />
-            <span>Mesh</span>
-          </button>
-
-          {activeDisplacement && (
             <button
               type="button"
-              onClick={() => setShowGhost((g) => !g)}
-              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition active:scale-[0.98] ${
-                showGhost
-                  ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]'
-                  : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-              }`}
+              title="Reset view"
+              onClick={() => setCameraPreset('reset')}
+              className="rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-canvas)]/90 p-1 text-[var(--ink-secondary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
             >
-              <Eye className="h-3 w-3" />
-              <span>Ghost</span>
+              <RotateCcw className="h-3.5 w-3.5" />
             </button>
+            <button
+              type="button"
+              title="Export PNG"
+              onClick={handleExportPng}
+              className="rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-canvas)]/90 p-1 text-[var(--ink-secondary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
+            >
+              <Camera className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              onClick={() => setIsFullscreen((f) => !f)}
+              className="rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-canvas)]/90 p-1 text-[var(--ink-secondary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
+            >
+              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg-plate)]/85">
+              <span className="font-mono text-xs text-[var(--ink-muted)]">Loading mesh &amp; field data...</span>
+            </div>
           )}
 
-          {/* 3D Clip Plane */}
-          {topology?.is3D && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-[var(--text-secondary)]">Clip</span>
+          {error && (
+            <div className="absolute inset-0 flex items-center justify-center p-4">
+              <span className="border border-[var(--accent-vermilion)] px-3 py-2 font-mono text-xs text-[var(--accent-vermilion)]">
+                {error}
+              </span>
+            </div>
+          )}
+
+          {probe && (
+            <div
+              className="pointer-events-none absolute z-20 border border-[var(--rule-strong)] bg-[var(--bg-canvas)]/95 px-2.5 py-1"
+              style={{ left: Math.min(probe.x + 14, 260), top: Math.max(probe.y - 42, 8) }}
+            >
+              <div className="font-mono text-[11px] font-semibold text-[var(--accent-blueprint)]">
+                {probe.value}
+              </div>
+              <div className="font-mono text-[10px] text-[var(--ink-muted)]">{probe.coords} m</div>
+            </div>
+          )}
+        </div>
+
+        {/* Slim Bottom Instrument Ruler Bar */}
+        <div className="border-t border-[var(--rule-hairline)] bg-[var(--bg-canvas)] px-3 py-2 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            {/* Underlined Field Tabs */}
+            <div className="flex flex-wrap items-center gap-3">
+              {availableFields.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setField(f.key)}
+                  className={`pb-0.5 font-sans-ui text-[11px] font-medium transition ${
+                    field === f.key
+                      ? 'border-b-2 border-[var(--accent-blueprint)] text-[var(--ink-primary)] font-semibold'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Mechanical Instrument Controls */}
+            <div className="flex flex-wrap items-center gap-2">
               <select
-                aria-label="Section clip axis"
-                value={clipAxis}
-                onChange={(e) => setClipAxis(e.target.value as 'off' | 'x' | 'y' | 'z')}
-                className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px]"
+                aria-label="Colormap"
+                value={colormap}
+                onChange={(e) => setColormap(e.target.value as ColormapKey)}
+                className="rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink-primary)] outline-none"
               >
-                <option value="off">Off</option>
-                <option value="x">X</option>
-                <option value="y">Y</option>
-                <option value="z">Z</option>
+                <option value="turbo">Turbo</option>
+                <option value="viridis">Viridis</option>
+                <option value="coolwarm">Coolwarm</option>
               </select>
-              {clipAxis !== 'off' && (
-                <input
-                  type="range"
-                  min={0.05}
-                  max={0.95}
-                  step={0.02}
-                  value={clipRatio}
-                  onChange={(e) => setClipRatio(Number(e.target.value))}
-                  className="h-1 w-16 accent-[var(--accent-primary)]"
-                />
+
+              {activeDisplacement && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAnimating((a) => !a)}
+                    className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
+                  >
+                    {animating ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                    <span>{animating ? 'Pause' : 'Play'}</span>
+                  </button>
+                  <input
+                    type="range"
+                    aria-label="Deformation scale"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={deformSlider}
+                    onChange={(e) => setDeformSlider(Number(e.target.value))}
+                    className="h-1 w-14 accent-[var(--accent-blueprint)]"
+                  />
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowWireframe((w) => !w)}
+                className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 font-mono text-[11px] transition ${
+                  showWireframe
+                    ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
+                    : 'border-[var(--rule-hairline)] text-[var(--ink-secondary)]'
+                }`}
+              >
+                <Grid className="h-3 w-3" />
+                <span>Mesh</span>
+              </button>
+
+              {activeDisplacement && (
+                <button
+                  type="button"
+                  onClick={() => setShowGhost((g) => !g)}
+                  className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 font-mono text-[11px] font-medium transition ${
+                    showGhost
+                      ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
+                      : 'border-[var(--rule-hairline)] bg-[var(--bg-plate)] text-[var(--ink-primary)] hover:border-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Eye className="h-3 w-3" />
+                  <span>Ref</span>
+                </button>
+              )}
+
+              {topology?.is3D && (
+                <div className="flex items-center gap-1">
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">CLIP</span>
+                  <select
+                    aria-label="Section clip axis"
+                    value={clipAxis}
+                    onChange={(e) => setClipAxis(e.target.value as 'off' | 'x' | 'y' | 'z')}
+                    className="rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-1 py-0.5 font-mono text-[11px]"
+                  >
+                    <option value="off">Off</option>
+                    <option value="x">X</option>
+                    <option value="y">Y</option>
+                    <option value="z">Z</option>
+                  </select>
+                  {clipAxis !== 'off' && (
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={0.95}
+                      step={0.02}
+                      value={clipRatio}
+                      onChange={(e) => setClipRatio(Number(e.target.value))}
+                      className="h-1 w-14 accent-[var(--accent-blueprint)]"
+                    />
+                  )}
+                </div>
               )}
             </div>
+          </div>
+
+          {/* Integrated Colorbar */}
+          {fieldData && !topology?.isBar && (
+            <div className="flex items-center gap-3 pt-0.5">
+              <span className="font-mono text-[11px] text-[var(--ink-secondary)] shrink-0">
+                {fieldData.label}
+              </span>
+              <div
+                className="h-2 flex-1 border border-[var(--rule-hairline)]"
+                style={{ background: colormapGradientCss(colormap) }}
+              />
+              <span className="font-mono text-[11px] text-[var(--ink-muted)] shrink-0">
+                {formatEngineeringValue(fieldData.min, fieldData.unit)} to{' '}
+                {formatEngineeringValue(fieldData.max, fieldData.unit)}
+              </span>
+            </div>
           )}
         </div>
-      )}
-
-      {/* WebGL Canvas Area */}
-      <div
-        className="relative flex-1 min-h-[260px] bg-gradient-to-b from-[var(--bg-canvas)] to-[var(--bg-subtle)]/40 cursor-grab active:cursor-grabbing"
-        onPointerMove={handlePointerMove}
-        onPointerLeave={() => setProbe(null)}
-      >
-        <div ref={containerRef} className="h-full w-full" />
-
-        {loading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg-surface)]/80 backdrop-blur-xs">
-            <span className="font-mono text-xs text-[var(--text-secondary)]">Loading mesh &amp; field data...</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="absolute inset-0 flex items-center justify-center p-4 text-center">
-            <span className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-xs text-red-600 dark:text-red-400">
-              {error}
-            </span>
-          </div>
-        )}
-
-        {/* Raycast Hover Probe Tooltip */}
-        {probe && (
-          <div
-            className="pointer-events-none absolute z-20 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
-            style={{ left: Math.min(probe.x + 14, 260), top: Math.max(probe.y - 42, 8) }}
-          >
-            <div className="font-mono text-[11px] font-semibold text-[var(--accent-primary)]">
-              {probe.value}
-            </div>
-            <div className="font-mono text-[10px] text-[var(--text-muted)]">{probe.coords} m</div>
-          </div>
-        )}
-
-        {heroMode && (
-          <div className="pointer-events-none absolute right-3 top-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]/85 px-2.5 py-1 font-mono text-[10px] text-[var(--text-secondary)] backdrop-blur-xs">
-            Drag to orbit · Scroll to zoom
-          </div>
-        )}
       </div>
 
-      {/* Scientific Colorbar Footer */}
-      {fieldData && !topology?.isBar && (
-        <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
-          <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-secondary)] mb-1">
-            <span>{fieldData.label}</span>
-            <span className="text-[var(--text-muted)]">
-              Min {formatEngineeringValue(fieldData.min, fieldData.unit)} · Max{' '}
-              {formatEngineeringValue(fieldData.max, fieldData.unit)}
-            </span>
-          </div>
-          <div
-            className="h-2 w-full rounded-full border border-[var(--border-hairline)]"
-            style={{ background: colormapGradientCss(colormap) }}
-          />
-        </div>
+      {(figureNumber || caption) && (
+        <figcaption className="mt-2 font-sans-ui text-xs leading-relaxed text-[var(--ink-muted)]">
+          {figureNumber && <span className="font-semibold text-[var(--ink-primary)]">{figureNumber}: </span>}
+          {caption}
+        </figcaption>
       )}
-    </div>
+    </figure>
   );
 };

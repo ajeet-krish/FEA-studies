@@ -157,8 +157,8 @@ export function formatEngineeringValue(val: number, unit: string): string {
     if (abs > 0 && abs < 0.2) return `${(val * 1e3).toFixed(3)} mm`;
     return `${val.toFixed(4)} m`;
   }
-  if (unit === 'C') {
-    return `${val.toFixed(1)} C`;
+  if (unit === 'C' || unit === 'K') {
+    return `${val.toFixed(1)} ${unit}`;
   }
   return val.toFixed(3);
 }

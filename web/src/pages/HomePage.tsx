@@ -1,210 +1,110 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Box, Cpu, Flame, Layers, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { FeaViewport } from '../components/FeaViewport';
-import { KpiGrid, StatusBadge } from '../components/ReportPrimitives';
-
-const CASE_CARDS = [
-  {
-    path: '/lug-bracket',
-    badge: '3D T10 · 7075-T6',
-    title: 'Aerospace Clevis Lug Bracket',
-    metric: 'FoS 5.87 · Ktn 2.38',
-    desc: 'OpenCASCADE STEP CAD meshed in Gmsh with quadratic T10 tetrahedra under 15 kN cosine bearing pressure.',
-  },
-  {
-    path: '/nozzle-thermoelastic',
-    badge: '3D Coupled · Inconel 718',
-    title: 'Rocket Chamber Thermoelasticity',
-    metric: '0.037% T err · 0.58% Hoop L2',
-    desc: 'Coupled 3D steady conduction and internal pressure validated against Lame and Timoshenko-Goodier.',
-  },
-  {
-    path: '/modal',
-    badge: 'Dynamics · Subspace',
-    title: 'Cantilever Modal Analysis',
-    metric: '0.28% to 1.24% vs E-B',
-    desc: 'Consistent mass matrix, Dirichlet elimination, and M-orthonormalized subspace iteration for modes 1 to 3.',
-  },
-  {
-    path: '/nonlinear',
-    badge: 'Total Lagrangian · NR',
-    title: 'Large-Deflection Nonlinearity',
-    metric: '-27.0 mm Foreshortening',
-    desc: 'Green-Lagrange finite strain with Newton-Raphson equilibrium capturing axial stiffening and shortening.',
-  },
-  {
-    path: '/contact',
-    badge: 'Active-Set · Penalty',
-    title: 'Frictionless Contact Mechanics',
-    metric: '1.5e-12% Eq. Error',
-    desc: 'Crowned block on rigid foundation with active-set convergence in 5 iterations and sub-micron penetration.',
-  },
-  {
-    path: '/bending-adaptivity',
-    badge: 'Q4 vs Q8 · ZZ SPR',
-    title: 'Bending, Shear Locking & Adaptivity',
-    metric: 'SCF 3.00 · 10x DOF Savings',
-    desc: 'Cantilever Q4 vs Q8 convergence, Cook membrane locking, and Zienkiewicz-Zhu adaptive h-refinement.',
-  },
-  {
-    path: '/thermal-suite',
-    badge: '6 Benchmarks · Steady 2D',
-    title: 'Thermal & Thermoelastic V&V Suite',
-    metric: '< 0.5% Analytical Error',
-    desc: '1D conduction, annular cylinder, heat generation, convective fin, composite wall, and thermal bending.',
-  },
-  {
-    path: '/verification',
-    badge: '20 Cases · OpenMP + Eigen',
-    title: 'V&V Matrix, Scaling & Theory',
-    metric: '74 / 74 GTests Passing',
-    desc: 'Complete verification matrix with interactive 3D/2D inspection, Eigen LDLT vs OpenMP CG scaling, and KaTeX theory.',
-  },
-];
+import { BooktabsTable, MonographChapter, ReportSection, WideBand } from '../components/ReportPrimitives';
+import { NAV_ITEMS } from '../lib/navItems';
 
 export const HomePage: React.FC = () => {
+  const chapters = NAV_ITEMS.filter((item) => item.chapter !== '00');
+
   return (
-    <div className="space-y-12">
-      {/* Split Hero above the fold */}
-      <section className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center min-h-[calc(100vh-8.5rem)]">
-        <div className="space-y-6 lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1 text-xs">
-            <StatusBadge label="C++20 · OpenMP · Eigen3" tone="info" />
-            <span className="font-mono text-[var(--text-secondary)]">74 / 74 Google Tests</span>
-          </div>
+    <MonographChapter
+      chapterLabel="Technical Verification & Case Study Monograph"
+      title="CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver"
+      lead="A first-principles C++20 finite element engine covering 2D/3D linear elasticity, steady-state thermal conduction, coupled thermoelasticity, consistent-mass modal dynamics, Total Lagrangian geometric nonlinearity, and active-set contact."
+    >
+      <ReportSection number="0.1" title="Motivation & Engineering Scope">
+        <p>
+          Commercial finite element packages often obscure the numerical decisions that govern accuracy: element
+          integration order, locking behavior under bending, Dirichlet boundary enforcement, and the conditioning of
+          assembled sparse systems. CrucibleFEA was built from scratch in C++20 to expose and verify every stage of
+          the finite element pipeline on real mechanical and aerospace problems.
+        </p>
+        <p>
+          Rather than stopping at simple academic scripts, the solver is structured as a reusable static library
+          (<code className="text-xs">crucible_fea</code>) with a unified command-line runner, OpenCASCADE parametric
+          CAD ingestion via Gmsh v4.1, and ParaView VTK (<code className="text-xs">.vtu</code>) as well as browser
+          WebGL postprocessing.
+        </p>
+      </ReportSection>
 
-          <div className="space-y-3">
-            <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-4xl lg:text-[2.65rem] lg:leading-[1.12]">
-              CrucibleFEA: C++ 2D/3D Structural, Thermal, &amp; Modal Finite Element Solver
-            </h1>
-            <p className="max-w-xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-              Header-focused C++20 finite element engine built from first principles: Q4/Q8 2D elements, H8/T10 3D
-              elements, Gmsh v4.1 CAD import, coupled thermoelasticity, consistent-mass modal subspace iteration,
-              Total Lagrangian nonlinearity, and active-set contact.
-            </p>
-          </div>
+      <ReportSection number="0.2" title="Architecture & Design Process">
+        <p>
+          The solver follows a strict separation between element physics, sparse linear algebra, and boundary
+          condition enforcement. Element stiffness matrices are integrated via Gauss quadrature (2x2 for Q4, 3x3 for
+          Q8, 2x2x2 for H8, and 4-point Keast quadrature for quadratic T10 tetrahedra) and accumulated in COO triplet
+          form before compression into Compressed Sparse Row (CSR) format.
+        </p>
+        <p>
+          Essential boundary conditions are applied by symmetric row-and-column elimination rather than penalty
+          approximations whenever symmetric positive definiteness is required, enabling exact Eigen{' '}
+          <code className="text-xs">SimplicialLDLT</code> factorization for medium models alongside OpenMP-parallelized
+          Jacobi-preconditioned Conjugate Gradient (PCG) for larger 3D meshes.
+        </p>
+      </ReportSection>
 
-          <KpiGrid
-            cols={2}
-            items={[
-              { label: 'Unit & V&V Suite', value: '74 / 74', detail: 'Google Test cases passing', accent: 'emerald' },
-              { label: '3D Thermal Accuracy', value: '0.037%', detail: 'Max error vs analytical log T(r)', accent: 'primary' },
-              { label: 'Modal Bending', value: '0.28%', detail: 'Mode 3 vs Euler-Bernoulli', accent: 'amber' },
-              { label: 'Peak Problem Size', value: '12,177 DOF', detail: 'Eigen LDLT & OpenMP PCG', accent: 'neutral' },
-            ]}
-          />
+      <ReportSection number="0.3" title="Verification Philosophy & Case Progression">
+        <p>
+          Every solver capability is verified against closed-form analytical solutions before being applied to
+          three-dimensional engineering hardware. The monograph progresses from fundamental patch and bending
+          benchmarks (Q4 vs. Q8 shear locking, Cook's membrane, Kirsch stress concentration, and Zienkiewicz-Zhu
+          adaptive refinement) through thermal and nonlinear mechanics up to 3D quadratic-tetrahedral aerospace
+          components.
+        </p>
+      </ReportSection>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+      <WideBand>
+        <FeaViewport
+          datasetFile="lug_bracket.json"
+          figureNumber="Figure 0.1"
+          caption="Interactive 3D quadratic tetrahedral (T10) stress field for the 7075-T6 aerospace clevis lug bracket under a 15 kN cosine bearing load. Drag to orbit, scroll to zoom, hover to probe nodal stress, or switch to the Z-clip plane."
+          heightClass="h-[440px] sm:h-[500px]"
+          defaultField="von_mises"
+          defaultColormap="turbo"
+          heroMode
+        />
+      </WideBand>
+
+      <ReportSection number="0.4" title="Monograph Contents">
+        <p>
+          Each chapter below presents the governing weak form, boundary conditions, mesh discretization, static
+          publication plots, analytical comparison tables, and an interactive WebGL specimen viewer.
+        </p>
+      </ReportSection>
+
+      <BooktabsTable
+        wide
+        tableNumber="Table 0.1"
+        caption="Chapter index of CrucibleFEA engineering case studies and verification benchmarks."
+        columns={[
+          { key: 'ch', header: 'Chapter', mono: true },
+          { key: 'title', header: 'Study Title' },
+          { key: 'scope', header: 'Formulation & Scope' },
+          { key: 'link', header: 'Report', align: 'right' },
+        ]}
+        rows={chapters.map((item) => ({
+          ch: item.chapter,
+          title: (
             <Link
-              to="/lug-bracket"
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:opacity-95 active:scale-[0.98]"
+              to={item.path}
+              className="font-serif-body text-sm font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-blueprint)] hover:underline"
             >
-              <span>Explore 3D Lug Bracket</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              {item.label}
             </Link>
+          ),
+          scope: item.summary,
+          link: (
             <Link
-              to="/verification"
-              className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)] active:scale-[0.98]"
+              to={item.path}
+              className="inline-flex items-center gap-1 font-mono text-xs text-[var(--accent-blueprint)] hover:underline"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-pass)]" />
-              <span>Open 20-Case V&amp;V Matrix</span>
+              <span>Read</span>
+              <ArrowRight className="h-3 w-3" />
             </Link>
-          </div>
-        </div>
-
-        <div className="lg:col-span-6">
-          <FeaViewport
-            datasetFile="lug_bracket.json"
-            title="Live 3D T10 Specimen · 7075-T6 Clevis Lug"
-            heightClass="h-[420px] sm:h-[480px] lg:h-[520px]"
-            defaultField="von_mises"
-            defaultColormap="turbo"
-            heroMode
-          />
-        </div>
-      </section>
-
-      {/* Solver Architecture Strip */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            icon: <Box className="h-4 w-4 text-[var(--accent-primary)]" />,
-            title: '2D & 3D Element Library',
-            text: 'Bar2, Q4, Q8 serendipity, T4, H8 trilinear hex, and quadratic T10 tetrahedra with Gmsh v4.1 import.',
-          },
-          {
-            icon: <Flame className="h-4 w-4 text-[var(--accent-secondary)]" />,
-            title: 'Coupled Thermoelasticity',
-            text: 'Steady conduction, Robin convection, heat flux, and thermal strain load vectors across 2D and 3D.',
-          },
-          {
-            icon: <Cpu className="h-4 w-4 text-[var(--status-pass)]" />,
-            title: 'Eigen LDLT & OpenMP PCG',
-            text: 'Symmetric Dirichlet elimination, CSR sparse assembly, Jacobi-preconditioned CG, and VTK .vtu export.',
-          },
-          {
-            icon: <Layers className="h-4 w-4 text-[var(--accent-primary)]" />,
-            title: 'Nonlinear, Modal & Contact',
-            text: 'Total Lagrangian Newton-Raphson, consistent-mass subspace iteration, and active-set penalty contact.',
-          },
-        ].map((cap) => (
-          <div
-            key={cap.title}
-            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
-          >
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              {cap.icon}
-              <span>{cap.title}</span>
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">{cap.text}</p>
-          </div>
-        ))}
-      </section>
-
-      {/* Curated Case Explorer */}
-      <section className="space-y-4">
-        <div className="flex items-end justify-between border-b border-[var(--border-hairline)] pb-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-              Curated Engineering Case Studies
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Every study pairs an interactive Three.js 2D/3D viewport with analytical validation and solver telemetry.
-            </p>
-          </div>
-          <span className="hidden sm:inline font-mono text-xs text-[var(--text-muted)]">8 Report Modules</span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {CASE_CARDS.map((card) => (
-            <Link
-              key={card.path}
-              to={card.path}
-              className="group flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent-primary)]/50 active:scale-[0.99]"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                    {card.badge}
-                  </span>
-                  <span className="font-mono text-[11px] font-medium text-[var(--accent-primary)]">
-                    {card.metric}
-                  </span>
-                </div>
-                <h3 className="text-base font-semibold tracking-tight text-[var(--text-primary)] group-hover:text-[var(--accent-primary)]">
-                  {card.title}
-                </h3>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{card.desc}</p>
-              </div>
-              <div className="mt-4 flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)]">
-                <span>Open report &amp; viewport</span>
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-    </div>
+          ),
+        }))}
+      />
+    </MonographChapter>
   );
 };

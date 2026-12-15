@@ -4,10 +4,11 @@ import katex from 'katex';
 interface MathBlockProps {
   tex: string;
   display?: boolean;
+  eqNumber?: string;
   caption?: string;
 }
 
-export const MathBlock: React.FC<MathBlockProps> = ({ tex, display = true, caption }) => {
+export const MathBlock: React.FC<MathBlockProps> = ({ tex, display = true, eqNumber, caption }) => {
   const html = useMemo(() => {
     try {
       return katex.renderToString(tex, {
@@ -24,16 +25,21 @@ export const MathBlock: React.FC<MathBlockProps> = ({ tex, display = true, capti
   }
 
   return (
-    <div className="my-3 min-w-0 max-w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-3 py-3 sm:px-4">
-      <div
-        className="min-w-0 max-w-full overflow-x-auto text-[var(--text-primary)]"
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+    <figure className="my-5 min-w-0 max-w-full">
+      <div className="flex items-center justify-between gap-4 border-y border-[var(--rule-hairline)]/60 py-3">
+        <div
+          className="min-w-0 flex-1 overflow-x-auto text-[var(--ink-primary)]"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+        {eqNumber && (
+          <span className="shrink-0 font-mono text-xs text-[var(--ink-muted)]">({eqNumber})</span>
+        )}
+      </div>
       {caption && (
-        <div className="mt-1.5 border-t border-[var(--border-hairline)] pt-1.5 text-xs text-[var(--text-muted)]">
+        <figcaption className="mt-1.5 font-sans-ui text-xs text-[var(--ink-muted)]">
           {caption}
-        </div>
+        </figcaption>
       )}
-    </div>
+    </figure>
   );
 };
