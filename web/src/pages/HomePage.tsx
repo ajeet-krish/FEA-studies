@@ -10,47 +10,45 @@ export const HomePage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Technical Verification & Case Study Monograph"
-      title="CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver"
-      lead="A first-principles C++20 finite element engine covering 2D/3D linear elasticity, steady-state thermal conduction, coupled thermoelasticity, consistent-mass modal dynamics, Total Lagrangian geometric nonlinearity, and active-set contact."
+      chapterLabel="Project Overview & Interactive Report"
+      title="CrucibleFEA: A From-Scratch 2D & 3D Physics Simulator"
+      lead="How do aerospace and robotics engineers make sure a rocket engine, satellite mount, or robot joint will not crack, overheat, or shake apart before building it? CrucibleFEA answers those questions from first principles in C++20."
     >
-      <ReportSection number="0.1" title="Motivation & Engineering Scope">
+      <ReportSection number="0.1" title="What Is Finite Element Analysis (FEA)?">
         <p>
-          Commercial finite element packages often obscure the numerical decisions that govern accuracy: element
-          integration order, locking behavior under bending, Dirichlet boundary enforcement, and the conditioning of
-          assembled sparse systems. CrucibleFEA was built from scratch in C++20 to expose and verify every stage of
-          the finite element pipeline on real mechanical and aerospace problems.
+          Imagine trying to predict where a complex metal bracket will bend or break. Instead of guessing, Finite
+          Element Analysis (FEA) slices a 3D CAD model into thousands of tiny virtual building blocks (called elements)
+          and solves physics equations across all of them at once. The result is a color-coded map showing exact
+          temperatures, forces, and weak spots before a single piece of metal is machined.
         </p>
         <p>
-          Rather than stopping at simple academic scripts, the solver is structured as a reusable static library
-          (<code className="text-xs">crucible_fea</code>) with a unified command-line runner, OpenCASCADE parametric
-          CAD ingestion via Gmsh v4.1, and ParaView VTK (<code className="text-xs">.vtu</code>) as well as browser
-          WebGL postprocessing.
-        </p>
-      </ReportSection>
-
-      <ReportSection number="0.2" title="Architecture & Design Process">
-        <p>
-          The solver follows a strict separation between element physics, sparse linear algebra, and boundary
-          condition enforcement. Element stiffness matrices are integrated via Gauss quadrature (2x2 for Q4, 3x3 for
-          Q8, 2x2x2 for H8, and 4-point Keast quadrature for quadratic T10 tetrahedra) and accumulated in COO triplet
-          form before compression into Compressed Sparse Row (CSR) format.
-        </p>
-        <p>
-          Essential boundary conditions are applied by symmetric row-and-column elimination rather than penalty
-          approximations whenever symmetric positive definiteness is required, enabling exact Eigen{' '}
-          <code className="text-xs">SimplicialLDLT</code> factorization for medium models alongside OpenMP-parallelized
-          Jacobi-preconditioned Conjugate Gradient (PCG) for larger 3D meshes.
+          Commercial engineering software normally hides all of this math behind a black box. CrucibleFEA was written
+          from scratch in C++20 to build and verify every step of the simulation pipeline directly: reading 3D CAD
+          geometry, solving structural, thermal, and vibration physics, and exporting interactive 3D models right into
+          your browser.
         </p>
       </ReportSection>
 
-      <ReportSection number="0.3" title="Verification Philosophy & Case Progression">
+      <ReportSection number="0.2" title="How the Simulator Works">
         <p>
-          Every solver capability is verified against closed-form analytical solutions before being applied to
-          three-dimensional engineering hardware. The monograph progresses from fundamental patch and bending
-          benchmarks (Q4 vs. Q8 shear locking, Cook's membrane, Kirsch stress concentration, and Zienkiewicz-Zhu
-          adaptive refinement) through thermal and nonlinear mechanics up to 3D quadratic-tetrahedral aerospace
-          components.
+          At its core, CrucibleFEA breaks a 3D part into curved 10-node pyramid blocks (called quadratic tetrahedra)
+          that hug round holes and curved surfaces accurately. For each block, the program computes how stiff it is,
+          how easily heat flows through it, or how heavy it is, and stitches all of those blocks into one large system
+          of equations.
+        </p>
+        <p>
+          Because a detailed 3D part can easily have 30,000 to 90,000+ unknowns, the solver stores only non-zero
+          connections in memory and solves them using either a high-precision direct matrix solver (Eigen{' '}
+          <code className="text-xs">SimplicialLDLT</code>) or a multi-core iterative solver (OpenMP PCG).
+        </p>
+      </ReportSection>
+
+      <ReportSection number="0.3" title="Proven Against 20 Textbook Benchmarks">
+        <p>
+          Before trusting a custom simulator on real rocket or spacecraft hardware, you have to prove the math is right.
+          Every capability in CrucibleFEA is checked against 20 closed-form textbook problems and 77 automated unit
+          tests, covering bending beams, heat conduction, natural vibration speeds, heavy large-deflection bending, and
+          touching surfaces.
         </p>
       </ReportSection>
 
@@ -58,7 +56,7 @@ export const HomePage: React.FC = () => {
         <FeaViewport
           datasetFile="lug_bracket.json"
           figureNumber="Figure 0.1"
-          caption="Interactive 3D quadratic tetrahedral (T10) stress field for the 7075-T6 aerospace clevis lug bracket under a 15 kN cosine bearing load. Drag to orbit, scroll to zoom, hover to probe nodal stress, or switch to the Z-clip plane."
+          caption="Interactive 3D view of an aircraft aluminum bracket holding a 1.5-ton pull (15 kN). Drag to rotate, scroll to zoom, hover over any spot to read the exact stress, or slice through the part with the Z-clip slider."
           heightClass="h-[440px] sm:h-[500px]"
           defaultField="von_mises"
           defaultColormap="turbo"
@@ -66,21 +64,21 @@ export const HomePage: React.FC = () => {
         />
       </WideBand>
 
-      <ReportSection number="0.4" title="Monograph Contents">
+      <ReportSection number="0.4" title="Explore the Chapters">
         <p>
-          Each chapter below presents the governing weak form, boundary conditions, mesh discretization, static
-          publication plots, analytical comparison tables, and an interactive WebGL specimen viewer.
+          Chapters 01 to 06 showcase real 3D aerospace, spacecraft, and robotics hardware studies. Chapters 07 to 12
+          walk through the vibration, large-bending, contact, and accuracy tests that prove the solver works.
         </p>
       </ReportSection>
 
       <BooktabsTable
         wide
         tableNumber="Table 0.1"
-        caption="Chapter index of CrucibleFEA engineering case studies and verification benchmarks."
+        caption="Complete guide to CrucibleFEA hardware case studies and accuracy benchmarks."
         columns={[
           { key: 'ch', header: 'Chapter', mono: true },
-          { key: 'title', header: 'Study Title' },
-          { key: 'scope', header: 'Formulation & Scope' },
+          { key: 'title', header: 'Topic' },
+          { key: 'scope', header: 'Plain-English Summary' },
           { key: 'link', header: 'Report', align: 'right' },
         ]}
         rows={chapters.map((item) => ({

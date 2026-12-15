@@ -22,22 +22,22 @@ export const LugBracketPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 01 · 3D Aerospace Structural Analysis"
-      title="7075-T6 Aerospace Clevis Lug Bracket"
-      lead="Three-dimensional static stress and factor-of-safety assessment of a parametric OpenCASCADE lug bracket discretized with quadratic 10-node tetrahedra (T10) under distributed cosine pin-bearing pressure."
+      chapterLabel="Chapter 01 · Case Study 1"
+      title="Aircraft Attachment Bracket (7075-T6 Lug)"
+      lead="How much force can an aerospace aluminum bracket carry before it permanently bends? This 3D simulation tests a bolted clevis lug pulling a 1.5-ton load through a steel pin."
     >
-      <ReportSection number="1.1" title="Problem Statement & CAD Pipeline">
+      <ReportSection number="1.1" title="What This Part Is & Why It Matters">
         <p>
-          Attachment lugs transfer primary flight and actuator loads between airframe bulkheads and clevis pins.
-          Because the bore-to-edge ligament combines high hoop tension with localized bearing compression, linear
-          4-node tetrahedra (T4) severely over-predict stiffness and smooth out peak bore gradients unless excessively
-          refined.
+          Attachment lugs are the metal "ears" on aircraft wings, landing gear, and spacecraft frames that connect heavy
+          beams together using a steel pin. Because force has to flow around a circular hole, stress piles up along the
+          thin side walls of the hole, just like how a sheet of paper tears much more easily once you cut a small notch
+          in it.
         </p>
         <p>
-          In this study, the parametric bracket geometry is generated via OpenCASCADE (<code className="text-xs">lug_bracket.geo</code>)
-          and meshed in Gmsh v4.1 using second-order curved T10 elements (2,888 nodes, 1,452 elements, {dofs} active
-          degrees of freedom). The base flange at <code className="text-xs">z = 0</code> is fully clamped while the
-          pin bore carries a vertical resultant load of 15.0 kN.
+          To measure that stress spike accurately without using a supercomputer, CrucibleFEA imports the 3D bracket
+          shape (<code className="text-xs">lug_bracket.geo</code>) and divides it into 1,452 curved 3D pyramid blocks
+          ({dofs} total unknowns). The flat bottom base is bolted solid while the pin hole carries a 15.0 kN upward
+          pull (roughly 3,370 lbs, or the weight of a compact car).
         </p>
       </ReportSection>
 
@@ -45,73 +45,70 @@ export const LugBracketPage: React.FC = () => {
         <FeaViewport
           datasetFile="lug_bracket.json"
           figureNumber="Figure 1.1"
-          caption="Interactive 3D T10 Von Mises stress and displacement field on the 7075-T6 clevis lug. Inspect the bore shoulders, toggle the undeformed reference mesh, or slice the geometry with the section clip plane."
+          caption="Interactive 3D view of stress inside the aluminum bracket. Notice the red hotspots on the left and right sides of the pin hole where the metal carries the highest tension."
           defaultField="von_mises"
           defaultColormap="turbo"
         />
       </WideBand>
 
-      <ReportSection number="1.2" title="Cosine Bearing Pressure Formulation">
+      <ReportSection number="1.2" title="Modeling Realistic Pin Contact">
         <p>
-          Applying a concentrated point force at a single bore node introduces an artificial numerical singularity.
-          Instead, pin contact over the upper 180 degree half-bore is represented by a physically consistent cosine
-          normal pressure distribution integrated directly onto the quadratic T6 boundary faces of the T10 mesh:
+          In real hardware, a steel pin does not pull on a single microscopic point; it presses smoothly across the top
+          half of the hole, pushing hardest at the very top and tapering off to zero at the sides. CrucibleFEA models
+          this smooth, cosine-shaped pressure curve across the curved surface triangles of the hole:
         </p>
         <MathBlock
           tex={String.raw`p(\theta) = p_0 \cos(\theta), \qquad p_0 = \frac{4 F}{\pi D t}, \qquad \theta \in \left[-\frac{\pi}{2}, \frac{\pi}{2}\right]`}
           eqNumber="1.1"
-          caption="Cosine bearing pressure integrated over the loaded bore arc (F = 15,000 N, bore diameter D = 30 mm, lug thickness t = 20 mm)."
+          caption="Smooth pin pressure distribution across the upper half of the 30 mm hole under a 15,000 N (1.5-ton) pull."
         />
         <p>
-          Consistent nodal load vectors are evaluated using 6-point Gauss quadrature on each curved T6 surface triangle
-          in <code className="text-xs">loads_3d.hpp</code>, ensuring exact static equilibrium of the 15.0 kN vertical
-          resultant with zero net transverse force.
+          Integrating this smooth pressure over every curved surface triangle guarantees that the total upward force
+          matches 15.0 kN exactly, without creating artificial numerical spikes.
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 1.1"
-        caption="Material properties, mesh discretization, and solver configuration for the 3D lug bracket."
+        caption="Material choice, model size, and test setup for the aluminum bracket."
         columns={[
-          { key: 'param', header: 'Parameter' },
-          { key: 'val', header: 'Specification', align: 'right', mono: true },
+          { key: 'param', header: 'Setting' },
+          { key: 'val', header: 'Value', align: 'right', mono: true },
         ]}
         rows={[
-          { param: 'Material Alloy', val: 'Aluminum 7075-T6 (E = 71.7 GPa, nu = 0.33)' },
-          { param: 'Tensile Yield Strength (Sy)', val: '503.0 MPa' },
-          { param: 'Element Formulation', val: '10-node quadratic tetrahedron (T10)' },
-          { param: 'Mesh Size', val: `2,888 nodes / 1,452 elements (${dofs} DOFs)` },
-          { param: 'Bearing Load Resultant', val: '15.0 kN (+Y cosine pressure)' },
-          { param: 'Direct Sparse Solver', val: `Eigen SimplicialLDLT (${solveMs})` },
+          { param: 'Aerospace Alloy', val: 'Aluminum 7075-T6 (Strength limit = 503 MPa)' },
+          { param: '3D Block Type', val: 'Curved 10-node tetrahedra (T10)' },
+          { param: 'Model Detail', val: `2,888 nodes / 1,452 blocks (${dofs} unknowns)` },
+          { param: 'Applied Pull Force', val: '15.0 kN (about 3,370 lbs on pin hole)' },
+          { param: 'Solver Time', val: `Eigen SimplicialLDLT (${solveMs})` },
         ]}
       />
 
-      <ReportSection number="1.3" title="Stress Concentration & Verification Results">
+      <ReportSection number="1.3" title="What the Simulation Found">
         <p>
-          Peak Von Mises stress reaches <strong>{maxVm}</strong> symmetrically along the transverse +/- 90 degree
-          net-section shoulders of the pin bore, where circumferential tension peaks. Dividing this local peak by the
-          nominal net-section tension yields a stress concentration factor of <strong>Ktn = {ktn}</strong>,
-          consistent with classical Peterson aerospace lug curves for the modeled bore-to-width ratio.
+          Peak stress reaches <strong>{maxVm}</strong> symmetrically on the left and right sides of the pin hole.
+          Comparing that peak to the average stress across the metal gives a stress concentration factor of{' '}
+          <strong>{ktn}x</strong>, which lines up closely with published aerospace design handbooks.
         </p>
         <p>
-          Against the 7075-T6 yield strength of 503 MPa, the bracket maintains a static yield factor of safety of{' '}
-          <strong>FoS = {fos}</strong>. Figure 1.2 shows the high-resolution static stress distribution exported from
-          the solver postprocessor.
+          Because 7075-T6 aluminum does not permanently bend until stress reaches 503 MPa, this bracket achieves a{' '}
+          <strong>Factor of Safety of {fos}x</strong>. In plain terms, it can hold nearly six times its rated load
+          before permanent deformation begins.
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 1.2"
-        caption="Computed structural response and yield margin summary."
+        caption="Key structural results and safety margin summary."
         columns={[
-          { key: 'metric', header: 'Response Metric' },
-          { key: 'value', header: 'CrucibleFEA Value', align: 'right', mono: true },
-          { key: 'notes', header: 'Physical Location / Basis' },
+          { key: 'metric', header: 'Measurement' },
+          { key: 'value', header: 'Result', align: 'right', mono: true },
+          { key: 'notes', header: 'What It Means' },
         ]}
         rows={[
-          { metric: 'Peak Von Mises Stress', value: maxVm, notes: 'Transverse bore tension shoulder' },
-          { metric: 'Net Stress Concentration (Ktn)', value: ktn, notes: 'Peak bore stress / nominal net section' },
-          { metric: 'Yield Factor of Safety (FoS)', value: fos, notes: 'Relative to 7075-T6 Sy = 503 MPa' },
+          { metric: 'Peak Stress (Von Mises)', value: maxVm, notes: 'Highest combined stress at the hole sides' },
+          { metric: 'Stress Concentration (Ktn)', value: `${ktn}x`, notes: 'Hole edge is 2.38x higher than average stress' },
+          { metric: 'Safety Margin (Factor of Safety)', value: `${fos}x`, notes: 'Nearly 6x margin below the 503 MPa bending limit' },
         ]}
       />
 
@@ -120,22 +117,8 @@ export const LugBracketPage: React.FC = () => {
           src="./assets/images/lug_bracket/simulations/lug_bracket_stress.png"
           alt="Static Von Mises stress distribution on the 3D T10 aerospace lug bracket"
           figureNumber="Figure 1.2"
-          caption="Static publication stress rendering of the 7075-T6 lug bracket showing symmetric stress concentration at the bore shoulders and decay into the base flange."
+          caption="Color-coded stress map showing the twin hotspots at the pin hole sides and how stress fades safely into the bolted base."
         />
-        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
-          <StaticFigure
-            src="./assets/images/pub/lug_bore_circumferential.png"
-            alt="Pin bore circumferential stress vs cosine bearing pressure"
-            figureNumber="Figure 1.3"
-            caption="Circumferential bore Von Mises stress compared with the applied cosine bearing pressure distribution p(theta)."
-          />
-          <StaticFigure
-            src="./assets/images/pub/lug_ligament_scl.png"
-            alt="Net-section ligament Stress Classification Line"
-            figureNumber="Figure 1.4"
-            caption="Transverse net-section Stress Classification Line (SCL) with Membrane (Pm) and Bending (Pm + Pb) linearization against the 503 MPa yield allowable."
-          />
-        </div>
       </WideBand>
     </MonographChapter>
   );

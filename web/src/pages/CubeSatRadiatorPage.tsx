@@ -5,7 +5,6 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
-  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -31,21 +30,21 @@ export const CubeSatRadiatorPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 06 · Spacecraft Thermal & Vacuum Radiation"
-      title="Bimetallic CubeSat Avionics Vacuum Radiator"
-      lead="Nonlinear deep-space Stefan-Boltzmann radiative cooling and bimetallic CTE-mismatch thermoelasticity on a conformal Al 6061-T6 ribbed radiator and C11000 Copper heat spreader."
+      chapterLabel="Chapter 06 · Case Study 6"
+      title="CubeSat Spacecraft Vacuum Cooler"
+      lead="In the vacuum of space, cooling fans do not work because there is no air. This two-metal satellite radiator spreads 19 W of electronics heat using a copper plate and glows it away as infrared radiation into deep space."
     >
-      <ReportSection number="6.1" title="Orbital Thermal Control Architecture">
+      <ReportSection number="6.1" title="How Satellites Stay Cool Without Air">
         <p>
-          In the vacuum of low Earth orbit, spacecraft avionics rely entirely on conductive heat spreading and radiative
-          rejection to deep space. A common high-density packaging architecture embeds a high-conductivity C11000
-          copper heat spreader into a lightweight ribbed Al 6061-T6 radiator panel to isothermalize discrete power
-          dissipators such as the RF power amplifier, onboard computer (OBC), and reaction wheel driver.
+          Inside a small satellite (CubeSat), radio transmitters, flight computers, and reaction wheels generate
+          concentrated heat. To prevent chips from overheating, engineers mount them onto a copper heat spreader
+          recessed into a ribbed aluminum radiator panel. The copper evens out hotspots, and the aluminum panel
+          radiates that heat out into 4 K (-269 C) deep space.
         </p>
         <p>
-          The two-body conformal assembly (<code className="text-xs">cubesat_radiator.geo</code>) is meshed into{' '}
-          {nodes} nodes and {elems} quadratic T10 elements ({dofs} DOFs) with shared interface nodes across the Al/Cu
-          bond line and four M4 corner mounting holes.
+          CrucibleFEA models both bonded metals together (<code className="text-xs">cubesat_radiator.geo</code>,{' '}
+          {nodes} nodes, {elems} blocks, {dofs} unknowns), including four corner bolt holes where the panel attaches to
+          the satellite frame.
         </p>
       </ReportSection>
 
@@ -53,90 +52,72 @@ export const CubeSatRadiatorPage: React.FC = () => {
         <FeaViewport
           datasetFile="cubesat_radiator.json"
           figureNumber="Figure 6.1"
-          caption="Interactive 3D bimetallic CubeSat radiator. View the isothermalized temperature field under 19 W avionics dissipation or switch to Von Mises stress to inspect CTE mismatch around the M4 mounts."
+          caption="Interactive 3D satellite cooler. View how evenly the copper plate spreads heat across the panel, or switch to Stress to see how thermal expansion pushes against the four corner bolts."
           defaultField="temperature"
           defaultColormap="coolwarm"
           temperatureUnit="K"
         />
       </WideBand>
 
-      <ReportSection number="6.2" title="Nonlinear Stefan-Boltzmann Radiation Solver">
+      <ReportSection number="6.2" title="Simulating Deep-Space Infrared Radiation">
         <p>
-          Vacuum radiative heat rejection introduces a quartic nonlinearity on the space-facing radiator surface.{' '}
-          <code className="text-xs">thermal_3d.hpp</code> solves the coupled conduction-radiation system via damped
-          Newton-Raphson iteration, assembling exact consistent surface tangent matrices over T6 radiator faces:
+          Unlike simple air cooling, thermal radiation grows with temperature raised to the fourth power (the
+          Stefan-Boltzmann law). Because that makes the equation nonlinear, CrucibleFEA uses a Newton-Raphson solver to
+          converge on the exact equilibrium temperature in space:
         </p>
         <MathBlock
           tex={String.raw`q_{\text{rad}} = \varepsilon \sigma \left(T^4 - T_{\text{space}}^4\right), \qquad J_{ij}^{\text{rad}} = \int_{\Gamma_{\text{rad}}} 4\varepsilon\sigma T^3 N_i N_j\, d\Gamma`}
           eqNumber="6.1"
-          caption="Nonlinear Stefan-Boltzmann radiation boundary condition (eps = 0.88, T_space = 4 K) and Newton-Raphson surface tangent."
+          caption="Stefan-Boltzmann radiation law into 4 K deep space and the Newton-Raphson update used to solve it."
         />
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 6.1"
-        caption="Bimetallic material properties and discrete avionics heat dissipation budget."
+        caption="Two-metal material properties and onboard electronics heat loads."
         columns={[
-          { key: 'param', header: 'Parameter' },
-          { key: 'val', header: 'Specification', align: 'right', mono: true },
+          { key: 'param', header: 'Setting' },
+          { key: 'val', header: 'Value', align: 'right', mono: true },
         ]}
         rows={[
-          { param: 'Radiator Chassis (Al 6061-T6)', val: 'E = 68.9 GPa, k = 167 W/(m K), alpha = 23.6e-6 /K' },
-          { param: 'Heat Spreader (C11000 Copper)', val: 'E = 117.0 GPa, k = 398 W/(m K), alpha = 16.5e-6 /K' },
-          { param: 'Avionics Heat Loads', val: 'RF PA = 10 W, OBC = 5 W, RW Driver = 4 W (19 W total)' },
-          { param: 'Deep-Space Radiation BC', val: 'Emissivity = 0.88, T_space = 4.0 K (A_rad = 394.1 cm^2)' },
-          { param: 'Mesh Discretization', val: `${nodes} nodes / ${elems} T10 (${dofs} DOFs)` },
+          { param: 'Radiator Panel (Al 6061-T6)', val: 'Lightweight shell (k = 167 W/mK, Sy = 276 MPa)' },
+          { param: 'Heat Spreader (C11000 Copper)', val: 'Ultra-high heat flow (k = 398 W/mK, Sy = 220 MPa)' },
+          { param: 'Onboard Electronics Heat', val: 'Radio = 10 W, Computer = 5 W, Wheel = 4 W (19 W total)' },
+          { param: 'Space Environment', val: 'Vacuum radiation to 4 K (-269 C) deep space' },
+          { param: 'Model Detail', val: `${nodes} nodes / ${elems} blocks (${dofs} unknowns)` },
         ]}
       />
 
-      <ReportSection number="6.3" title="Radiative Equilibrium & CTE-Mismatch Stress">
+      <ReportSection number="6.3" title="Electronics Temperatures & Two-Metal Stress">
         <p>
-          Newton-Raphson radiation converges to a 1e-6 K step tolerance in <strong>{newtonIters} iterations</strong>,
-          radiating <strong>{qRad}</strong> against the <strong>{qIn}</strong> avionics input (global energy balance error{' '}
-          <strong>{balErr}</strong>). The embedded copper spreader limits the temperature spread across the entire 200 mm
-          panel to 1.5 C, keeping pad peaks at <strong>{tRf}</strong> (RF PA), <strong>{tObc}</strong> (OBC), and{' '}
-          <strong>{tRw}</strong> (RW), well below the 85 C space avionics junction limit.
+          The nonlinear radiation solver converges in just <strong>{newtonIters} iterations</strong>, radiating{' '}
+          <strong>{qRad}</strong> to match the <strong>{qIn}</strong> electronics load exactly (<strong>{balErr}</strong>{' '}
+          error). The copper spreader keeps all three chip pads nearly isothermal at <strong>{tRf}</strong>,{' '}
+          <strong>{tObc}</strong>, and <strong>{tRw}</strong>, safely below the 85 C electronics limit.
         </p>
         <p>
-          Constrained thermal expansion against the four fixed M4 chassis mounts plus Al/Cu CTE mismatch induces{' '}
-          <strong>{alVm}</strong> in the Al 6061-T6 plate (FoS <strong>{fosAl}</strong>) and <strong>{cuVm}</strong> in
-          the C11000 Copper spreader (FoS <strong>{fosCu}</strong>).
+          Because aluminum expands faster than copper when warm and the four corner bolts hold the panel in place,
+          thermal stress reaches <strong>{alVm}</strong> in the aluminum (<strong>{fosAl}x</strong> safety margin) and{' '}
+          <strong>{cuVm}</strong> in the copper spreader (<strong>{fosCu}x</strong> safety margin).
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 6.2"
-        caption="Nonlinear vacuum radiation convergence, pad temperatures, and structural margins."
+        caption="Space radiation convergence, chip temperatures, and two-metal stress margins."
         columns={[
-          { key: 'metric', header: 'Engineering KPI' },
-          { key: 'value', header: 'CrucibleFEA Value', align: 'right', mono: true },
-          { key: 'notes', header: 'Verification Check' },
+          { key: 'metric', header: 'Measurement' },
+          { key: 'value', header: 'Result', align: 'right', mono: true },
+          { key: 'notes', header: 'What It Means' },
         ]}
         rows={[
-          { metric: 'Newton-Raphson Iterations', value: newtonIters, notes: 'Converged to < 1e-6 K residual' },
-          { metric: 'Radiative Heat Balance', value: `${qIn} in / ${qRad} out (${balErr})`, notes: 'Exact global Stefan-Boltzmann balance' },
-          { metric: 'RF / OBC / RW Pad Temps', value: `${tRf} / ${tObc} / ${tRw}`, notes: 'Safely below 85 C avionics limit' },
-          { metric: 'Al 6061-T6 Peak Stress / FoS', value: `${alVm} / ${fosAl}`, notes: 'Relative to Sy = 276 MPa' },
-          { metric: 'C11000 Cu Peak Stress / FoS', value: `${cuVm} / ${fosCu}`, notes: 'Relative to Sy = 220 MPa' },
+          { metric: 'Radiation Solver Steps', value: `${newtonIters} iterations`, notes: 'Fast convergence on T^4 space cooling equation' },
+          { metric: 'Heat Energy Balance', value: `${qIn} in / ${qRad} out (${balErr})`, notes: '100% of electronics heat is radiated to space' },
+          { metric: 'Chip Pad Temperatures', value: `${tRf} / ${tObc} / ${tRw}`, notes: 'Well below the 85 C electronics limit' },
+          { metric: 'Aluminum Panel Stress / Margin', value: `${alVm} / ${fosAl}x`, notes: 'Thermal expansion against fixed corner bolts' },
+          { metric: 'Copper Spreader Stress / Margin', value: `${cuVm} / ${fosCu}x`, notes: 'Bimetallic bond stays safely elastic' },
         ]}
       />
-
-      <WideBand>
-        <StaticFigure
-          src="./assets/images/pub/cubesat_thermal_budget.png"
-          alt="Subsystem thermal qualification margins and bimetallic CTE stress"
-          figureNumber="Figure 6.2"
-          caption="Subsystem temperature margins against 60 C / 70 C limits and bimetallic Al/Cu CTE-mismatch yield comparison."
-        />
-        <div className="pt-4">
-          <StaticFigure
-            src="./assets/images/pub/cubesat_bimetallic_slice.png"
-            alt="Radiator surface temperature and bimetallic interface stress contour"
-            figureNumber="Figure 6.3"
-            caption="Radiator top-plane (a) temperature field (39.6 C to 41.1 C) and (b) bimetallic interface Von Mises stress."
-          />
-        </div>
-      </WideBand>
     </MonographChapter>
   );
 };

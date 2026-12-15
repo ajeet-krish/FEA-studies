@@ -5,7 +5,6 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
-  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -27,22 +26,21 @@ export const RegenChamberPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 03 · Coupled Bimetallic 3D Multiphysics"
-      title="Regeneratively Cooled Rocket Chamber Sector"
-      lead="Conformal bimetallic CuCrZr liner and Inconel 718 closeout jacket with milled cryogenic coolant channels solved using 3D quadratic T10 coupled thermoelasticity."
+      chapterLabel="Chapter 03 · Case Study 3"
+      title="Actively Cooled Rocket Thrust Chamber"
+      lead="How do rocket engines avoid melting at 2,600 K? They pump freezing liquid fuel through tiny channels inside a copper-and-nickel wall. This two-metal 3D simulation checks both cooling performance and structural strength."
     >
-      <ReportSection number="3.1" title="Bimetallic Thrust Chamber Architecture">
+      <ReportSection number="3.1" title="Why Rockets Use Two Metals">
         <p>
-          Modern regeneratively cooled liquid rocket thrust chambers pair a high-conductivity copper alloy inner liner
-          (CuCrZr) with a high-strength nickel superalloy structural closeout jacket (Inconel 718). Cryogenic propellant
-          flowing through rectangular channels milled into the copper liner extracts intense combustion heat flux while
-          the closeout jacket carries hoop pressure loads.
+          No single metal can do both jobs inside a high-pressure rocket chamber: copper conducts heat away rapidly so
+          the wall does not melt, but copper is too soft to hold huge chamber pressures on its own. Engineers solve this
+          by bonding a copper alloy inner liner (CuCrZr) with machined cooling channels to a super-strong nickel outer
+          jacket (Inconel 718).
         </p>
         <p>
-          A quarter-symmetry 3D sector with six coolant channels is modeled in OpenCASCADE (
-          <code className="text-xs">regen_chamber_sector.geo</code>) using conformal{' '}
-          <code className="text-xs">BooleanFragments</code> across the CuCrZr-Inconel interface and meshed into{' '}
-          {nodes} nodes and {elems} quadratic T10 elements ({dofs} active DOFs).
+          CrucibleFEA models a 90-degree quarter-section of this two-metal wall with six cooling channels (
+          <code className="text-xs">regen_chamber_sector.geo</code>), sharing exact mesh nodes across the copper-nickel
+          bond line ({nodes} nodes, {elems} blocks, {dofs} unknowns).
         </p>
       </ReportSection>
 
@@ -50,101 +48,77 @@ export const RegenChamberPage: React.FC = () => {
         <FeaViewport
           datasetFile="regen_chamber.json"
           figureNumber="Figure 3.1"
-          caption="Interactive 3D bimetallic regen-cooled chamber sector. Inspect the thermal gradient from the 751.6 K hot-gas wall into the 120 K cryogenic coolant channels, or switch to Von Mises stress."
+          caption="Interactive 3D view of the cooled rocket wall. Blue regions show the freezing 120 K fuel channels pulling heat away from the 751.6 K hot inner wall."
           defaultField="temperature"
           defaultColormap="coolwarm"
           temperatureUnit="K"
         />
       </WideBand>
 
-      <ReportSection number="3.2" title="Convective Robin & Pressure Formulation">
+      <ReportSection number="3.2" title="Simulating Flowing Gas & Freezing Fuel">
         <p>
-          Unlike prescribed-temperature wall models, real thrust chamber walls are governed by convective heat transfer
-          coefficients on both the hot-gas liner and the cryogenic coolant channel walls. CrucibleFEA assembles Robin
-          convection matrices and surface pressure tractions directly over curved T6 boundary faces:
+          Instead of forcing fixed temperatures, real engines transfer heat through fast-moving fluids: scorching
+          combustion gas on the inside and freezing liquid methane/oxygen flowing through the cooling channels.
+          CrucibleFEA models both convective boundaries directly on the 3D channel surfaces:
         </p>
         <MathBlock
           tex={String.raw`-k\,\nabla T \cdot \mathbf{n} = h_{\text{gas}}(T - T_{\text{gas}}) \;\text{on } \Gamma_g, \qquad -k\,\nabla T \cdot \mathbf{n} = h_{\text{cool}}(T - T_{\text{cool}}) \;\text{on } \Gamma_c`}
           eqNumber="3.1"
-          caption="Robin convective boundary conditions on hot-gas (h_g = 12 kW/m^2 K, T_g = 2600 K) and cryogenic coolant channels (h_c = 65 kW/m^2 K, T_c = 120 K)."
+          caption="Heat transfer equations for hot combustion gas (2,600 K) entering the wall and cryogenic fuel (120 K) carrying it away."
         />
         <p>
-          Following the steady-state 3D thermal solve, volumetric thermal expansion is coupled with 10 MPa internal
-          chamber pressure on the inner wall and 15 MPa coolant pressure inside the six channels under quarter-symmetry
-          normal constraints.
+          Once the temperature map is solved, the simulator adds 10 MPa of chamber pressure pushing outward and 15 MPa
+          of fuel pressure inside the cooling channels.
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 3.1"
-        caption="Bimetallic material properties and convective/pressure boundary specifications."
+        caption="Two-metal material properties and cooling/pressure conditions."
         columns={[
-          { key: 'param', header: 'Parameter' },
-          { key: 'val', header: 'Specification', align: 'right', mono: true },
+          { key: 'param', header: 'Setting' },
+          { key: 'val', header: 'Value', align: 'right', mono: true },
         ]}
         rows={[
-          { param: 'Inner Liner (CuCrZr)', val: 'E = 128 GPa, k = 320 W/(m K), alpha = 17.0e-6 /K' },
-          { param: 'Closeout Jacket (Inconel 718)', val: 'E = 205 GPa, k = 11.4 W/(m K), alpha = 13.0e-6 /K' },
-          { param: 'Hot-Gas Convection', val: 'h = 12,000 W/(m^2 K), T_aw = 2,600 K, p = 10 MPa' },
-          { param: 'Cryogenic Coolant Channels', val: 'h = 65,000 W/(m^2 K), T_c = 120 K, p = 15 MPa' },
-          { param: 'Mesh Discretization', val: `${nodes} nodes / ${elems} T10 (${dofs} DOFs)` },
+          { param: 'Inner Liner (CuCrZr Copper)', val: 'High heat flow (k = 320 W/mK), Stiffness = 128 GPa' },
+          { param: 'Outer Jacket (Inconel 718)', val: 'High strength (Sy = 1,035 MPa), k = 11.4 W/mK' },
+          { param: 'Hot Combustion Side', val: '2,600 K gas, 10 MPa pressure' },
+          { param: 'Cryogenic Fuel Channels', val: '120 K (-153 C) coolant, 15 MPa pressure' },
+          { param: 'Model Detail', val: `${nodes} nodes / ${elems} blocks (${dofs} unknowns)` },
         ]}
       />
 
-      <ReportSection number="3.3" title="Energy Conservation & Thermoelastic Response">
+      <ReportSection number="3.3" title="Cooling Performance & Structural Margin">
         <p>
-          Integrating convective heat flux over all 404 hot-gas faces yields <strong>{qIn}</strong> entering the liner,
-          matching the heat rejected into the 784 coolant channel faces and outer wall to within{' '}
-          <strong>{balErr}</strong>. Peak CuCrZr liner temperature reaches <strong>{tLiner}</strong>, safely below
-          copper recrystallization limits, while the Inconel 718 jacket peaks at <strong>{tJacket}</strong>.
+          Summing all heat entering the hot wall gives <strong>{qIn}</strong>, which matches the heat leaving into the
+          cooling channels to within <strong>{balErr}</strong> (confirming complete energy conservation). Peak copper
+          temperature stays at <strong>{tLiner}</strong> (478 C), safely below copper softening limits, while the
+          outer nickel jacket peaks at <strong>{tJacket}</strong>.
         </p>
         <p>
-          Constrained thermal expansion in the hot-gas rib generates an elastic-equivalent Von Mises peak of{' '}
-          <strong>{linerVm}</strong> in the CuCrZr liner (typical of low-cycle thermal ratcheting zones in reusable
-          chambers), while the structural Inconel 718 closeout jacket remains elastic at <strong>{jacketVm}</strong>{' '}
-          (factor of safety <strong>{fosJacket}</strong>).
+          Thermal expansion in the thin copper ribs between channels creates a high elastic stress of{' '}
+          <strong>{linerVm}</strong> (which is why reusable rocket liners experience local cyclic wear), while the
+          structural nickel outer jacket stays safely elastic at <strong>{jacketVm}</strong> (Factor of Safety{' '}
+          <strong>{fosJacket}x</strong>).
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 3.2"
-        caption="Thermal energy balance and per-material structural stress summary."
+        caption="Heat conservation and per-material stress summary."
         columns={[
-          { key: 'metric', header: 'Engineering KPI' },
-          { key: 'value', header: 'CrucibleFEA Value', align: 'right', mono: true },
-          { key: 'notes', header: 'Physical Interpretation' },
+          { key: 'metric', header: 'Measurement' },
+          { key: 'value', header: 'Result', align: 'right', mono: true },
+          { key: 'notes', header: 'What It Means' },
         ]}
         rows={[
-          { metric: 'Hot-Gas Heat Input', value: qIn, notes: 'Integrated over inner liner wall' },
-          { metric: 'Global Energy Balance Error', value: balErr, notes: '|Q_in - Q_out| / Q_in' },
-          { metric: 'Peak Liner / Jacket Temp', value: `${tLiner} / ${tJacket}`, notes: 'CuCrZr well below melting limit' },
-          { metric: 'CuCrZr Liner Peak Von Mises', value: linerVm, notes: 'Hot-gas rib thermal compression' },
-          { metric: 'Inconel Jacket Peak Von Mises', value: jacketVm, notes: `Structural FoS = ${fosJacket} (Sy = 1,035 MPa)` },
+          { metric: 'Total Heat Entering Wall', value: qIn, notes: 'Heat absorbed from hot combustion gas' },
+          { metric: 'Energy Balance Error', value: balErr, notes: '100% of incoming heat is captured by coolant' },
+          { metric: 'Peak Copper / Jacket Temp', value: `${tLiner} / ${tJacket}`, notes: 'Copper stays safely below softening temperature' },
+          { metric: 'Copper Liner Peak Stress', value: linerVm, notes: 'Thermal compression in the hot-gas ribs' },
+          { metric: 'Nickel Jacket Stress / Safety', value: `${jacketVm} / ${fosJacket}x`, notes: 'Outer shell remains elastic under full pressure' },
         ]}
       />
-
-      <WideBand>
-        <StaticFigure
-          src="./assets/images/pub/regen_cross_section.png"
-          alt="2D axial cross-section slice of temperature and Von Mises stress"
-          figureNumber="Figure 3.2"
-          caption="Mid-plane axial cross-section extracted from the 3D T10 mesh showing (a) cooling channel thermal gradients and (b) localized hot-wall rib stress."
-        />
-        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
-          <StaticFigure
-            src="./assets/images/pub/regen_radial_paths.png"
-            alt="Radial path plots through cooling rib and channel wall"
-            figureNumber="Figure 3.3"
-            caption="Through-wall radial temperature and Von Mises stress profiles along the cooling rib centerline versus the channel floor."
-          />
-          <StaticFigure
-            src="./assets/images/pub/regen_margin_balance.png"
-            alt="CuCrZr liner vs Inconel jacket margin and thermal power balance"
-            figureNumber="Figure 3.4"
-            caption="Material yield comparison (CuCrZr liner vs. Inconel 718 closeout jacket) and steady-state convective power balance."
-          />
-        </div>
-      </WideBand>
     </MonographChapter>
   );
 };

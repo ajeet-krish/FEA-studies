@@ -21,22 +21,21 @@ export const NozzleThermoelasticPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 02 · Coupled 3D Multiphysics"
-      title="Inconel 718 Rocket Chamber Thermoelasticity"
-      lead="Weakly coupled three-dimensional steady-state thermal conduction and internal combustion pressure solved on a quadratic T10 thick-walled chamber section and validated against exact Lame and Timoshenko-Goodier elasticity."
+      chapterLabel="Chapter 02 · Case Study 2"
+      title="Rocket Engine Chamber Wall (Heat + Pressure)"
+      lead="What happens when a rocket engine wall is glowing hot on the inside, cool on the outside, and holding 200 atmospheres of combustion pressure? This test verifies our 3D heat-and-stress math against exact textbook formulas."
     >
-      <ReportSection number="2.1" title="Physical Context & Operating Conditions">
+      <ReportSection number="2.1" title="Why Heat + Pressure Is Tricky">
         <p>
-          Liquid rocket thrust chamber liners experience severe radial temperature gradients between hot combustion
-          gases on the inner wall and regenerative coolant channels on the outer shell, superimposed on high internal
-          chamber pressure. Because thermal expansion of the hotter inner wall is constrained by the cooler outer
-          jacket, large compressive hoop stresses develop at the inner bore while the outer wall enters hoop tension.
+          Metal expands when heated. Inside a rocket engine, the inner wall wants to expand dramatically, but the
+          cooler outer wall holds it back. As a result, the hot inner surface gets squeezed intensely while the cooler
+          outer wall gets stretched, on top of the outward push from combustion gas pressure.
         </p>
         <p>
-          An Inconel 718 cylindrical chamber section (inner radius 50.0 mm, outer radius 62.0 mm) is discretized using
-          3,647 nodes and 1,930 quadratic T10 elements ({dofs} structural DOFs). Inner and outer wall temperatures are
-          prescribed at 900.0 K and 350.0 K respectively (reference stress-free temperature 293.15 K), combined with 20.0 MPa
-          internal pressure.
+          This model represents a cylindrical section of an Inconel 718 superalloy rocket wall (inner radius 50 mm,
+          outer radius 62 mm, {dofs} unknowns). The inside is held at 900 K (627 C) and the outside at 350 K (77 C),
+          with 20 MPa of internal pressure (about 2,900 psi). Because a simple cylinder has an exact mathematical
+          solution, it serves as a strict accuracy check for our 3D solver.
         </p>
       </ReportSection>
 
@@ -44,71 +43,67 @@ export const NozzleThermoelasticPage: React.FC = () => {
         <FeaViewport
           datasetFile="nozzle_thermoelastic.json"
           figureNumber="Figure 2.1"
-          caption="Interactive 3D T10 rocket chamber wall. Toggle between Temperature and Von Mises Stress, and activate the Z-axis section clip plane to inspect the radial gradient through the wall thickness."
+          caption="Interactive 3D rocket chamber wall. Switch between Temperature and Stress, or use the Z-clip slider to slice through the wall thickness."
           defaultField="temperature"
           defaultColormap="coolwarm"
           temperatureUnit="K"
         />
       </WideBand>
 
-      <ReportSection number="2.2" title="Coupled Thermoelastic Formulation">
+      <ReportSection number="2.2" title="How CrucibleFEA Combines Heat & Force">
         <p>
-          CrucibleFEA solves the steady-state 3D Laplace heat conduction equation first to obtain the nodal
-          temperature field T(x, y, z). That field is then interpolated at every T10 Gauss integration point to build
-          the volumetric thermal strain load vector, which is superimposed onto the 20 MPa inner-surface pressure
-          traction:
+          CrucibleFEA solves the problem in two steps: first, it computes how heat flows from the hot inner wall to
+          the cool outer wall. Second, it converts that temperature map into thermal expansion forces inside every 3D
+          block and adds the 20 MPa internal gas pressure:
         </p>
         <MathBlock
           tex={String.raw`T(r) = T_i + (T_o - T_i)\frac{\ln(r/r_i)}{\ln(r_o/r_i)}, \qquad \mathbf{f}_{\text{th}}^e = \int_{\Omega_e} \mathbf{B}^T \mathbf{D}\,\boldsymbol{\varepsilon}_{\text{th}}\,d\Omega`}
           eqNumber="2.1"
-          caption="Exact axisymmetric logarithmic temperature distribution and consistent element thermal load vector."
+          caption="Textbook radial temperature curve through a cylinder wall and how thermal expansion is turned into structural forces."
         />
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 2.1"
-        caption="Inconel 718 thermo-mechanical properties and chamber operating boundary conditions."
+        caption="Superalloy properties and operating conditions for the rocket wall test."
         columns={[
-          { key: 'param', header: 'Parameter' },
+          { key: 'param', header: 'Setting' },
           { key: 'val', header: 'Value', align: 'right', mono: true },
         ]}
         rows={[
-          { param: 'Superalloy', val: 'Inconel 718 (E = 200 GPa, nu = 0.29)' },
-          { param: 'Thermal Properties', val: 'alpha = 13.0e-6 /K, k = 11.4 W/(m K)' },
-          { param: 'Chamber Radii (ri / ro)', val: '50.0 mm / 62.0 mm' },
-          { param: 'Thermal Boundary (Ti / To)', val: '900.0 K / 350.0 K (Tref = 293.15 K)' },
-          { param: 'Internal Chamber Pressure', val: '20.0 MPa' },
-          { param: 'Mesh Discretization', val: `3,647 nodes / 1,930 T10 (${dofs} DOFs)` },
+          { param: 'Superalloy', val: 'Inconel 718 (Stiffness = 200 GPa)' },
+          { param: 'Wall Thickness', val: '50.0 mm inner radius to 62.0 mm outer radius' },
+          { param: 'Wall Temperatures', val: '900 K (627 C) inside / 350 K (77 C) outside' },
+          { param: 'Internal Gas Pressure', val: '20.0 MPa (about 200 atmospheres)' },
+          { param: 'Model Detail', val: `3,647 nodes / 1,930 blocks (${dofs} unknowns)` },
         ]}
       />
 
-      <ReportSection number="2.3" title="Analytical Validation & Discussion">
+      <ReportSection number="2.3" title="Textbook Accuracy Check">
         <p>
-          The 3D T10 thermal solver reproduces the analytical logarithmic profile with a maximum nodal error of{' '}
-          <strong>{maxTempErr}</strong>. In the coupled structural solve, radial and hoop stress components match the
-          exact Lame pressure plus Timoshenko-Goodier thermal stress superposition with a hoop L2 error of{' '}
-          <strong>{hoopErr}</strong>.
+          The 3D thermal solver matches the exact textbook temperature curve through the wall to within{' '}
+          <strong>{maxTempErr}</strong>. In the combined structural solve, the radial and hoop stresses match the
+          classic Lame + Timoshenko-Goodier textbook formulas within <strong>{hoopErr}</strong>.
         </p>
         <p>
-          As shown in Figure 2.3, thermal expansion mismatch dominates the pressure load at this wall gradient: the hot
-          inner wall reaches strong compressive hoop stress, pushing peak Von Mises stress to <strong>{maxVm}</strong>,
-          whereas the outer wall transitions into tension. Figures 2.2 and 2.3 pair the static Matplotlib validation
-          plots with interactive Recharts series for direct point inspection.
+          Because thermal expansion dominates at this extreme temperature difference, peak combined stress reaches{' '}
+          <strong>{maxVm}</strong> at the hot inner wall. In real rocket engines, this is why engineers add active
+          cooling channels to lower the wall temperature, which we model in Chapter 03.
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 2.2"
-        caption="Quantitative verification against exact Lame and Timoshenko-Goodier solutions."
+        caption="Comparison between CrucibleFEA and exact textbook solutions."
         columns={[
-          { key: 'metric', header: 'Verification Quantity' },
+          { key: 'metric', header: 'Accuracy Check' },
           { key: 'value', header: 'Measured Result', align: 'right', mono: true },
-          { key: 'ref', header: 'Analytical Basis' },
+          { key: 'ref', header: 'Textbook Reference' },
         ]}
         rows={[
-          { metric: 'Max Radial Temperature Error', value: maxTempErr, ref: 'Exact logarithmic wall conduction' },
-          { metric: 'Hoop Stress L2 Error', value: hoopErr, ref: 'Lame + Timoshenko-Goodier' },
-          { metric: 'Peak Von Mises Stress', value: maxVm, ref: 'Inner hot wall combined state' },
+          { metric: 'Max Temperature Error', value: maxTempErr, ref: 'Exact logarithmic heat conduction curve' },
+          { metric: 'Hoop Stress Error', value: hoopErr, ref: 'Exact Lame pressure + thermal stress formula' },
+          { metric: 'Peak Combined Stress', value: maxVm, ref: 'Inner hot wall thermal squeezing' },
         ]}
       />
 
@@ -117,20 +112,20 @@ export const NozzleThermoelasticPage: React.FC = () => {
           src="./assets/images/pub/nozzle_validation_3panel.png"
           alt="Three-panel radial temperature, stress, and residual error validation"
           figureNumber="Figure 2.2"
-          caption="Three-panel analytical validation: (a) radial temperature T(r) vs. exact log profile, (b) radial and hoop stress vs. Lame + Timoshenko-Goodier, and (c) signed pointwise residual error."
+          caption="Comparison against textbook math: (a) temperature through the wall, (b) radial and hoop stress curves, and (c) pointwise error."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/nozzle_stress_linearization.png"
             alt="ASME through-wall stress linearization"
             figureNumber="Figure 2.3"
-            caption="ASME through-wall hoop stress linearization decomposing total stress into Membrane (Pm), Bending (Pm + Pb), and nonlinear thermal Peak (F)."
+            caption="Breaking down total wall stress into average stretching, bending, and surface thermal peak components."
           />
           <StaticFigure
             src="./assets/images/nozzle_thermoelastic/simulations/nozzle_stress_validation.png"
             alt="Static Matplotlib radial and hoop stress validation plot"
             figureNumber="Figure 2.4"
-            caption="Full-wall stress contour and radial distribution exported directly from the solver postprocessor."
+            caption="Cross-section stress contour and radial distribution exported directly from the solver."
           />
         </div>
       </WideBand>

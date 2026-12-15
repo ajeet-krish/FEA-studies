@@ -5,7 +5,6 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
-  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -25,21 +24,21 @@ export const ActuatorHousingPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 05 · Robotics & Mechatronic Hardware"
-      title="Humanoid / Quadruped Actuator Output Housing"
-      lead="Coupled 3D thermo-mechanical analysis of a weight-relieved 7075-T6 robotic joint housing carrying 85 W frameless stator waste heat, 4.5 kN shock bearing load, and 120 N m peak reaction torque."
+      chapterLabel="Chapter 05 · Case Study 5"
+      title="Humanoid Robot Joint Housing"
+      lead="Can a lightweight aluminum robot hip or knee housing handle 85 W of continuous motor heat, a 1,000-lb landing shock, and 120 N m of twisting torque without overheating or squeezing its bearing out of round?"
     >
-      <ReportSection number="5.1" title="Actuator Packaging & Multi-Physics Loading">
+      <ReportSection number="5.1" title="Why Robot Joints Are Hard to Design">
         <p>
-          High-torque-density quasi-direct-drive actuators for humanoid and quadruped joints integrate a frameless BLDC
-          stator, a cycloidal or harmonic reducer, and a precision output cross-roller bearing into a single thin-walled
-          7075-T6 housing. Under dynamic foot-impact shocks, engineers must verify both structural yield margin and
-          radial bearing-seat distortion to prevent premature brinelling or binding.
+          Modern humanoid and quadruped robots pack a high-power electric motor, gearbox, and precision bearing into
+          every hip and knee joint. Because robots must stay light, engineers machine away as much metal as possible.
+          That creates two risks: the motor can overheat and weaken its magnets, or a hard landing can squeeze the
+          circular bearing seat into an oval, causing the joint to bind.
         </p>
         <p>
-          The machined housing (<code className="text-xs">actuator_housing.geo</code>) incorporates 12 external cooling
-          fins, six front bulkhead lightening pockets, a rear six-bolt mounting flange, and a precision front bearing
-          boss, discretized with {nodes} nodes and {elems} quadratic T10 elements ({dofs} DOFs).
+          This 3D model (<code className="text-xs">actuator_housing.geo</code>) includes 12 outer cooling fins, six
+          weight-saving cutouts, a rear bolt flange, and a front bearing seat, discretized into {nodes} nodes and{' '}
+          {elems} curved blocks ({dofs} unknowns).
         </p>
       </ReportSection>
 
@@ -47,93 +46,71 @@ export const ActuatorHousingPage: React.FC = () => {
         <FeaViewport
           datasetFile="actuator_housing.json"
           figureNumber="Figure 5.1"
-          caption="Interactive 3D 7075-T6 actuator housing under combined 85 W stator heat, 4.5 kN radial bearing pressure, and 120 N m reaction torque. Toggle between Von Mises stress, displacement, and temperature."
+          caption="Interactive 3D robot joint housing under motor heat, landing shock, and twisting torque. Switch fields to view Stress, Displacement, or Temperature."
           defaultField="von_mises"
           defaultColormap="turbo"
           temperatureUnit="K"
         />
       </WideBand>
 
-      <ReportSection number="5.2" title="Bearing Traction & Bore Ovalization Metric">
+      <ReportSection number="5.2" title="Measuring Heat, Torque & Bearing Roundness">
         <p>
-          Thermal dissipation of 85 W from the stator winding bore is balanced by natural/forced convection over the 12
-          outer fins (45 W/m^2 K) and conductive sinking into the limb chassis flange (180 W/m^2 K). The resulting
-          temperature field is coupled with a cosine radial bearing pressure distribution and a uniform tangential
-          stator reaction shear traction:
+          First, CrucibleFEA simulates 85 W of waste heat from the electric motor escaping through the 12 outer cooling
+          fins and into the robot leg frame. Next, it combines that thermal expansion with a 4.5 kN (about 1,000 lbs)
+          radial shock load on the bearing seat and 120 N m of twisting motor torque, then measures how much the
+          circular bearing seat stretches out of round:
         </p>
         <MathBlock
           tex={String.raw`\tau_\theta = \frac{T_{\text{peak}}}{r_s A_s}, \qquad \Delta D_{\text{oval}} = 2\left(\max_{\Gamma_b} u_r - \min_{\Gamma_b} u_r\right), \qquad u_r = \frac{u_x x + u_y y}{r}`}
           eqNumber="5.1"
-          caption="Stator reaction shear traction and peak-to-valley bearing-bore diametral ovalization."
+          caption="Motor torque shear load and peak-to-valley bearing seat ovalization (out-of-roundness)."
         />
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 5.1"
-        caption="7075-T6 housing properties and combined thermo-mechanical boundary conditions."
+        caption="7075-T6 aluminum properties and combined robot operating loads."
         columns={[
-          { key: 'param', header: 'Parameter' },
-          { key: 'val', header: 'Specification', align: 'right', mono: true },
+          { key: 'param', header: 'Setting' },
+          { key: 'val', header: 'Value', align: 'right', mono: true },
         ]}
         rows={[
-          { param: 'Housing Alloy', val: 'Aluminum 7075-T6 (E = 71.7 GPa, Sy = 503 MPa)' },
-          { param: 'Stator Waste Heat', val: '85.0 W uniform flux on stator bore (r = 44 mm)' },
-          { param: 'Cooling Boundaries', val: 'Fin conv. 45 W/(m^2 K), Flange sink 180 W/(m^2 K)' },
-          { param: 'Shock Bearing Load', val: '4.5 kN cosine radial pressure on bearing seat (r = 26 mm)' },
-          { param: 'Peak Reaction Torque', val: '120.0 N m tangential traction on stator bore' },
-          { param: 'Mesh Discretization', val: `${nodes} nodes / ${elems} T10 (${dofs} DOFs)` },
+          { param: 'Housing Alloy', val: 'Aluminum 7075-T6 (Strength limit = 503 MPa)' },
+          { param: 'Motor Waste Heat', val: '85.0 W continuous heat on inner stator wall' },
+          { param: 'Landing Impact Load', val: '4.5 kN (about 1,000 lbs) radial bearing force' },
+          { param: 'Peak Twisting Torque', val: '120.0 N m reaction torque on stator wall' },
+          { param: 'Model Detail', val: `${nodes} nodes / ${elems} blocks (${dofs} unknowns)` },
         ]}
       />
 
-      <ReportSection number="5.3" title="Thermal Derating, Yield Margin & Bore Ovalization">
+      <ReportSection number="5.3" title="Thermal Headroom, Strength & Bearing Fit">
         <p>
-          Under continuous 85 W stator dissipation, the housing stabilizes between <strong>{tMin}</strong> and{' '}
-          <strong>{tMax}</strong>, maintaining healthy thermal headroom below typical 105 C neodymium magnet and winding
-          derating thresholds. Peak Von Mises stress reaches <strong>{maxVm}</strong> around the front bearing boss and
-          bulkhead lightening ligaments, yielding a factor of safety of <strong>{fos}</strong>.
+          With 12 outer cooling fins, the housing stays between <strong>{tMin}</strong> and <strong>{tMax}</strong>,
+          giving plenty of margin below the 105 C limit where motor magnets start losing strength. Peak structural stress
+          reaches <strong>{maxVm}</strong> near the weight-saving cutouts, maintaining a{' '}
+          <strong>{fos}x safety margin</strong>.
         </p>
         <p>
-          Diametral bearing-bore ovalization under the 4.5 kN shock load measures <strong>{ovalUm}</strong>, providing a
-          direct quantitative check against cross-roller bearing radial preload tolerances.
+          Under the full 4.5 kN impact shock, the 52 mm bearing seat goes out-of-round by <strong>{ovalUm}</strong>{' '}
+          (0.088 mm, roughly the width of a human hair), giving engineers a concrete number to check bearing clearance.
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 5.2"
-        caption="Computed robotics actuator thermal, structural, and bearing-seat KPIs."
+        caption="Summary of robot joint temperature, safety margin, and bearing roundness."
         columns={[
-          { key: 'metric', header: 'Engineering KPI' },
-          { key: 'value', header: 'CrucibleFEA Value', align: 'right', mono: true },
-          { key: 'notes', header: 'Design Check' },
+          { key: 'metric', header: 'Measurement' },
+          { key: 'value', header: 'Result', align: 'right', mono: true },
+          { key: 'notes', header: 'What It Means' },
         ]}
         rows={[
-          { metric: 'Housing Operating Temp', value: `${tMin} to ${tMax}`, notes: 'Below 105 C motor derating limit' },
-          { metric: 'Peak Von Mises Stress', value: maxVm, notes: 'Combined shock, torque, and thermal strain' },
-          { metric: 'Yield Factor of Safety', value: fos, notes: 'Relative to 7075-T6 Sy = 503 MPa' },
-          { metric: 'Bearing-Bore Ovalization', value: ovalUm, notes: 'Peak-to-valley diametral distortion at r = 26 mm' },
+          { metric: 'Operating Temperature', value: `${tMin} to ${tMax}`, notes: 'Safely below the 105 C magnet-damage limit' },
+          { metric: 'Peak Combined Stress', value: maxVm, notes: 'Heat + impact shock + twisting torque combined' },
+          { metric: 'Safety Margin (Factor of Safety)', value: `${fos}x`, notes: 'Can carry 2.56x this shock before permanent bending' },
+          { metric: 'Bearing Seat Out-of-Roundness', value: ovalUm, notes: 'Total diameter distortion under 4.5 kN shock' },
         ]}
       />
-
-      <WideBand>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <StaticFigure
-              src="./assets/images/pub/actuator_bore_ovalization.png"
-              alt="Bearing bore radial ovalization polar plot"
-              figureNumber="Figure 5.2"
-              caption="Polar radial deflection around the bearing bore showing 88.07 um peak-to-peak ovalization."
-            />
-          </div>
-          <div className="lg:col-span-7">
-            <StaticFigure
-              src="./assets/images/pub/actuator_cross_section.png"
-              alt="Mid-plane thermal and Von Mises stress cross-section"
-              figureNumber="Figure 5.3"
-              caption="Mid-plane cross-section slice showing (a) 85 W stator heat distribution and (b) combined radial + torque Von Mises stress."
-            />
-          </div>
-        </div>
-      </WideBand>
     </MonographChapter>
   );
 };

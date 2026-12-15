@@ -28,82 +28,82 @@ interface ThermalSpec {
 
 const THERMAL_CASES: Record<ThermalKey, ThermalSpec> = {
   '1d': {
-    label: '7.1 1D Conduction',
+    label: '11.1 Flat Wall Conduction',
     dataset: 'thermal_1d.json',
     staticImg: './assets/images/thermal_1d/simulations/thermal_1d_temperature.png',
-    staticCaption: 'Static Matplotlib temperature contour verifying exact linear variation between 500 K and 300 K.',
+    staticCaption: 'Temperature drops in a perfectly straight line from 500 K on the hot side to 300 K on the cool side.',
     range: '300 K to 500 K',
-    accuracy: 'Machine precision',
-    bcs: 'T(0) = 500 K, T(L) = 300 K, insulated top/bottom',
+    accuracy: 'Exact (0.00% error)',
+    bcs: 'Hot end = 500 K, cool end = 300 K, insulated sides',
     eq: String.raw`T(x) = T_0 + (T_L - T_0)\frac{x}{L}, \qquad q_x = -k\frac{dT}{dx}`,
-    eqNum: '7.1',
-    caption: 'Linear steady-state conduction reproduced exactly by Q4 bilinear elements.',
-    prose: 'Validates Fourier conductivity matrix assembly and essential temperature boundary conditions along a uniform steel slab (k = 45 W/(m K)).',
+    eqNum: '11.1',
+    caption: 'Straight-line heat flow across a uniform steel bar.',
+    prose: 'Checks basic heat conduction through a flat steel slab. Temperature drops smoothly in a straight line between the hot and cold ends, matching textbook math to machine precision.',
   },
   annular: {
-    label: '7.2 Annular Cylinder',
+    label: '11.2 Curved Pipe Wall',
     dataset: 'thermal_annular.json',
     staticImg: './assets/images/thermal_annular/simulations/thermal_annular_temperature.png',
-    staticCaption: 'Static Matplotlib radial conduction contour across the quarter-annulus mesh.',
+    staticCaption: 'Radial temperature contours across a curved quarter-pipe cross section.',
     range: '300 K to 500 K',
-    accuracy: '< 1% L2 error',
-    bcs: 'Ti(r=a) = 500 K, To(r=b) = 300 K',
+    accuracy: '< 1% difference',
+    bcs: 'Inner bore = 500 K, outer surface = 300 K',
     eq: String.raw`T(r) = T_i + (T_o - T_i)\frac{\ln(r/a)}{\ln(b/a)}`,
-    eqNum: '7.2',
-    caption: 'Axisymmetric logarithmic temperature profile solved on a curved 2D mesh.',
-    prose: 'Confirms accurate isoparametric Jacobian mapping and radial heat flux continuity on curved annular geometries (1,930 nodes).',
+    eqNum: '11.2',
+    caption: 'Logarithmic temperature curve through a curved pipe wall.',
+    prose: 'Verifies that curved building blocks compute heat flow accurately across cylindrical shapes like pipes and rocket walls.',
   },
   heat_gen: {
-    label: '7.3 Heat Generation',
+    label: '11.3 Internal Heating',
     dataset: 'thermal_heat_gen.json',
     staticImg: './assets/images/thermal_heat_gen/simulations/thermal_heat_gen_temperature.png',
-    staticCaption: 'Static Matplotlib temperature distribution under uniform internal volumetric heat generation.',
+    staticCaption: 'Temperature dome peaking in the center when heat is generated evenly throughout the block.',
     range: '0.00 to 1.638 C',
-    accuracy: '< 2% vs Fourier series',
-    bcs: 'T = 0 on all 4 walls, uniform q_dot > 0',
+    accuracy: '< 2% difference',
+    bcs: 'All 4 outer edges held at 0 C, uniform internal heat',
     eq: String.raw`-k\nabla^2 T = \dot{q}, \qquad T_{\max} = T(L/2, H/2)`,
-    eqNum: '7.3',
-    caption: 'Steady Poisson diffusion with consistent 2x2 Gauss-integrated nodal source vector.',
-    prose: 'Verifies volumetric heat source integration against the analytical 2D Fourier series peak temperature at the domain center.',
+    eqNum: '11.3',
+    caption: 'Internal volumetric heating (like electrical resistance or nuclear heating) with cooled outer edges.',
+    prose: 'Tests internal heat generation (like a warm battery cell or electronic chip) cooled on all four outer edges, matching the exact center peak temperature.',
   },
   fin: {
-    label: '7.4 Convective Fin',
+    label: '11.4 Cooling Fin',
     dataset: 'thermal_fin.json',
     staticImg: './assets/images/thermal_fin/simulations/thermal_fin_validation.png',
-    staticCaption: 'Static Matplotlib validation comparing Q4 convective fin temperature against analytical cosh(m(L-x)) decay.',
+    staticCaption: 'Cooling fin temperature curve compared against the exact textbook formula.',
     range: '300 K to 400 K',
-    accuracy: '< 3% vs cosh profile',
-    bcs: 'Base T0 = 400 K, h = 25 W/(m2 K), T_inf = 300 K',
+    accuracy: '< 3% difference',
+    bcs: 'Hot base = 400 K, air cooling = 25 W/(m2 K) at 300 K',
     eq: String.raw`\frac{T(x) - T_\infty}{T_0 - T_\infty} = \frac{\cosh(m(L - x))}{\cosh(m L)}, \qquad m = \sqrt{\frac{h P}{k A_c}}`,
-    eqNum: '7.4',
-    caption: 'Robin convective stiffness matrix and ambient load vector along cooling surfaces.',
-    prose: 'Demonstrates surface convection (Robin) boundary enforcement on an aluminum fin (k = 237 W/(m K)).',
+    eqNum: '11.4',
+    caption: 'Textbook cooling-fin temperature decay curve.',
+    prose: 'Models an aluminum cooling fin (like a CPU heatsink or robot motor fin) shedding heat into surrounding air, matching textbook math within 3%.',
   },
   composite: {
-    label: '7.5 Composite Wall',
+    label: '11.5 Two-Metal Wall',
     dataset: 'thermal_composite.json',
     staticImg: './assets/images/thermal_composite/simulations/thermal_composite_interface.png',
-    staticCaption: 'Static Matplotlib profile highlighting the piecewise-linear temperature slope discontinuity at the k1/k2 interface.',
+    staticCaption: 'Temperature bends sharply at the boundary where two metals with different heat conductivities meet.',
     range: '300 K to 500 K',
-    accuracy: '< 1% interface T',
-    bcs: 'Two-layer conductivity jump across mid-plane',
+    accuracy: '< 1% interface match',
+    bcs: 'Two bonded layers with different heat conductivities',
     eq: String.raw`q_x = -k_1 \left.\frac{\partial T}{\partial x}\right|_{x^-} = -k_2 \left.\frac{\partial T}{\partial x}\right|_{x^+}`,
-    eqNum: '7.5',
-    caption: 'Natural heat flux continuity across dissimilar thermal conductivity layers.',
-    prose: 'Validates per-element material property lookup and continuous temperature with discontinuous gradient at material interfaces.',
+    eqNum: '11.5',
+    caption: 'Heat flow stays continuous across a two-material boundary.',
+    prose: 'Verifies that when two different materials are bonded together (like copper and steel), heat flows cleanly across the seam with the expected slope change.',
   },
   stress: {
-    label: '7.6 Thermoelastic Bending',
+    label: '11.6 Heat-Driven Bending',
     dataset: 'thermal_stress.json',
     staticImg: './assets/images/thermal_stress/simulations/thermal_stress_deformation.png',
-    staticCaption: 'Static Matplotlib thermoelastic bending deformation induced by a through-thickness thermal gradient.',
+    staticCaption: 'A metal plate curling upward because its top surface is hotter than its bottom surface.',
     range: '300 K to 400 K',
     accuracy: 'Verified coupled load',
-    bcs: 'Through-thickness gradient + clamped left edge',
+    bcs: 'Hot top / cool bottom + clamped left edge',
     eq: String.raw`\mathbf{f}_{\text{th}} = \int_\Omega \mathbf{B}^T \mathbf{D}\,\boldsymbol{\varepsilon}_{\text{th}}\,d\Omega, \qquad \boldsymbol{\varepsilon}_{\text{th}} = \alpha \Delta T \begin{bmatrix}1 & 1 & 0\end{bmatrix}^T`,
-    eqNum: '7.6',
-    caption: 'Consistent nodal thermal force vector driving elastic plate bending.',
-    prose: 'Demonstrates the weakly coupled 2D thermal-to-structural pipeline. Switch between Temperature and Von Mises Stress in the interactive viewport.',
+    eqNum: '11.6',
+    caption: 'How a temperature difference creates real bending forces inside a solid.',
+    prose: 'Tests our coupled heat-to-stress pipeline: heating one side of a clamped plate makes it expand and curl upward. Switch between Temperature and Stress in the viewer.',
   },
 };
 
@@ -113,9 +113,9 @@ export const ThermalSuitePage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 07 · Thermal & Thermoelastic Verification"
-      title="Steady-State Heat Conduction & Thermal Stress Suite"
-      lead="Six analytical thermal benchmarks verifying Fourier conduction, curved isoparametric mapping, volumetric heat generation, Robin convection boundaries, multi-material interfaces, and thermoelastic coupling."
+      chapterLabel="Chapter 11 · Heat Flow Sanity Checks"
+      title="Six Textbook Heat-Transfer Benchmarks"
+      lead="Before simulating rocket chambers or satellites, we verify heat flow on six simple textbook problems: flat walls, curved pipes, internal heating, cooling fins, bonded metals, and heat-driven bending."
     >
       <EditorialTabs
         tabs={(Object.keys(THERMAL_CASES) as ThermalKey[]).map((k) => ({
@@ -135,8 +135,8 @@ export const ThermalSuitePage: React.FC = () => {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <FeaViewport
             datasetFile={spec.dataset}
-            figureNumber="Figure 7.1a"
-            caption={`Interactive thermal/structural field (${spec.range}).`}
+            figureNumber="Figure 11.1a"
+            caption={`Interactive view (${spec.range}).`}
             defaultField={active === 'stress' ? 'von_mises' : 'temperature'}
             defaultColormap="coolwarm"
             temperatureUnit={active === 'heat_gen' ? 'C' : 'K'}
@@ -145,7 +145,7 @@ export const ThermalSuitePage: React.FC = () => {
           <StaticFigure
             src={spec.staticImg}
             alt={spec.staticCaption}
-            figureNumber="Figure 7.1b"
+            figureNumber="Figure 11.1b"
             caption={spec.staticCaption}
           />
         </div>
@@ -154,8 +154,8 @@ export const ThermalSuitePage: React.FC = () => {
             <StaticFigure
               src="./assets/images/thermal_stress/simulations/thermal_stress_stress_contour.png"
               alt="Thermoelastic plate Von Mises stress contour"
-              figureNumber="Figure 7.2"
-              caption="Coupled thermoelastic Von Mises stress distribution induced by constrained thermal bending."
+              figureNumber="Figure 11.2"
+              caption="Internal stress created when the clamped left edge resists thermal curling."
             />
           </div>
         ) : (
@@ -163,20 +163,20 @@ export const ThermalSuitePage: React.FC = () => {
             <StaticFigure
               src="./assets/images/pub/thermal_suite_centerlines.png"
               alt="Analytical vs FEA centerline temperature validation across thermal suite"
-              figureNumber="Figure 7.2"
-              caption="Analytical versus CrucibleFEA Q4 centerline temperature profiles across the 1D, annular, convective fin, and composite benchmarks."
+              figureNumber="Figure 11.2"
+              caption="CrucibleFEA predictions laid directly over exact textbook curves across the flat wall, pipe, cooling fin, and two-metal tests."
             />
           </div>
         )}
       </WideBand>
 
       <BooktabsTable
-        tableNumber="Table 7.1"
-        caption="Summary of all six steady-state thermal and thermoelastic verification benchmarks."
+        tableNumber="Table 11.1"
+        caption="Summary of all six heat-transfer accuracy benchmarks."
         columns={[
-          { key: 'name', header: 'Benchmark' },
-          { key: 'bcs', header: 'Boundary Conditions' },
-          { key: 'range', header: 'T Range', align: 'right', mono: true },
+          { key: 'name', header: 'Test Case' },
+          { key: 'bcs', header: 'Setup' },
+          { key: 'range', header: 'Temperature Range', align: 'right', mono: true },
           { key: 'acc', header: 'Accuracy', align: 'right', mono: true },
         ]}
         rows={(Object.keys(THERMAL_CASES) as ThermalKey[]).map((k) => ({

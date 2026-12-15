@@ -5,7 +5,6 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
-  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -38,29 +37,27 @@ export const BipodFlexurePage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 04 · Spacecraft Opto-Mechanical Structures"
-      title="Spacecraft Star Tracker Bipod Flexure Mount"
-      lead="Monolithic Ti-6Al-4V kinematic bipod flexure evaluated across three qualification regimes: 15g/6g launch loads, 3D consistent-mass modal dynamics, and on-orbit bus thermal distortion isolation."
+      chapterLabel="Chapter 04 · Case Study 4"
+      title="Space Telescope Bipod Flexure Mount"
+      lead="How do you bolt a sensitive star tracker camera onto a spacecraft so it survives a violent 15g rocket launch, yet does not warp when the spacecraft heats up in orbit? Thin titanium blades flex just enough to absorb thermal expansion without tilting the lens."
     >
-      <ReportSection number="4.1" title="Kinematic Flexure Design & Qualification Scope">
+      <ReportSection number="4.1" title="The Spacecraft Mounting Dilemma">
         <p>
-          Precision spacecraft optical payloads such as star trackers and telescope mirrors require high structural
-          stiffness to survive launch vibrations while remaining kinematically decoupled from radial thermal expansion of
-          the aluminum spacecraft bus. Three 120-degree bipod blade pairs provide six degrees of constraint without
-          over-constraining radial bus growth.
+          An optical camera or star tracker needs two opposite things at once: it must be rock-solid during a rocket
+          launch, yet completely isolated from thermal expansion once in space. When sunlight warms an aluminum
+          spacecraft body, the metal frame expands. A rigid mount would squeeze and twist the camera, ruining its aim.
         </p>
         <p>
-          The monolithic Ti-6Al-4V mount (<code className="text-xs">bipod_flexure.geo</code>) is discretized into{' '}
-          {nodes} nodes and {elems} quadratic T10 elements ({dofs} DOFs) and qualified across three coupled loadcases:
-          combined 15g axial and 6g lateral launch inertia with a 2.5 kg payload, 3D modal frequency extraction, and a
-          +60 K aluminum bus thermal soak.
+          The solution is a three-legged titanium (Ti-6Al-4V) bipod flexure (<code className="text-xs">bipod_flexure.geo</code>,{' '}
+          {nodes} nodes, {elems} blocks, {dofs} unknowns). CrucibleFEA puts this mount through three tests: a 15g rocket
+          launch shake with a 2.5 kg camera, a 3D vibration frequency check, and a +60 K spacecraft warm-up test.
         </p>
       </ReportSection>
 
       <WideBand>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
-            Display State:
+            View Mode:
           </span>
           {modeButtons.map((btn) => {
             const active = activeMode === btn.idx;
@@ -83,99 +80,72 @@ export const BipodFlexurePage: React.FC = () => {
         <FeaViewport
           datasetFile="bipod_flexure.json"
           figureNumber="Figure 4.1"
-          caption="Interactive 3D Ti-6Al-4V bipod flexure mount. Switch between the 15g launch stress state and the first four 3D natural vibration mode shapes."
+          caption="Interactive 3D titanium bipod mount. Click the buttons above to switch between launch stress and the first four 3D vibration shapes."
           defaultField="von_mises"
           defaultColormap="turbo"
           externalModeIndex={activeMode}
         />
       </WideBand>
 
-      <ReportSection number="4.2" title="3D T10 Modal & Optical Pointing Formulations">
+      <ReportSection number="4.2" title="Testing Vibration Speed & Aiming Stability">
         <p>
-          Natural frequencies and 3D mode shapes are extracted via subspace iteration on the exact Dirichlet-eliminated
-          stiffness and consistent T10 mass matrices, integrated using 27-point Duffy Gauss-Legendre quadrature and
-          factored once with <code className="text-xs">EigenLDLTFactor</code>. Optical ring pointing tilt under thermal
-          bus expansion is quantified by least-squares plane fitting over all top-ring nodes:
+          Rocket launch providers require payload mounts to have a natural vibration speed (first frequency) well above
+          100 Hz so engine shaking does not trigger destructive resonance. CrucibleFEA solves the 3D vibration
+          eigenvalue problem to find the first six natural frequencies and then fits a flat plane to the top camera
+          ring to measure any aiming tilt under thermal expansion:
         </p>
         <MathBlock
           tex={String.raw`\mathbf{K}_{ff}\boldsymbol{\phi}_i = \omega_i^2 \mathbf{M}_{ff}\boldsymbol{\phi}_i, \qquad u_z(x, y) \approx \bar{u}_z + \theta_y x - \theta_x y, \qquad \theta_{\text{tilt}} = \sqrt{\theta_x^2 + \theta_y^2}`}
           eqNumber="4.1"
-          caption="3D generalized eigenproblem and optical mounting ring piston/tilt plane fit."
+          caption="3D vibration equation and plane-fit formula used to measure camera aiming tilt."
         />
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 4.1"
-        caption="Ti-6Al-4V material specification and spacecraft qualification loadcases."
+        caption="Titanium mount properties and spaceflight test conditions."
         columns={[
-          { key: 'param', header: 'Parameter' },
-          { key: 'val', header: 'Specification', align: 'right', mono: true },
+          { key: 'param', header: 'Setting' },
+          { key: 'val', header: 'Value', align: 'right', mono: true },
         ]}
         rows={[
-          { param: 'Titanium Alloy (Grade 5)', val: 'Ti-6Al-4V (E = 113.8 GPa, nu = 0.342, rho = 4,430 kg/m^3)' },
-          { param: 'Tensile Yield Strength (Sy)', val: '880.0 MPa' },
-          { param: 'Launch Qualification Load', val: '15g (-Z) + 6g (+X) with 2.5 kg star tracker' },
-          { param: 'On-Orbit Thermal Bus Soak', val: 'dT_bus = +60 K on Al 6061 bus (alpha = 23.0e-6 /K)' },
-          { param: 'Mesh Discretization', val: `${nodes} nodes / ${elems} T10 (${dofs} DOFs)` },
+          { param: 'Titanium Alloy', val: 'Ti-6Al-4V Grade 5 (Strength limit = 880 MPa)' },
+          { param: 'Launch Acceleration Test', val: '15g vertical + 6g sideways with 2.5 kg camera' },
+          { param: 'Orbital Warm-Up Test', val: '+60 K expansion of aluminum spacecraft body' },
+          { param: 'Model Detail', val: `${nodes} nodes / ${elems} blocks (${dofs} unknowns)` },
         ]}
       />
 
-      <ReportSection number="4.3" title="Verification Results: Stiffness, Launch & Pointing">
+      <ReportSection number="4.3" title="What the Three Tests Prove">
         <p>
-          Under 15g axial plus 6g lateral launch inertia, peak Von Mises stress in the Ti-6Al-4V blades reaches only{' '}
-          <strong>{launchVm}</strong> (factor of safety <strong>{launchFos}</strong>). The 3D modal solver captures the
-          expected degenerate lateral bending pair at <strong>{freqs[0].toFixed(2)} Hz</strong> and{' '}
-          <strong>{freqs[1].toFixed(2)} Hz</strong> (within 0.03% symmetry), well above standard 100 Hz launch-vehicle
-          fundamental frequency requirements.
+          Under 15g rocket launch forces, peak stress reaches just <strong>{launchVm}</strong>, giving a massive{' '}
+          <strong>{launchFos}x safety margin</strong>. The lowest 3D vibration frequencies appear as a symmetric pair at{' '}
+          <strong>{freqs[0].toFixed(2)} Hz</strong> and <strong>{freqs[1].toFixed(2)} Hz</strong>, more than 17 times
+          stiffer than the 100 Hz rocket launch minimum.
         </p>
         <p>
-          When the aluminum spacecraft bus expands radially by +60 K, the flexure blades absorb the mismatch cleanly at{' '}
-          <strong>{thermVm}</strong> peak stress (FoS 5.25), limiting optical ring axial piston to{' '}
-          <strong>{pistonUm}</strong> and pointing tilt error to <strong>{tiltUrad}</strong>.
+          When the aluminum spacecraft body warms up by +60 K and expands outward, the thin titanium blades flex safely
+          at <strong>{thermVm}</strong> (5.25x safety margin), keeping camera aiming tilt down to{' '}
+          <strong>{tiltUrad}</strong> (less than one-millionth of a radian, or roughly 0.00005 degrees).
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 4.2"
-        caption="Launch margin, 6-mode 3D natural frequencies, and thermal isolation KPIs."
+        caption="Summary of launch strength, vibration frequencies, and camera aiming stability."
         columns={[
-          { key: 'metric', header: 'Qualification Metric' },
-          { key: 'value', header: 'CrucibleFEA Value', align: 'right', mono: true },
-          { key: 'notes', header: 'Engineering Basis' },
+          { key: 'metric', header: 'Qualification Check' },
+          { key: 'value', header: 'Result', align: 'right', mono: true },
+          { key: 'notes', header: 'What It Means' },
         ]}
         rows={[
-          { metric: 'Launch Peak Stress / FoS', value: `${launchVm} / ${launchFos}`, notes: '15g axial + 6g lateral + 2.5 kg payload' },
-          { metric: 'Modes 1 & 2 (Lateral Bending)', value: `${freqs[0].toFixed(1)} / ${freqs[1].toFixed(1)} Hz`, notes: 'Degenerate 3-fold symmetric pair (>100 Hz req)' },
-          { metric: 'Mode 3 (Torsional / Axial)', value: `${freqs[2].toFixed(1)} Hz`, notes: 'Consistent T10 mass subspace iteration' },
-          { metric: 'Modes 4 & 5 (Second Bending)', value: `${freqs[3].toFixed(1)} / ${freqs[4].toFixed(1)} Hz`, notes: 'Higher-order blade S-bending pair' },
-          { metric: 'Optical Piston / Pointing Tilt', value: `${pistonUm} / ${tiltUrad}`, notes: '+60 K Al bus CTE mismatch isolation' },
+          { metric: 'Launch Stress / Safety Margin', value: `${launchVm} / ${launchFos}x`, notes: 'Easily survives 15g launch loads' },
+          { metric: 'Lowest Vibration Speeds (1 & 2)', value: `${freqs[0].toFixed(1)} / ${freqs[1].toFixed(1)} Hz`, notes: 'Over 17x stiffer than the 100 Hz launch cutoff' },
+          { metric: 'Mode 3 (Twisting / Axial)', value: `${freqs[2].toFixed(1)} Hz`, notes: 'Symmetric 3D vibration mode' },
+          { metric: 'Modes 4 & 5 (Higher Bending)', value: `${freqs[3].toFixed(1)} / ${freqs[4].toFixed(1)} Hz`, notes: 'Blade S-curve vibration pair' },
+          { metric: 'Camera Shift / Aiming Tilt', value: `${pistonUm} / ${tiltUrad}`, notes: 'Keeps lens aimed steady to 0.00005 degrees' },
         ]}
       />
-
-      <WideBand>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <StaticFigure
-            src="./assets/images/pub/bipod_modal_spectrum.png"
-            alt="6-mode natural frequency spectrum vs launch cutoff"
-            figureNumber="Figure 4.2"
-            caption="Six-mode natural frequency spectrum demonstrating >17x separation above the 100 Hz launch acoustic cutoff."
-          />
-          <StaticFigure
-            src="./assets/images/pub/bipod_loadcase_comparison.png"
-            alt="15g launch vs cryogenic thermal soak stress envelope"
-            figureNumber="Figure 4.3"
-            caption="Multi-load-case stress comparison against Ti-6Al-4V yield strength (880 MPa)."
-          />
-        </div>
-        <div className="pt-4">
-          <StaticFigure
-            src="./assets/images/pub/bipod_optical_pad_map.png"
-            alt="Optical mirror interface plane vertical deflection map"
-            figureNumber="Figure 4.4"
-            caption="Top mounting-pad vertical displacement map confirming uniform piston and minimal optical tilt."
-          />
-        </div>
-      </WideBand>
     </MonographChapter>
   );
 };

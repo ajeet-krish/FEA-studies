@@ -27,25 +27,24 @@ export const ModalPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 03 · Structural Dynamics"
-      title="Modal Eigenvalue Analysis"
-      lead="Extraction of natural bending frequencies and mode shapes for a slender cantilever beam using consistent Q4 mass matrices, symmetric Dirichlet elimination, and M-orthonormalized subspace iteration."
+      chapterLabel="Chapter 07 · Vibration & Resonance"
+      title="Natural Vibration & Resonance (Modal Analysis)"
+      lead="Every solid object has natural frequencies where it loves to shake, just like a guitar string or a tuning fork. If a rocket engine or drone motor shakes at that same frequency, the part can break. Here we verify how accurately CrucibleFEA predicts those vibration speeds."
     >
-      <ReportSection number="3.1" title="Free-Vibration Formulation & Subspace Iteration">
+      <ReportSection number="7.1" title="How the Simulator Finds Vibration Frequencies">
         <p>
-          Accurate modal extraction requires preserving symmetry and positive definiteness of both the stiffness and
-          mass operators on the free degrees of freedom. CrucibleFEA eliminates constrained boundary DOFs directly
-          to form reduced matrices K_ff and M_ff, avoiding the spurious artificial modes that occur when large
-          penalty stiffnesses are added alongside mass terms.
+          To predict how a beam vibrates, the simulator balances its stiffness (how hard it resists bending) against its
+          mass (how heavy it is). CrucibleFEA locks down the clamped wall nodes cleanly before computing mass and
+          stiffness, which prevents fake "ghost" vibrations from appearing in the results.
         </p>
         <MathBlock
           tex={String.raw`\mathbf{K}_{ff}\,\boldsymbol{\phi}_i = \omega_i^2\,\mathbf{M}_{ff}\,\boldsymbol{\phi}_i, \qquad f_i = \frac{\omega_i}{2\pi}`}
-          eqNumber="3.1"
-          caption="Generalized structural eigenvalue problem solved via Cholesky-shifted inverse iteration, M-orthonormalization, and Jacobi Rayleigh-Ritz projection."
+          eqNumber="7.1"
+          caption="Standard vibration equation solved for the natural frequencies (in Hz) and bending shapes of a 1-meter steel diving board."
         />
         <p>
-          Consistent mass matrices are integrated using 2x2 Gauss quadrature over a 24x2 Q4 steel cantilever
-          (L = 1.0 m, H = 0.05 m, t = 0.01 m, E = 200 GPa, rho = 7,800 kg/m^3).
+          The test model is a 1.0 m long, 50 mm tall steel beam divided into 24x2 square blocks, clamped on its left
+          end and free to swing on the right.
         </p>
       </ReportSection>
 
@@ -61,31 +60,30 @@ export const ModalPage: React.FC = () => {
       <WideBand>
         <FeaViewport
           datasetFile="modal.json"
-          figureNumber="Figure 3.1"
-          caption={`Interactive Mode ${modeIdx + 1} shape (${f[modeIdx].toFixed(2)} Hz). Press Play in the lower instrument bar to animate harmonic oscillation.`}
+          figureNumber="Figure 7.1"
+          caption={`Interactive Mode ${modeIdx + 1} bending shape (${f[modeIdx].toFixed(2)} Hz). Press Play in the bottom bar to watch the beam oscillate.`}
           defaultField={`mode_${modeIdx}` as 'mode_0' | 'mode_1' | 'mode_2'}
           defaultColormap="viridis"
           externalModeIndex={modeIdx}
         />
       </WideBand>
 
-      <ReportSection number="3.2" title="Euler-Bernoulli Comparison & Discussion">
+      <ReportSection number="7.2" title="Matching Textbook Vibration Formulas">
         <p>
-          As summarized in Table 3.1, the first three bending frequencies agree closely with continuous Euler-Bernoulli
-          beam theory, with relative errors of 1.24%, 0.58%, and 0.28% respectively. Slight stiffening relative to
-          thin-beam theory in Mode 1 reflects 2D plane-stress membrane behavior, while higher modes track analytical
-          curvature cleanly.
+          Table 7.1 compares CrucibleFEA against the classic Euler-Bernoulli textbook beam formula. Across the first
+          three bending shapes (simple flap, S-curve, and triple-wave), the simulator matches textbook math within{' '}
+          <strong>1.24%, 0.58%, and 0.28%</strong>.
         </p>
       </ReportSection>
 
       <BooktabsTable
-        tableNumber="Table 3.1"
-        caption="Natural frequencies of the steel cantilever compared with Euler-Bernoulli analytical eigenvalues."
+        tableNumber="Table 7.1"
+        caption="Predicted vibration frequencies vs. exact textbook beam theory."
         columns={[
-          { key: 'mode', header: 'Bending Mode' },
+          { key: 'mode', header: 'Vibration Shape' },
           { key: 'fea', header: 'CrucibleFEA (Hz)', align: 'right', mono: true },
-          { key: 'eb', header: 'Euler-Bernoulli (Hz)', align: 'right', mono: true },
-          { key: 'err', header: 'Relative Error', align: 'right', mono: true },
+          { key: 'eb', header: 'Textbook (Hz)', align: 'right', mono: true },
+          { key: 'err', header: 'Difference', align: 'right', mono: true },
         ]}
         rows={chartData.map((r) => ({
           mode: r.mode,
@@ -100,14 +98,14 @@ export const ModalPage: React.FC = () => {
           src="./assets/images/pub/modal_shapes_validation.png"
           alt="Normalized centerline mode shapes vs Euler-Bernoulli theory"
           figureNumber="Figure 7.2"
-          caption="(a) Normalized centerline mode shapes overlaying CrucibleFEA nodal amplitudes onto analytical Euler-Bernoulli eigenfunctions, and (b) relative frequency errors."
+          caption="Centerline vibration curves from CrucibleFEA laid directly over the exact textbook curves, plus percentage errors."
         />
         <div className="pt-4">
           <StaticFigure
             src="./assets/images/modal/simulations/modal_modes.png"
             alt="Static Matplotlib mode shapes and frequency comparison"
             figureNumber="Figure 7.3"
-            caption="Full 2D deformed mode shapes for the first three bending modes of the steel cantilever."
+            caption="Full 2D deformed shapes for the first three bending modes of the steel beam."
           />
         </div>
       </WideBand>

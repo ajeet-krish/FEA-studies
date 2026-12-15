@@ -21,26 +21,26 @@ interface MatrixItem {
 }
 
 const ALL_BENCHMARKS: MatrixItem[] = [
-  { id: 'patch', name: 'Patch Test (Constant Stress)', category: '2D Structural', element: 'Q4', metric: 'Exact 200 MPa (0% err)', dataset: 'patch.json' },
-  { id: 'michell', name: '3-Bar Michell Truss', category: '2D Truss', element: 'Bar2', metric: 'Exact nodal displacement', dataset: 'michell.json' },
-  { id: 'cantilever', name: 'Cantilever Beam (32x8)', category: '2D Structural', element: 'Q8', metric: '0.139 mm (< 1% vs E-B)', dataset: 'cantilever_32.json' },
-  { id: 'cook', name: "Cook's Skewed Membrane", category: '2D Structural', element: 'Q8', metric: '13.68 mm reference match', dataset: 'cook_32.json' },
-  { id: 'plate_hole', name: 'Plate with Circular Hole', category: '2D Structural', element: 'Q8 / ZZ', metric: 'Kirsch SCF Kt = 3.00', dataset: 'plate_hole.json' },
-  { id: 'lbracket', name: 'L-Bracket Re-entrant Corner', category: '2D Structural', element: 'Q4', metric: 'Corner singularity captured', dataset: 'lbracket.json' },
-  { id: 'thermal_cyl', name: '2D Thick Cylinder (Lame)', category: 'Thermoelastic', element: 'Q4', metric: 'Hoop + thermal validated', dataset: 'thermal_cylinder.json' },
-  { id: 'cantilever_3d', name: '3D Cantilever Beam', category: '3D Hex', element: 'H8', metric: '0.174 mm (< 2% vs E-B)', dataset: 'cantilever_3d.json' },
-  { id: 'plate_hole_3d', name: '3D Plate with Hole', category: '3D Hex', element: 'H8', metric: '3D SCF captured', dataset: 'plate_hole_3d.json' },
-  { id: 'lame_3d', name: '3D Lame Thick Cylinder', category: '3D Hex', element: 'H8', metric: '< 3% vs Lame exact', dataset: 'lame_3d.json' },
-  { id: 'lug_bracket', name: '3D Aerospace Lug Bracket', category: 'Flagship 3D', element: 'T10', metric: 'FoS 5.87 / Ktn 2.38', dataset: 'lug_bracket.json' },
-  { id: 'nozzle', name: '3D Rocket Chamber', category: 'Flagship 3D', element: 'T10', metric: '0.037% T / 0.58% Hoop L2', dataset: 'nozzle_thermoelastic.json' },
-  { id: 'modal', name: 'Cantilever Modal Modes 1 to 3', category: 'Dynamics', element: 'Q4', metric: '0.28% to 1.24% vs E-B', dataset: 'modal.json' },
-  { id: 'nonlinear', name: 'Total Lagrangian Cantilever', category: 'Nonlinear', element: 'Q4', metric: '-27.0 mm foreshortening', dataset: 'nonlinear.json' },
-  { id: 'contact', name: 'Frictionless Crowned Contact', category: 'Contact', element: 'Q4', metric: '1.5e-12% equilibrium err', dataset: 'contact.json' },
-  { id: 't_1d', name: '1D Steady Heat Conduction', category: 'Thermal 2D', element: 'Q4', metric: 'Exact linear T(x)', dataset: 'thermal_1d.json' },
-  { id: 't_annular', name: 'Annular Cylinder Conduction', category: 'Thermal 2D', element: 'Q4', metric: '< 1% vs log T(r)', dataset: 'thermal_annular.json' },
-  { id: 't_heatgen', name: 'Volumetric Heat Generation', category: 'Thermal 2D', element: 'Q4', metric: '< 2% vs Fourier series', dataset: 'thermal_heat_gen.json' },
-  { id: 't_fin', name: 'Convective Cooling Fin', category: 'Thermal 2D', element: 'Q4', metric: '< 3% vs cosh profile', dataset: 'thermal_fin.json' },
-  { id: 't_comp', name: 'Multi-Material & Thermal Stress', category: 'Thermal 2D', element: 'Q4', metric: '< 1% interface continuity', dataset: 'thermal_stress.json' },
+  { id: 'patch', name: 'Uniform Stretch Check (Patch Test)', category: '2D Structural', element: 'Q4', metric: 'Exact 200 MPa (0% err)', dataset: 'patch.json' },
+  { id: 'michell', name: '3-Bar Truss', category: '2D Truss', element: 'Bar2', metric: 'Exact nodal deflection', dataset: 'michell.json' },
+  { id: 'cantilever', name: 'Bending Beam (32x8)', category: '2D Structural', element: 'Q8', metric: '0.139 mm (< 1% error)', dataset: 'cantilever_32.json' },
+  { id: 'cook', name: "Cook's Tapered Plate", category: '2D Structural', element: 'Q8', metric: '13.68 mm reference match', dataset: 'cook_32.json' },
+  { id: 'plate_hole', name: 'Plate with Circular Hole', category: '2D Structural', element: 'Q8 / ZZ', metric: '3.00x stress spike', dataset: 'plate_hole.json' },
+  { id: 'lbracket', name: 'L-Bracket Sharp Corner', category: '2D Structural', element: 'Q4', metric: 'Corner stress peak captured', dataset: 'lbracket.json' },
+  { id: 'thermal_cyl', name: '2D Thick Pipe (Heat + Pressure)', category: 'Thermoelastic', element: 'Q4', metric: 'Hoop + thermal validated', dataset: 'thermal_cylinder.json' },
+  { id: 'cantilever_3d', name: '3D Bending Beam', category: '3D Brick', element: 'H8', metric: '0.174 mm (< 2% error)', dataset: 'cantilever_3d.json' },
+  { id: 'plate_hole_3d', name: '3D Plate with Hole', category: '3D Brick', element: 'H8', metric: '3D stress spike captured', dataset: 'plate_hole_3d.json' },
+  { id: 'lame_3d', name: '3D Thick Pipe Wall', category: '3D Brick', element: 'H8', metric: '< 3% vs exact formula', dataset: 'lame_3d.json' },
+  { id: 'lug_bracket', name: 'Aircraft Attachment Bracket', category: 'Case Study', element: 'T10', metric: 'FoS 5.87x / Ktn 2.38x', dataset: 'lug_bracket.json' },
+  { id: 'nozzle', name: 'Rocket Chamber Wall', category: 'Case Study', element: 'T10', metric: '0.037% Temp / 0.58% Stress err', dataset: 'nozzle_thermoelastic.json' },
+  { id: 'modal', name: 'Beam Vibration Modes 1 to 3', category: 'Vibration', element: 'Q4', metric: '0.28% to 1.24% error', dataset: 'modal.json' },
+  { id: 'nonlinear', name: 'Large-Deflection Beam', category: 'Nonlinear', element: 'Q4', metric: '-27.0 mm inward tip pull', dataset: 'nonlinear.json' },
+  { id: 'contact', name: 'Touching Aluminum Block', category: 'Contact', element: 'Q4', metric: '1.5e-12% force balance err', dataset: 'contact.json' },
+  { id: 't_1d', name: 'Flat Wall Heat Conduction', category: 'Thermal 2D', element: 'Q4', metric: 'Exact straight-line T(x)', dataset: 'thermal_1d.json' },
+  { id: 't_annular', name: 'Curved Pipe Heat Conduction', category: 'Thermal 2D', element: 'Q4', metric: '< 1% vs exact curve', dataset: 'thermal_annular.json' },
+  { id: 't_heatgen', name: 'Internal Heat Generation', category: 'Thermal 2D', element: 'Q4', metric: '< 2% vs exact peak', dataset: 'thermal_heat_gen.json' },
+  { id: 't_fin', name: 'Air-Cooled Fin', category: 'Thermal 2D', element: 'Q4', metric: '< 3% vs exact curve', dataset: 'thermal_fin.json' },
+  { id: 't_comp', name: 'Two-Metal & Thermal Bending', category: 'Thermal 2D', element: 'Q4', metric: '< 1% seam continuity', dataset: 'thermal_stress.json' },
 ];
 
 export const VerificationScalingPage: React.FC = () => {
@@ -59,17 +59,16 @@ export const VerificationScalingPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 08 · Verification, Scaling & Theory"
-      title="V&V Matrix, Solver Scaling & Formulations"
-      lead="Consolidated verification matrix covering all 20 solver benchmarks, measured 3D solver scaling between Eigen SimplicialLDLT and OpenMP Jacobi-PCG, and core finite element equations."
+      chapterLabel="Chapter 12 · Complete Report Card"
+      title="20-Test Report Card, Solver Speed & Core Math"
+      lead="All 20 accuracy benchmarks in one place, a speed comparison between our direct and multi-core solvers on large 3D models, and the core equations behind CrucibleFEA."
     >
-      <ReportSection number="8.1" title="3D Solver Scaling: Direct LDLT vs OpenMP PCG">
+      <ReportSection number="12.1" title="How Fast Does the Solver Scale?">
         <p>
-          As 3D meshes grow past several thousand degrees of freedom, direct sparse Cholesky fill-in scales
-          superlinearly in both memory and factorization time. Benchmarking 3D H8 hexahedral blocks from 243 DOFs up
-          to 12,177 DOFs shows that OpenMP-parallelized Jacobi-preconditioned Conjugate Gradient overtakes direct
-          LDLT cleanly on larger 3D systems, solving 12,177 DOFs in 270 ms compared to 1,302 ms for direct LDLT
-          (a 4.8x speedup).
+          As 3D models grow from hundreds to tens of thousands of unknowns, a direct equation solver slows down
+          rapidly because of memory fill-in. On 3D brick meshes up to 12,177 unknowns, CrucibleFEA's multi-core
+          iterative solver (OpenMP PCG) scales nearly linearly and runs <strong>4.8x faster</strong> than the direct
+          solver (270 ms vs. 1,302 ms).
         </p>
       </ReportSection>
 
@@ -79,13 +78,13 @@ export const VerificationScalingPage: React.FC = () => {
             src="./assets/images/pub/scaling_loglog_speedup.png"
             alt="Log-log solver complexity scaling and OpenMP PCG speedup"
             figureNumber="Figure 12.1a"
-            caption="(a) Log-log solve time scaling with empirical complexity exponents and (b) OpenMP PCG speedup ratio over direct LDLT."
+            caption="Solve time vs. model size and speedup of the multi-core iterative solver over the direct solver."
           />
           <StaticFigure
             src="./assets/images/pub/vv_master_scorecard.png"
             alt="CrucibleFEA master verification accuracy scorecard"
             figureNumber="Figure 12.1b"
-            caption="Master verification error summary (log scale) across analytical, conservation, and modal benchmarks against 5% engineering tolerance."
+            caption="Accuracy report card across textbook, conservation, and vibration tests (all well under the 5% engineering target)."
           />
         </div>
       </WideBand>
@@ -93,14 +92,14 @@ export const VerificationScalingPage: React.FC = () => {
       {scalingCases.length > 0 && (
         <BooktabsTable
           wide
-          tableNumber="Table 8.1"
-          caption="Measured 3D H8 solver timings for Eigen SimplicialLDLT and OpenMP Jacobi-PCG."
+          tableNumber="Table 12.1"
+          caption="Measured 3D solver speed: direct matrix solver vs. multi-core iterative solver."
           columns={[
-            { key: 'mesh', header: 'Mesh', mono: true },
-            { key: 'dofs', header: 'DOFs', align: 'right', mono: true },
-            { key: 'ldlt', header: 'LDLT Solve (ms)', align: 'right', mono: true },
-            { key: 'cg', header: 'OpenMP PCG (ms)', align: 'right', mono: true },
-            { key: 'iters', header: 'CG Iters', align: 'right', mono: true },
+            { key: 'mesh', header: 'Mesh Grid', mono: true },
+            { key: 'dofs', header: 'Unknowns', align: 'right', mono: true },
+            { key: 'ldlt', header: 'Direct Solver (ms)', align: 'right', mono: true },
+            { key: 'cg', header: 'Multi-Core PCG (ms)', align: 'right', mono: true },
+            { key: 'iters', header: 'PCG Steps', align: 'right', mono: true },
           ]}
           rows={scalingCases.map((c) => ({
             mesh: `${c.nx}x${c.ny}x${c.nz}`,
@@ -112,24 +111,24 @@ export const VerificationScalingPage: React.FC = () => {
         />
       )}
 
-      <ReportSection number="8.2" title="Complete 20-Benchmark Verification Matrix">
+      <ReportSection number="12.2" title="Complete 20-Benchmark Scorecard">
         <p>
-          Table 8.2 lists all 20 verification cases across 2D, 3D, thermal, modal, nonlinear, and contact physics,
-          backed by 74 passing Google Test unit and integration checks. Selecting Inspect on any row opens the live
-          Drafting-Frame WebGL viewer for that dataset.
+          Table 12.2 lists all 20 verification benchmarks across 2D, 3D, heat, vibration, large bending, and contact
+          physics, backed by 77 automated Google Tests. Click Inspect on any row to open that model in the live 3D
+          viewer.
         </p>
       </ReportSection>
 
       <BooktabsTable
         wide
-        tableNumber="Table 8.2"
-        caption="Master verification matrix across all 20 CrucibleFEA benchmarks."
+        tableNumber="Table 12.2"
+        caption="Complete accuracy scorecard across all 20 CrucibleFEA benchmarks."
         columns={[
-          { key: 'name', header: 'Benchmark Case' },
-          { key: 'category', header: 'Domain' },
-          { key: 'element', header: 'Element', mono: true },
+          { key: 'name', header: 'Test Case' },
+          { key: 'category', header: 'Physics Area' },
+          { key: 'element', header: 'Block Type', mono: true },
           { key: 'metric', header: 'Verified Result', mono: true },
-          { key: 'action', header: 'Viewport', align: 'right' },
+          { key: 'action', header: '3D View', align: 'right' },
         ]}
         rows={ALL_BENCHMARKS.map((item) => ({
           name: <span className="font-medium text-[var(--ink-primary)]">{item.name}</span>,
@@ -149,20 +148,21 @@ export const VerificationScalingPage: React.FC = () => {
         }))}
       />
 
-      <ReportSection number="8.3" title="Core Finite Element Formulations">
+      <ReportSection number="12.3" title="Core Equations Behind the Solver">
         <p>
-          Element stiffness matrices are evaluated via Gauss quadrature in natural coordinates and transformed via
-          isoparametric Jacobians before CSR assembly and symmetric Dirichlet elimination:
+          For readers who want to see the underlying math, every virtual block's stiffness is integrated numerically
+          before solving the global force-balance system and computing Von Mises stress (the combined stress used to
+          predict metal bending):
         </p>
         <MathBlock
           tex={String.raw`\mathbf{K}^e = \int_{\Omega_e} \mathbf{B}^T \mathbf{D}\,\mathbf{B}\,d\Omega \approx \sum_{q=1}^{n_q} w_q\,\mathbf{B}(\boldsymbol{\xi}_q)^T \mathbf{D}\,\mathbf{B}(\boldsymbol{\xi}_q)\,|\det \mathbf{J}(\boldsymbol{\xi}_q)|`}
-          eqNumber="8.1"
-          caption="Isoparametric element stiffness integration across 2D (Q4/Q8) and 3D (H8/T4/T10) elements."
+          eqNumber="12.1"
+          caption="Block stiffness integration across 2D and 3D building blocks."
         />
         <MathBlock
           tex={String.raw`\mathbf{K}_{ff}\,\mathbf{u}_f = \mathbf{f}_f - \mathbf{K}_{fc}\,\bar{\mathbf{u}}_c, \qquad \sigma_{\text{vM}} = \sqrt{\frac{1}{2}\left[(\sigma_1-\sigma_2)^2 + (\sigma_2-\sigma_3)^2 + (\sigma_3-\sigma_1)^2\right]}`}
-          eqNumber="8.2"
-          caption="Symmetric Dirichlet elimination preserving positive definiteness and 3D Von Mises yield invariant."
+          eqNumber="12.2"
+          caption="Solving for unknown displacements and combining 3D stresses into a single Von Mises yield check."
         />
       </ReportSection>
 

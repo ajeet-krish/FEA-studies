@@ -5,47 +5,50 @@
 [![Tests](https://img.shields.io/badge/Tests-77-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Interactive Technical Monograph and WebGL Viewer: [https://ajeet-krish.github.io/Crucible-FEA/](https://ajeet-krish.github.io/Crucible-FEA/)
-Source Repository: [https://github.com/ajeet-krish/Crucible-FEA](https://github.com/ajeet-krish/Crucible-FEA)
+Interactive Project Website: [https://ajeet-krish.github.io/Crucible-FEA/](https://ajeet-krish.github.io/Crucible-FEA/)
 
-## Abstract
+## What Is CrucibleFEA?
 
-CrucibleFEA is a first-principles C++20 finite element engine built to expose and verify every stage of computational solid mechanics and heat transfer: isoparametric 2D/3D element formulation, OpenCASCADE parametric CAD ingestion via Gmsh v4.1, sparse COO-to-CSR assembly, symmetric Dirichlet elimination, direct sparse `SimplicialLDLT` and OpenMP-parallelized Preconditioned Conjugate Gradient (PCG) solvers, coupled thermoelasticity, nonlinear Stefan-Boltzmann radiation, consistent-mass modal subspace iteration, Total Lagrangian finite strain, and active-set contact.
+Before aerospace, space, or robotics teams build physical hardware, they run computer simulations to make sure parts will not bend, crack, overheat, or shake apart. **Finite Element Analysis (FEA)** does this by dividing a 3D CAD part into thousands of tiny virtual building blocks (elements) and solving physics equations across all of them at once.
 
-The project pairs six three-dimensional aerospace and robotics case studies with a 20-benchmark Verification and Validation (V&V) suite backed by 77 automated Google Tests. Every study in this repository and on the companion web monograph is documented using ASME V&V 10 / NASA-STD-7009 reporting practices: Stress Classification Lines (SCL), through-wall stress linearization, 2D cross-section slices, energy conservation checks, and analytical convergence plots.
+**CrucibleFEA** is a 2D and 3D physics simulator written from scratch in C++20. Instead of relying on a commercial black-box tool, this project implements the full simulation pipeline directly: importing 3D CAD shapes, simulating mechanical forces, extreme heat, deep-space radiation, and natural vibration, and exporting interactive 3D visualizations for the web.
+
+To prove the math is trustworthy, the solver is tested against **20 textbook and analytical benchmarks** and **77 automated unit tests**, then applied to **six real-world 3D aerospace, spacecraft, and robotics hardware studies**.
 
 ## Contents
 
-1. [3D Aerospace & Robotics Case Studies](#3d-aerospace--robotics-case-studies)
-   - [1. 7075-T6 Aerospace Clevis Lug Bracket](#1-7075-t6-aerospace-clevis-lug-bracket)
-   - [2. Inconel 718 Rocket Chamber Thermoelasticity](#2-inconel-718-rocket-chamber-thermoelasticity)
-   - [3. Regeneratively Cooled Rocket Thrust Chamber](#3-regeneratively-cooled-rocket-thrust-chamber)
-   - [4. Space Telescope Ti-6Al-4V Bipod Flexure](#4-space-telescope-ti-6al-4v-bipod-flexure)
-   - [5. Robotics Actuator Housing](#5-robotics-actuator-housing)
-   - [6. CubeSat Bimetallic Vacuum Radiator](#6-cubesat-bimetallic-vacuum-radiator)
-2. [How CrucibleFEA Works & Verification Architecture](#how-cruciblefea-works--verification-architecture)
-   - [Element Library & Shear Locking Mitigation](#element-library--shear-locking-mitigation)
-   - [Sparse Assembly, Elimination & Solver Scaling](#sparse-assembly-elimination--solver-scaling)
-   - [Thermal Conduction & Nonlinear Radiation](#thermal-conduction--nonlinear-radiation)
-   - [Modal Dynamics, Geometric Nonlinearity & Contact](#modal-dynamics-geometric-nonlinearity--contact)
-   - [Master Verification Scorecard](#master-verification-scorecard)
+1. [Aerospace, Space & Robotics Case Studies](#aerospace-space--robotics-case-studies)
+   - [1. Aircraft Attachment Bracket (Lug Bracket)](#1-aircraft-attachment-bracket-lug-bracket)
+   - [2. Rocket Engine Chamber Wall (Thermal + Pressure)](#2-rocket-engine-chamber-wall-thermal--pressure)
+   - [3. Actively Cooled Rocket Thrust Chamber](#3-actively-cooled-rocket-thrust-chamber)
+   - [4. Space Telescope Mount (Launch, Vibration & Heat Isolation)](#4-space-telescope-mount-launch-vibration--heat-isolation)
+   - [5. Humanoid Robot Joint Housing](#5-humanoid-robot-joint-housing)
+   - [6. CubeSat Spacecraft Vacuum Cooler](#6-cubesat-spacecraft-vacuum-cooler)
+2. [How CrucibleFEA Works & Accuracy Checks](#how-cruciblefea-works--accuracy-checks)
+   - [Virtual Building Blocks & Avoiding Stiffness Errors](#virtual-building-blocks--avoiding-stiffness-errors)
+   - [Fast Solvers for Large 3D Parts](#fast-solvers-for-large-3d-parts)
+   - [Heat Flow & Deep-Space Cooling](#heat-flow--deep-space-cooling)
+   - [Vibration, Heavy Bending & Touching Parts](#vibration-heavy-bending--touching-parts)
+   - [Master Accuracy Scorecard](#master-accuracy-scorecard)
 3. [Repository Structure](#repository-structure)
 4. [Build & Execution](#build--execution)
 5. [References & License](#references--license)
 
-## 3D Aerospace & Robotics Case Studies
+## Aerospace, Space & Robotics Case Studies
 
-All six flagship studies use parametric OpenCASCADE CAD (`cad/*.geo` / `cad/*.step`) meshed with second-order 10-node curved tetrahedra (`T10`) in Gmsh v4.1, solved in C++20, and postprocessed into 300-DPI publication figures and VTK `.vtu` / WebGL datasets.
+All six hardware studies start from parametric 3D CAD models (`cad/*.geo` / `cad/*.step`), are divided into curved 10-node tetrahedral blocks (`T10`) for high accuracy, solved in C++20, and exported as 300-DPI charts and interactive 3D web models.
 
-### 1. 7075-T6 Aerospace Clevis Lug Bracket
+### 1. Aircraft Attachment Bracket (Lug Bracket)
 
-A structural attachment lug (Aluminum 7075-T6, $E = 71.7\text{ GPa}$, $S_y = 503\text{ MPa}$) clamped at the base flange and loaded over the upper 180-degree pin bore by a 15.0 kN distributed cosine bearing pressure integrated over curved `T6` surface triangles (2,888 nodes, 1,452 `T10` elements, 8,664 DOFs).
+**What it is:** A heavy-duty aluminum bracket (7075-T6, an aerospace alloy) used to connect structural beams with a steel pin.
+**The test:** The base is bolted down while a **15.0 kN** pull (about **3,370 lbs**, or the weight of a compact car) is spread smoothly across the upper half of the pin hole.
+**Why it matters:** Sharp corners and circular holes concentrate force, just like tearing a sheet of paper from a small notch. The simulation finds the exact peak stress around the hole so engineers know how much margin remains before the metal permanently bends.
 
-| Response Metric | CrucibleFEA Value | Engineering Basis |
+| Result | CrucibleFEA Value | What It Means in Plain English |
 | - | -: | - |
-| Peak Von Mises Stress | 85.64 MPa | Symmetric transverse bore shoulders |
-| Net Stress Concentration ($K_{tn}$) | 2.38 | Peak bore stress / nominal net-section tension |
-| Yield Factor of Safety (FoS) | 5.87 | Relative to 7075-T6 $S_y = 503\text{ MPa}$ |
+| Peak Stress (Von Mises) | 85.64 MPa | Highest combined stress at the left and right sides of the pin hole |
+| Stress Concentration ($K_{tn}$) | 2.38x | Stress at the hole edge is 2.38 times higher than the average stress across the metal |
+| Safety Margin (Factor of Safety) | 5.87x | The bracket can carry nearly 6 times this load before permanently bending |
 
 ![Lug Bracket Von Mises Stress](docs/assets/images/lug_bracket/simulations/lug_bracket_stress.png)
 
@@ -53,30 +56,34 @@ A structural attachment lug (Aluminum 7075-T6, $E = 71.7\text{ GPa}$, $S_y = 503
 
 ![Net-Section Ligament Stress Classification Line](docs/assets/images/pub/lug_ligament_scl.png)
 
-### 2. Inconel 718 Rocket Chamber Thermoelasticity
+### 2. Rocket Engine Chamber Wall (Thermal + Pressure)
 
-Weakly coupled 3D steady-state thermal conduction and internal combustion pressure on an Inconel 718 cylindrical chamber section ($r_i = 50\text{ mm}$, $r_o = 62\text{ mm}$, $T_i = 900\text{ K}$, $T_o = 350\text{ K}$, $p_i = 20\text{ MPa}$; 3,647 nodes, 1,930 `T10` elements, 10,941 DOFs), validated directly against the closed-form Lame pressure and Timoshenko-Goodier thermoelastic solutions.
+**What it is:** A thick-walled cylindrical section of a rocket engine combustion chamber made of Inconel 718 (a heat-resistant nickel superalloy).
+**The test:** The inner wall is heated to **900 K** (627 C, glowing hot) while the outer wall stays at **350 K** (77 C), combined with **20 MPa** of internal combustion pressure (about 200 times atmospheric pressure).
+**Why it matters:** Heat makes metal expand. Because the cool outer wall holds back the hotter inner wall, the inner surface gets squeezed intensely while the outer surface gets stretched. This model is simple enough to have an exact textbook formula, making it a critical accuracy check for our 3D solver.
 
-| Verification Quantity | Measured Result | Analytical Basis |
+| Accuracy Check | Measured Difference | What It Means in Plain English |
 | - | -: | - |
-| Max Radial Temperature Error | 0.037% | Exact logarithmic wall conduction $T(r)$ |
-| Hoop Stress $L_2$ Error | 0.58% | Lame + Timoshenko-Goodier superposition |
-| Peak Von Mises Stress | 1,389.5 MPa | Inner hot-wall compressive hoop state |
+| Temperature Profile Error | 0.037% | Matches the exact textbook heat curve through the wall to within 0.04% |
+| Hoop Stress Error | 0.58% | Matches the combined pressure + heat stress textbook formula within 0.6% |
+| Peak Combined Stress | 1,389.5 MPa | Extreme thermal squeezing on the hot inner wall |
 
 ![Nozzle Thermoelastic 3-Panel Validation](docs/assets/images/pub/nozzle_validation_3panel.png)
 
 ![Nozzle Through-Wall ASME Stress Linearization](docs/assets/images/pub/nozzle_stress_linearization.png)
 
-### 3. Regeneratively Cooled Rocket Thrust Chamber
+### 3. Actively Cooled Rocket Thrust Chamber
 
-A bimetallic 90-degree periodic sector combining a high-conductivity CuCrZr inner liner ($k = 320\text{ W/(m K)}$) with an Inconel 718 structural closeout jacket ($k = 11.4\text{ W/(m K)}$) and six internal cryogenic cooling channels (10,302 nodes, 5,709 `T10` elements, 30,906 DOFs). Robin convection is integrated on both the hot-gas wall ($h_g = 12\text{ kW/(m}^2\text{ K)}$, $T_{\text{aw}} = 2,600\text{ K}$) and the coolant channels ($h_c = 65\text{ kW/(m}^2\text{ K)}$, $T_c = 120\text{ K}$), coupled with 10 MPa chamber pressure and 15 MPa coolant pressure.
+**What it is:** A two-metal rocket engine wall with six built-in cooling channels. A copper alloy inner liner (CuCrZr) pulls heat away fast, while an outer nickel jacket (Inconel 718) holds the pressure.
+**The test:** Superheated combustion gas (**2,600 K**) heats the inside while freezing liquid fuel (**120 K**, -153 C) rushes through the internal channels under **15 MPa** of coolant pressure and **10 MPa** of chamber pressure.
+**Why it matters:** Without active cooling, a rocket engine melts in seconds. This two-material simulation tracks how well the cooling channels keep the copper below its softening point and checks that the outer jacket stays safely intact.
 
-| Engineering KPI | CrucibleFEA Value | Physical Interpretation |
+| Result | CrucibleFEA Value | What It Means in Plain English |
 | - | -: | - |
-| Hot-Gas Heat Input / Balance Error | 36.12 kW / 4.0e-14% | Exact global convective energy conservation |
-| Peak Liner / Jacket Temperature | 751.6 K / 521.5 K | CuCrZr liner safely below softening limit |
-| CuCrZr Liner Peak Von Mises | 849.0 MPa | Hot-gas rib thermal compression (LCF zone) |
-| Inconel 718 Jacket Peak / FoS | 817.4 MPa / 1.27 | Closeout jacket remains elastic ($S_y = 1,035\text{ MPa}$) |
+| Heat Input / Energy Balance Error | 36.12 kW / 4.0e-14% | 100% of the heat entering from combustion is accounted for leaving into the coolant |
+| Peak Copper / Jacket Temperature | 751.6 K / 521.5 K | Cooling keeps the copper liner safely below its melting and softening limits |
+| Copper Liner Peak Stress | 849.0 MPa | High thermal squeezing in the thin ribs between coolant channels |
+| Nickel Jacket Peak Stress / Safety Margin | 817.4 MPa / 1.27x | Outer structural shell remains elastic with positive margin |
 
 ![Regen Chamber Mid-Plane Thermal and Von Mises Cross Section](docs/assets/images/pub/regen_cross_section.png)
 
@@ -84,16 +91,18 @@ A bimetallic 90-degree periodic sector combining a high-conductivity CuCrZr inne
 
 ![Regen Chamber Margin and Energy Balance](docs/assets/images/pub/regen_margin_balance.png)
 
-### 4. Space Telescope Ti-6Al-4V Bipod Flexure
+### 4. Space Telescope Mount (Launch, Vibration & Heat Isolation)
 
-A three-blade kinematic optical mount (Ti-6Al-4V Grade 5, $E = 113.8\text{ GPa}$, $S_y = 880\text{ MPa}$; 12,892 nodes, 6,175 `T10` elements, 38,676 DOFs) evaluated across three qualification regimes: 15g axial + 6g lateral launch inertia with a 2.5 kg payload, 3D consistent-mass modal subspace iteration (27-point Duffy quadrature), and +60 K aluminum spacecraft bus thermal soak isolation.
+**What it is:** A precision titanium (Ti-6Al-4V) three-legged flexure mount that holds a star tracker or space telescope camera onto a spacecraft.
+**The test:** Evaluated across three spaceflight hurdles: (1) surviving **15g** rocket launch acceleration with a 2.5 kg camera, (2) checking its natural vibration speeds so rocket shaking does not resonate with it, and (3) warming the aluminum spacecraft body by **+60 K** to see if the mount twists the camera's aim.
+**Why it matters:** If a spacecraft body warms up in sunlight and expands, a rigid mount would bend the telescope and ruin its aim. Thin titanium blades flex just enough to absorb that expansion while staying stiff enough to survive launch.
 
-| Qualification Metric | CrucibleFEA Value | Engineering Basis |
+| Qualification Check | CrucibleFEA Value | What It Means in Plain English |
 | - | -: | - |
-| Launch Peak Stress / FoS | 8.25 MPa / 106.7 | 15g axial + 6g lateral + 2.5 kg star tracker |
-| Modes 1 & 2 (Lateral Bending) | 1,709.9 / 1,710.4 Hz | Degenerate symmetric pair (>17x above 100 Hz cutoff) |
-| Thermal Bus Isolation Stress | 167.7 MPa | +60 K Al 6061 bus CTE mismatch (FoS 5.25) |
-| Optical Piston / Pointing Tilt | -12.09 um / 0.82 urad | Least-squares plane fit over top mirror pads |
+| Launch Stress / Safety Margin | 8.25 MPa / 106.7x | Easily survives 15g rocket launch loads with massive margin |
+| Lowest Vibration Speeds (Modes 1 & 2) | 1,709.9 / 1,710.4 Hz | Over 17x stiffer than the 100 Hz minimum required by rocket launch providers |
+| Thermal Isolation Stress | 167.7 MPa | Flexure blades absorb spacecraft expansion safely (5.25x margin) |
+| Camera Shift / Aiming Tilt | -12.09 um / 0.82 urad | Keeps the camera aimed steady to under one-millionth of a radian (about 0.00005 degrees) |
 
 ![Bipod Flexure 6-Mode Natural Frequency Spectrum](docs/assets/images/pub/bipod_modal_spectrum.png)
 
@@ -101,70 +110,72 @@ A three-blade kinematic optical mount (Ti-6Al-4V Grade 5, $E = 113.8\text{ GPa}$
 
 ![Bipod Flexure Optical Pad Vertical Deflection Map](docs/assets/images/pub/bipod_optical_pad_map.png)
 
-### 5. Robotics Actuator Housing
+### 5. Humanoid Robot Joint Housing
 
-A weight-relieved 7075-T6 harmonic-drive actuator housing (30,019 nodes, 16,046 `T10` elements, 90,057 DOFs) analyzed under coupled 85 W stator heat dissipation (finned natural convection + mounting-flange heat sink), 4.5 kN cosine radial bearing shock load, and 120 N m reaction torque shear traction.
+**What it is:** A lightweight, finned aluminum (7075-T6) outer shell for a humanoid or quadruped robot's hip/knee actuator (motor + gearbox + bearing).
+**The test:** Combines **85 W** of continuous electric motor heat with a **4.5 kN** impact shock (about 1,000 lbs of landing force) on the bearing seat and **120 N m** of twisting torque.
+**Why it matters:** High-performance robot joints fail in two hidden ways: overheating demagnetizes the motor, and heavy impacts squeeze the circular bearing seat out-of-round ("ovalization"), causing the joint to bind or wear out early.
 
-| Engineering KPI | CrucibleFEA Value | Design Check |
+| Result | CrucibleFEA Value | What It Means in Plain English |
 | - | -: | - |
-| Housing Operating Temperature | 74.2 C to 77.0 C | Safe margin below 105 C magnet derating |
-| Peak Von Mises Stress / FoS | 196.3 MPa / 2.56 | Combined shock, torque, and thermal strain |
-| Bearing-Bore Ovalization | 88.07 um | Peak-to-valley diametral distortion at $r = 26\text{ mm}$ |
+| Operating Temperature | 74.2 C to 77.0 C | Cooling fins keep the motor well below the 105 C magnet-damage limit |
+| Peak Stress / Safety Margin | 196.3 MPa / 2.56x | Survives combined heat, shock, and twisting torque with 2.56x margin |
+| Bearing Seat Out-of-Roundness | 88.07 um | Bearing bore stays circular within 0.088 mm (about the thickness of a human hair) |
 
 ![Actuator Bearing Bore Radial Ovalization Polar Plot](docs/assets/images/pub/actuator_bore_ovalization.png)
 
 ![Actuator Mid-Plane Thermal and Stress Cross Section](docs/assets/images/pub/actuator_cross_section.png)
 
-### 6. CubeSat Bimetallic Vacuum Radiator
+### 6. CubeSat Spacecraft Vacuum Cooler
 
-A 2U spacecraft avionics radiator combining an Al 6061-T6 chassis with an embedded C11000 Copper heat spreader (24,641 nodes, 13,367 `T10` elements, 73,923 DOFs), dissipating 19 W from RF PA, OBC, and Reaction Wheel pads strictly via nonlinear Stefan-Boltzmann radiation ($\varepsilon = 0.88$, $T_{\text{space}} = 4\text{ K}$).
+**What it is:** A small satellite (CubeSat) electronics cooling panel combining an aluminum radiator shell with an embedded copper heat spreader.
+**The test:** Three onboard electronics chips dump **19 W** of heat into the copper spreader in the vacuum of space, where there is no air for cooling fans and heat can only leave by glowing away as infrared radiation into **4 K** (-269 C) deep space.
+**Why it matters:** In orbit, electronics overheat quickly without a clear heat path. Furthermore, because aluminum and copper expand at different rates when warm, the bond between them builds up internal stress.
 
-| Engineering KPI | CrucibleFEA Value | Verification Check |
+| Result | CrucibleFEA Value | What It Means in Plain English |
 | - | -: | - |
-| Newton-Raphson Radiation | 4 iterations | Converged to 1.5e-10% global heat balance error |
-| RF / OBC / RW Pad Temps | 41.1 C / 40.8 C / 40.4 C | Safely below 60 C operational / 85 C junction limits |
-| Al 6061-T6 / Cu C110 Peak Stress | 196.5 MPa (FoS 1.40) / 66.7 MPa (FoS 3.30) | Bimetallic CTE mismatch under fixed mounts |
+| Radiation Solver Convergence | 4 iterations | Nonlinear deep-space radiation equation settles in 4 steps (0.00% heat error) |
+| Electronics Pad Temperatures | 41.1 C / 40.8 C / 40.4 C | Copper spreads heat evenly, keeping all chips well below the 85 C limit |
+| Aluminum / Copper Stress Margins | 196.5 MPa (1.40x) / 66.7 MPa (3.30x) | Both metals safely handle the thermal expansion mismatch |
 
 ![CubeSat Thermal Qualification and CTE-Mismatch Margins](docs/assets/images/pub/cubesat_thermal_budget.png)
 
 ![CubeSat Bimetallic Surface Temperature and Interface Stress](docs/assets/images/pub/cubesat_bimetallic_slice.png)
 
-## How CrucibleFEA Works & Verification Architecture
+## How CrucibleFEA Works & Accuracy Checks
 
-Each solver subsystem is built in header-only C++20 modules under `src/` and verified against analytical benchmarks before being applied to 3D CAD assemblies.
+Every piece of CrucibleFEA is built in clean C++20 header modules under `src/` and checked against textbook math before being trusted on complex 3D hardware.
 
-### Element Library & Shear Locking Mitigation
+### Virtual Building Blocks & Avoiding Stiffness Errors
 
-`elements.hpp` and `elements_3d.hpp` implement isoparametric shape functions, Jacobian mapping with negative-Jacobian guards, and Gauss quadrature across 2D (`Bar2`, `T3`, `Q4` Full/SRI/B-Bar, `Q8` serendipity) and 3D (`T4`, `H8` trilinear hexahedron, `T10` quadratic tetrahedron) elements.
+`elements.hpp` and `elements_3d.hpp` define the virtual building blocks used to approximate 2D plates and 3D solids: simple 4-node squares (`Q4`), higher-precision 8-node curved squares (`Q8`), 8-node bricks (`H8`), and 10-node curved pyramids (`T10`).
 
-- **Patch & Truss Verification**: Constant-strain `Q4`, `Q8`, and `T10` patch tests recover exact uniform stress to machine precision (0.00% error), while the 3-bar Michell truss matches exact analytical nodal displacements.
-- **Shear Locking & Adaptivity Benchmarks**: Full-integration `Q4` exhibits parasitic shear locking in thin bending (`Cantilever` and `Cook's Membrane`). Switching to 8-node `Q8` serendipity (`3x3` Gauss) eliminates locking, converging to 0.139 mm tip deflection (`< 1%` error) and 13.68 mm on Cook's membrane. On `Plate with Hole`, Zienkiewicz-Zhu Superconvergent Patch Recovery (SPR) drives red-green adaptive h-refinement toward the exact Kirsch stress concentration factor $K_t = 3.00$.
+- **Basic Sanity Checks (Patch & Truss Tests)**: Stretching a block uniformly recovers the exact textbook stress with **0.00% error**, and a 3-bar truss matches exact hand-calculated deflections.
+- **Fixing Artificial Stiffness ("Shear Locking")**: Simple 4-node square blocks (`Q4`) act artificially stiff when bent, under-predicting how far a beam bends. Upgrading to 8-node curved blocks (`Q8`) fixes this completely, matching textbook beam bending within **1%**. Around circular holes, the solver automatically zooms in and splits blocks where stress changes fastest, converging to the exact **3.00x** textbook stress spike.
 
 ![Cantilever and Cook Q4 vs Q8 Convergence](docs/assets/images/pub/bending_convergence_loglog.png)
 
 ![Plate with Hole Adaptive SCF Convergence](docs/assets/images/pub/plate_hole_scf_dofs.png)
 
-### Sparse Assembly, Elimination & Solver Scaling
+### Fast Solvers for Large 3D Parts
 
-Global matrices are accumulated in COO triplet form (`sparse.hpp`), compressed into CSR with OpenMP-parallelized sparse matrix-vector products (`CSRMatrix::operator*`), and constrained via **symmetric row-and-column Dirichlet elimination** (`fea::apply_dirichlet_elimination`). Preserving exact symmetry and positive definiteness allows direct `Eigen::SimplicialLDLT` factorization alongside OpenMP Jacobi-preconditioned Conjugate Gradient (`PCG`).
+Breaking a 3D part into thousands of blocks creates a giant system of simultaneous equations (often 30,000 to 90,000+ unknowns). CrucibleFEA stores only the non-zero connections (`sparse.hpp`), locks down bolted surfaces cleanly, and offers two solvers: a direct matrix solver (`Eigen::SimplicialLDLT`) for high precision on medium models and a multi-core iterative solver (`OpenMP PCG`) for large 3D meshes.
 
-On 3D `H8` scaling benchmarks from 396 DOFs up to 12,177 DOFs, OpenMP Jacobi-PCG scales nearly linearly with problem size and achieves a **4.8x speedup** over direct `SimplicialLDLT` at 12,177 DOFs (270 ms vs. 1,302 ms).
+On 3D scaling tests up to 12,177 unknowns, the multi-core iterative solver scales nearly linearly and runs **4.8x faster** than the direct solver (270 ms vs. 1,302 ms).
 
 ![3D Solver Complexity Scaling and Speedup](docs/assets/images/pub/scaling_loglog_speedup.png)
 
-### Thermal Conduction & Nonlinear Radiation
+### Heat Flow & Deep-Space Cooling
 
-`thermal.hpp` and `thermal_3d.hpp` assemble Fourier conductivity matrices, volumetric heat sources, Robin convection boundaries, and exact Stefan-Boltzmann $T^4$ radiation surface tangent matrices for damped Newton-Raphson solving, feeding consistent nodal thermal load vectors into linear elasticity.
-
-The 2D thermal V&V suite verifies six closed-form benchmarks: 1D linear conduction (exact), annular logarithmic conduction (`< 1%`), 2D Fourier heat generation (`< 2%`), convective cooling fin $\cosh$ profile (`< 3%`), multi-material flux continuity (`< 1%`), and thermoelastic bending.
+`thermal.hpp` and `thermal_3d.hpp` simulate how heat conducts through solids, transfers into flowing air or liquid coolant, and radiates into deep space (which scales with temperature to the fourth power, $T^4$). Six textbook heat benchmarks confirm accuracy from **0.00% to under 3%** across 1D bars, curved rings, cooling fins, and multi-metal plates.
 
 ![Thermal V&V Suite Analytical Centerlines](docs/assets/images/pub/thermal_suite_centerlines.png)
 
-### Modal Dynamics, Geometric Nonlinearity & Contact
+### Vibration, Heavy Bending & Touching Parts
 
-- **Modal Subspace Iteration (`dynamics.hpp`)**: Eliminates Dirichlet DOFs before constructing consistent `Q4` or 27-point Duffy `T10` mass matrices, extracting natural frequencies via M-orthonormalized subspace iteration and Jacobi Rayleigh-Ritz projection. Cantilever bending modes 1 to 3 match Euler-Bernoulli theory within `1.24% / 0.58% / 0.28%`.
-- **Total Lagrangian Nonlinearity (`nonlinear.hpp`)**: Uses Green-Lagrange finite strain and Second Piola-Kirchhoff stress with incremental Newton-Raphson tangent stiffness ($\mathbf{K}_T = \mathbf{K}_{\text{mat}} + \mathbf{K}_\sigma$), converging to a `1.47e-7` residual and capturing `-27.0 mm` axial foreshortening on a large-deflection cantilever.
-- **Frictionless Contact (`contact.hpp`)**: Enforces Signorini non-penetration via an active-set normal penalty algorithm, stabilizing on an 11-node contact patch in 5 iterations with `1.5e-12%` global equilibrium error and `6.55e-8 m` max penetration.
+- **Natural Vibration (`dynamics.hpp`)**: Finds the frequencies at which a structure naturally rings like a tuning fork. Beam vibration modes 1 to 3 match textbook theory within **1.24% / 0.58% / 0.28%**.
+- **Heavy Bending (`nonlinear.hpp`)**: Standard linear math assumes parts barely move. When a flexible beam bends dramatically, CrucibleFEA updates the geometry step-by-step to capture true large-deflection stiffening and **-27.0 mm** of tip pull-back.
+- **Touching Parts (`contact.hpp`)**: Simulates a curved aluminum block pressing onto a rigid floor without letting the virtual meshes pass through each other, settling cleanly in 5 iterations with **1.5e-12%** force balance error.
 
 ![Modal Centerline Shapes and Frequency Error](docs/assets/images/pub/modal_shapes_validation.png)
 
@@ -172,7 +183,7 @@ The 2D thermal V&V suite verifies six closed-form benchmarks: 1D linear conducti
 
 ![Contact Interface Stress and Normal Displacement](docs/assets/images/pub/contact_interface_profile.png)
 
-### Master Verification Scorecard
+### Master Accuracy Scorecard
 
 ![CrucibleFEA Master Verification Accuracy Scorecard](docs/assets/images/pub/vv_master_scorecard.png)
 
@@ -180,27 +191,27 @@ The 2D thermal V&V suite verifies six closed-form benchmarks: 1D linear conducti
 
 ```text
 Crucible-FEA/
-├── src/                        # Header-only C++20 FEA library, solvers & benchmark mains
-│   ├── fea.hpp                 # Unified solver include & SolverConfig
-│   ├── elements.hpp            # Bar2, T3, Q4 (Full/SRI/B-Bar), Q8 elements
-│   ├── elements_3d.hpp         # T4, H8, and quadratic T10 elements
-│   ├── sparse.hpp              # COO -> CSR sparse matrix with OpenMP SpMV
-│   ├── solver.hpp              # Cholesky, Eigen SimplicialLDLT, Jacobi/SSOR/IC(0) PCG
-│   ├── thermal.hpp / _3d.hpp   # Steady conduction, Robin BC, T^4 radiation, thermoelasticity
-│   ├── loads_3d.hpp            # T6/T3 surface pressure, traction & body forces
-│   ├── gmsh_io.hpp             # Gmsh .msh v4.1 ASCII importer with physical groups
-│   ├── dynamics.hpp            # Consistent mass, Newmark-beta, subspace modal solver
-│   ├── nonlinear.hpp           # Total Lagrangian Newton-Raphson solver
-│   ├── contact.hpp             # Active-set penalty contact solver
-│   └── vtk_export.hpp          # ParaView .vtu XML writer
-├── cad/                        # Parametric OpenCASCADE .geo / .step models
-├── tests/                      # 77 Google Test unit and V&V cases
+├── src/                        # C++20 FEA solver library & simulation drivers
+│   ├── fea.hpp                 # Unified solver interface & configuration
+│   ├── elements.hpp            # 2D building blocks (Bar, T3, Q4, Q8)
+│   ├── elements_3d.hpp         # 3D building blocks (T4, H8, curved T10)
+│   ├── sparse.hpp              # Memory-efficient sparse matrix math (OpenMP)
+│   ├── solver.hpp              # Direct & iterative equation solvers
+│   ├── thermal.hpp / _3d.hpp   # Heat conduction, convection, & space radiation
+│   ├── loads_3d.hpp            # 3D surface pressure, traction, & gravity/g-loads
+│   ├── gmsh_io.hpp             # 3D CAD mesh importer (Gmsh .msh v4.1)
+│   ├── dynamics.hpp            # Vibration & time-stepping dynamics
+│   ├── nonlinear.hpp           # Large-deflection nonlinear solver
+│   ├── contact.hpp             # Surface-to-surface contact solver
+│   └── vtk_export.hpp          # ParaView 3D visualization exporter
+├── cad/                        # Parametric 3D CAD scripts (.geo) & STEP files (.step)
+├── tests/                      # 77 automated Google Test verification checks
 ├── scripts/
-│   ├── generate_publication_plots.py  # 300-DPI ASME/NASA Matplotlib figure generator
-│   ├── export_web_data.py      # Solver output -> WebGL JSON & benchmarks.json
-│   └── postprocess.py          # Per-case contour & convergence plotting
-├── web/                        # Vite + React + TypeScript + Three.js monograph source
-└── docs/                       # Compiled static monograph deployed to GitHub Pages
+│   ├── generate_publication_plots.py  # Publication chart generator
+│   ├── export_web_data.py      # Converts solver output for the 3D web viewer
+│   └── postprocess.py          # Contour & convergence plotting tools
+├── web/                        # React + TypeScript + Three.js interactive website
+└── docs/                       # Built static website for GitHub Pages
 ```
 
 ## Build & Execution
@@ -208,18 +219,18 @@ Crucible-FEA/
 ### Prerequisites
 
 - C++20 compiler (Clang 14+ on macOS, GCC 12+ on Linux)
-- CMake 3.20+, OpenMP, Eigen3 (for `SimplicialLDLT`), Gmsh 4+ (for 3D `.geo` meshing)
-- Python 3.9+ with NumPy and Matplotlib (for publication plots)
+- CMake 3.20+, OpenMP, Eigen3, Gmsh 4+ (for 3D CAD meshing)
+- Python 3.9+ with NumPy and Matplotlib (for charts)
 - Node.js 20+ (only if rebuilding the `web/` frontend)
 
-### Build & Run Tests
+### Build & Run All 77 Accuracy Tests
 
 ```bash
 cmake -B build && cmake --build build -j$(nproc)
 ./build/FEA_Tests
 ```
 
-### Run 3D Aerospace & Robotics Studies
+### Run the 6 Hardware Case Studies
 
 ```bash
 ./build/FEA_LugBracket
@@ -230,17 +241,17 @@ cmake -B build && cmake --build build -j$(nproc)
 ./build/FEA_CubeSatRadiator
 ```
 
-### Unified CLI & Web Monograph
+### Unified CLI & Local Website Preview
 
 ```bash
 ./build/crucible list
 ./build/crucible bench cantilever --solver eigen --bc elim --vtk --out output/cli_cantilever
 
-# Regenerate static publication plots and web datasets
+# Regenerate charts and web datasets
 python3 scripts/export_web_data.py
 python3 scripts/generate_publication_plots.py
 
-# Preview the technical monograph locally
+# Preview the interactive website locally
 python3 -m http.server -d docs 8765
 ```
 

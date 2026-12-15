@@ -12,61 +12,60 @@ import {
 export const ContactPage: React.FC = () => {
   return (
     <MonographChapter
-      chapterLabel="Chapter 05 · Boundary Nonlinearity"
-      title="Frictionless Active-Set Contact Mechanics"
-      lead="Plane-strain elastic contact of a crowned aluminum block pressed against a rigid flat foundation, solved using an iterative active-set normal penalty algorithm."
+      chapterLabel="Chapter 09 · Touching Surfaces"
+      title="Contact Mechanics (Stopping Parts Passing Through Each Other)"
+      lead="When two real parts press together, they push back instead of passing through each other like ghosts. This test simulates a curved aluminum block squishing onto a rigid flat floor."
     >
-      <ReportSection number="5.1" title="Signorini Non-Penetration Condition">
+      <ReportSection number="9.1" title="The Non-Penetration Rule">
         <p>
-          Contact mechanics introduces inequality constraints along the candidate boundary: nodes may separate
-          freely into positive gap, or transmit compressive normal reaction without penetrating the rigid obstacle.
-          A 1.0 m x 0.5 m aluminum block (E = 70 GPa, nu = 0.33, plane strain) with a crowned lower profile is loaded
-          along its top edge by a 50,000 N downward resultant.
+          In standard simulations, surfaces only feel forces you explicitly type in. If you push a curved block down onto
+          a floor without contact detection, the virtual block will pass straight through the floor. Contact mechanics
+          automatically detects which points touch the floor, pushes back just enough to stop overlap, and lets the
+          outer edges lift off freely.
         </p>
         <MathBlock
           tex={String.raw`g_n(\mathbf{u}) = y_{\text{node}} + u_y - y_{\text{rigid}} \ge 0, \qquad \mathbf{K}_{\text{eff}} = \mathbf{K} + \sum_{i \in \mathcal{A}} k_p\,\mathbf{n}_i \mathbf{n}_i^T`}
-          eqNumber="5.1"
-          caption="Signorini gap function and active-set normal penalty stiffness update over contacting boundary nodes A."
+          eqNumber="9.1"
+          caption="Gap check ensuring the block stays above the floor, plus contact springs added only at touching nodes."
         />
       </ReportSection>
 
       <WideBand>
         <FeaViewport
           datasetFile="contact.json"
-          figureNumber="Figure 5.1"
-          caption="Interactive Von Mises stress and vertical compression field on the crowned aluminum contact block."
+          figureNumber="Figure 9.1"
+          caption="Interactive stress view of the curved aluminum block pressed onto a flat floor with 50,000 N (about 5 tons) of downward force."
           defaultField="von_mises"
           defaultColormap="turbo"
         />
       </WideBand>
 
-      <ReportSection number="5.2" title="Active-Set Convergence & Equilibrium Verification">
+      <ReportSection number="9.2" title="Automatic Contact Patch & Force Balance">
         <p>
-          Starting from an initial trial contact set, nodes exhibiting tensile reaction forces are released and nodes
-          violating non-penetration are added until the active set stabilizes. Convergence is achieved monotonically
-          in 5 iterations, leaving 11 of 17 bottom nodes in active compression while the outer crowned shoulders lift
-          cleanly off the rigid plane.
+          Starting with a trial guess, CrucibleFEA releases any points that try to stick/pull and locks in any points
+          that try to sink into the floor. In just 5 iterations, the contact patch stabilizes cleanly: the middle 11 of
+          17 bottom points press firmly against the floor while the curved outer edges lift off.
         </p>
         <p>
-          Global vertical force equilibrium holds to 1.5e-12% error (50,000.00 N reaction balancing the 50,000.00 N
-          applied load), with maximum normal penetration bounded at 6.55e-8 m.
+          Total upward floor reaction equals 50,000.00 N, balancing the 50,000.00 N downward load to within 1.5e-12%,
+          with maximum surface overlap held below 0.00007 mm.
         </p>
       </ReportSection>
 
       <BooktabsTable
-        tableNumber="Table 5.1"
-        caption="Contact patch convergence, penetration bound, and global equilibrium verification."
+        tableNumber="Table 9.1"
+        caption="Contact patch convergence, overlap bound, and force balance check."
         columns={[
-          { key: 'metric', header: 'Verification Metric' },
+          { key: 'metric', header: 'Check' },
           { key: 'val', header: 'CrucibleFEA', align: 'right', mono: true },
-          { key: 'ref', header: 'Acceptance Criterion' },
+          { key: 'ref', header: 'What It Proves' },
         ]}
         rows={[
-          { metric: 'Applied Downward Load', val: '50,000.00 N', ref: 'Prescribed top edge traction' },
-          { metric: 'Total Contact Reaction', val: '50,000.00 N', ref: '1.5e-12% equilibrium residual' },
-          { metric: 'Active Contact Nodes', val: '11 / 17', ref: 'Center patch closed, edges open' },
-          { metric: 'Max Normal Penetration', val: '6.55e-8 m', ref: 'Below 1.0e-6 m tolerance' },
-          { metric: 'Active-Set Iterations', val: '5', ref: 'Zero cycling / stable patch' },
+          { metric: 'Downward Force Applied', val: '50,000.00 N', ref: 'About 5 tons pressing on top edge' },
+          { metric: 'Upward Floor Reaction', val: '50,000.00 N', ref: 'Exact force balance (1.5e-12% error)' },
+          { metric: 'Touching Bottom Points', val: '11 / 17', ref: 'Center flattens, curved edges lift off' },
+          { metric: 'Max Surface Overlap', val: '6.55e-8 m', ref: 'Virtually zero penetration (< 0.0001 mm)' },
+          { metric: 'Solver Steps', val: '5 iterations', ref: 'Fast, stable contact detection' },
         ]}
       />
 
@@ -76,13 +75,13 @@ export const ContactPage: React.FC = () => {
             src="./assets/images/pub/contact_interface_profile.png"
             alt="Bottom interface contact stress and normal displacement profile"
             figureNumber="Figure 9.2"
-            caption="Bottom-boundary normal compressive stress and vertical liftoff displacement across the active 11-node contact patch."
+            caption="Contact pressure across the 11 touching center points and upward lift-off at the outer edges."
           />
           <StaticFigure
             src="./assets/images/contact/simulations/contact_stress_contour.png"
             alt="Static Matplotlib contact stress contour"
             figureNumber="Figure 9.3"
-            caption="Static Matplotlib Von Mises contour highlighting Hertzian-like stress concentration across the active contact patch."
+            caption="Stress map showing smooth compression spreading upward from the flattened contact zone."
           />
         </div>
       </WideBand>
