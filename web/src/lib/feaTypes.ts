@@ -149,6 +149,16 @@ export interface BenchmarksData {
   bipod_flexure?: Record<string, number | string | number[]>;
   actuator_housing?: Record<string, number | string>;
   cubesat_radiator?: Record<string, number | string>;
+  grid_fin?: Record<string, number | string | number[]>;
+  brake_rotor?: Record<string, number | string>;
+  brake_rotor_transient?: {
+    times_s: number[];
+    track_max_c: number[];
+    hat_avg_c: number[];
+  };
+  compliant_gripper?: Record<string, number | string>;
+  rover_wheel?: Record<string, number | string | number[]>;
+  suspension_upright?: Record<string, number | string>;
 }
 
 export function formatEngineeringValue(val: number, unit: string): string {

@@ -1,0 +1,146 @@
+import React, { useState } from 'react';
+import { FeaViewport } from '../components/FeaViewport';
+import { MathBlock } from '../components/MathBlock';
+import {
+  BooktabsTable,
+  MonographChapter,
+  ReportSection,
+  WideBand,
+} from '../components/ReportPrimitives';
+import { useBenchmarksData } from '../lib/useFeaData';
+
+export const GridFinPage: React.FC = () => {
+  const { data: benchmarks } = useBenchmarksData();
+  const meta = benchmarks?.grid_fin;
+  const [activeMode, setActiveMode] = useState<number | undefined>(undefined);
+
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '49,446';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '16,482';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '7,991';
+  const tMin = meta?.T_min_k ? `${Number(meta.T_min_k).toFixed(0)} K` : '320 K';
+  const tMax = meta?.T_max_k ? `${Number(meta.T_max_k).toFixed(0)} K` : '910 K';
+  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(2)} mm` : '2.16 mm';
+  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '143.7 MPa';
+  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '6.12';
+  const freqs = Array.isArray(meta?.frequencies_hz)
+    ? (meta.frequencies_hz as number[])
+    : [159.84, 236.44, 245.73, 744.8];
+
+  const modeButtons: Array<{ label: string; idx: number | undefined }> = [
+    { label: 'Reentry Aero-Heating', idx: undefined },
+    { label: `Mode 1 (${freqs[0].toFixed(0)} Hz)`, idx: 0 },
+    { label: `Mode 2 (${freqs[1].toFixed(0)} Hz)`, idx: 1 },
+    { label: `Mode 3 (${freqs[2].toFixed(0)} Hz)`, idx: 2 },
+    { label: `Mode 4 (${freqs[3].toFixed(0)} Hz)`, idx: 3 },
+  ];
+
+  return (
+    <MonographChapter
+      chapterLabel="Chapter 07 · Case Study 7"
+      title="Hypersonic Titanium Grid Fin"
+      lead="How does a reusable rocket steer itself back through the atmosphere at Mach 4 without melting or snapping off? This 3D simulation tests a Falcon-style titanium waffle fin under glowing reentry heat, supersonic air drag, and natural vibration."
+    >
+      <ReportSection number="7.1" title="Why Reusable Boosters Use Waffle-Grid Fins">
+        <p>
+          When a rocket booster falls back to Earth at four times the speed of sound, its steering fins face a brutal
+          combination of scorching air friction on the leading edges and heavy aerodynamic drag inside the open cells.
+          Machined from solid titanium (Ti-6Al-4V), the waffle lattice packs huge stiffness into a compact folding frame.
+        </p>
+        <p>
+          CrucibleFEA models the 3x3 lattice and its cylindrical actuator drive shaft (
+          <code className="text-xs">grid_fin.geo</code>, {nodes} nodes, {elems} curved blocks, {dofs} unknowns),
+          clamping the drive shaft root while exposing the leading edges to 1,150 K Mach 4 stagnation air and radiative
+          cooling to the upper atmosphere.
+        </p>
+      </ReportSection>
+
+      <WideBand>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
+            View Mode:
+          </span>
+          {modeButtons.map((btn) => {
+            const active = activeMode === btn.idx;
+            return (
+              <button
+                key={btn.label}
+                type="button"
+                onClick={() => setActiveMode(btn.idx)}
+                className={`rounded border px-2.5 py-1 font-mono text-xs transition-colors ${
+                  active
+                    ? 'border-[var(--accent-blueprint)] bg-[var(--accent-blueprint)] text-white'
+                    : 'border-[var(--rule-hairline)] bg-[var(--bg-plate)] text-[var(--ink-primary)] hover:border-[var(--ink-muted)]'
+                }`}
+              >
+                {btn.label}
+              </button>
+            );
+          })}
+        </div>
+        <FeaViewport
+          datasetFile="grid_fin.json"
+          figureNumber="Figure 7.1"
+          caption="Interactive 3D titanium grid fin. Inspect the 910 K glowing leading edges, switch to Stress, or click Mode 1 to 4 above to animate 3D vibration shapes."
+          defaultField="temperature"
+          defaultColormap="coolwarm"
+          temperatureUnit="K"
+          externalModeIndex={activeMode}
+        />
+      </WideBand>
+
+      <ReportSection number="7.2" title="Aero-Heating, Drag & Vibration Checks">
+        <p>
+          CrucibleFEA first solves combined convective air heating and infrared surface radiation to find the
+          temperature map, then couples thermal expansion with 85 kPa leading-edge pressure and 18 kPa internal cell
+          shear drag, and finally extracts the first four 3D vibration frequencies:
+        </p>
+        <MathBlock
+          tex={String.raw`-k\,\nabla T \cdot \mathbf{n} = h_{\text{aero}}(T - T_{\text{aw}}) + \varepsilon \sigma (T^4 - T_{\text{sky}}^4), \qquad \mathbf{K}_{ff}\boldsymbol{\phi}_i = \omega_i^2 \mathbf{M}_{ff}\boldsymbol{\phi}_i`}
+          eqNumber="7.1"
+          caption="Combined reentry air heating plus radiative cooling, paired with 3D vibration frequency extraction."
+        />
+      </ReportSection>
+
+      <BooktabsTable
+        tableNumber="Table 7.1"
+        caption="Titanium material properties and Mach 4 reentry test conditions."
+        columns={[
+          { key: 'param', header: 'Setting' },
+          { key: 'val', header: 'Value', align: 'right', mono: true },
+        ]}
+        rows={[
+          { param: 'Titanium Alloy', val: 'Ti-6Al-4V Grade 5 (Strength limit = 880 MPa)' },
+          { param: 'Leading-Edge Heating', val: '1,150 K supersonic air + radiation cooling' },
+          { param: 'Aerodynamic Pressure / Drag', val: '85 kPa leading pressure + 18 kPa cell shear' },
+          { param: 'Model Detail', val: `${nodes} nodes / ${elems} blocks (${dofs} unknowns)` },
+        ]}
+      />
+
+      <ReportSection number="7.3" title="Reentry Temperatures, Strength & Flutter Margin">
+        <p>
+          Leading edges peak at <strong>{tMax}</strong> (637 C) while the bolted drive shaft stays cool at{' '}
+          <strong>{tMin}</strong>. Under combined heat and supersonic air loads, the fin tip bends by{' '}
+          <strong>{maxDisp}</strong> and reaches <strong>{maxVm}</strong> peak stress, giving a{' '}
+          <strong>{fos}x safety margin</strong>. The lowest natural bending mode sits at{' '}
+          <strong>{freqs[0].toFixed(1)} Hz</strong>, giving high stiffness against aerodynamic flutter.
+        </p>
+      </ReportSection>
+
+      <BooktabsTable
+        tableNumber="Table 7.2"
+        caption="Summary of reentry temperatures, structural safety margin, and 3D vibration speeds."
+        columns={[
+          { key: 'metric', header: 'Measurement' },
+          { key: 'value', header: 'Result', align: 'right', mono: true },
+          { key: 'notes', header: 'What It Means' },
+        ]}
+        rows={[
+          { metric: 'Temperature Range', value: `${tMin} to ${tMax}`, notes: 'Hot glowing leading edges (637 C) vs cool shaft' },
+          { metric: 'Max Tip Deflection', value: maxDisp, notes: 'Stiff waffle frame resists supersonic drag' },
+          { metric: 'Peak Stress / Safety Margin', value: `${maxVm} / ${fos}x`, notes: 'Over 6x margin below Ti-6Al-4V bending limit' },
+          { metric: 'Modes 1 to 3 (Vibration)', value: `${freqs[0].toFixed(1)} / ${freqs[1].toFixed(1)} / ${freqs[2].toFixed(1)} Hz`, notes: 'First flap, torsion, and edgewise modes' },
+        ]}
+      />
+    </MonographChapter>
+  );
+};

@@ -344,10 +344,23 @@ def export_benchmarks() -> None:
         "lug_bracket": load_json(OUT_DIR / "lug_bracket" / "simulations" / "meta.json"),
         "nozzle_meta": load_json(OUT_DIR / "nozzle_thermoelastic" / "simulations" / "meta.json"),
     }
-    for extra_case in ("regen_chamber", "bipod_flexure", "actuator_housing", "cubesat_radiator"):
+    for extra_case in (
+        "regen_chamber",
+        "bipod_flexure",
+        "actuator_housing",
+        "cubesat_radiator",
+        "grid_fin",
+        "brake_rotor",
+        "compliant_gripper",
+        "rover_wheel",
+        "suspension_upright",
+    ):
         meta_p = OUT_DIR / extra_case / "simulations" / "meta.json"
         if meta_p.exists():
             benchmarks[extra_case] = load_json(meta_p)
+    br_trans_p = OUT_DIR / "brake_rotor" / "simulations" / "transient_temp.json"
+    if br_trans_p.exists():
+        benchmarks["brake_rotor_transient"] = load_json(br_trans_p)
     save_json(WEB_DATA / "benchmarks.json", benchmarks)
 
 

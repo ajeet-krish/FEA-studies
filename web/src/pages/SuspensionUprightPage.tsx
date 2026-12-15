@@ -1,0 +1,107 @@
+import React from 'react';
+import { FeaViewport } from '../components/FeaViewport';
+import { MathBlock } from '../components/MathBlock';
+import {
+  BooktabsTable,
+  MonographChapter,
+  ReportSection,
+  WideBand,
+} from '../components/ReportPrimitives';
+import { useBenchmarksData } from '../lib/useFeaData';
+
+export const SuspensionUprightPage: React.FC = () => {
+  const { data: benchmarks } = useBenchmarksData();
+  const meta = benchmarks?.suspension_upright;
+
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '41,571';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '13,857';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '7,454';
+  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(3)} mm` : '0.115 mm';
+  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '42.9 MPa';
+  const fos = meta?.fos ? Number(meta.fos).toFixed(1) : '11.7';
+  const ovalUm = meta?.bearing_ovalization_um ? `${Number(meta.bearing_ovalization_um).toFixed(1)} um` : '66.6 um';
+
+  return (
+    <MonographChapter
+      chapterLabel="Chapter 11 · Case Study 11"
+      title="Motorsport Suspension Upright (Wheel Hub Knuckle)"
+      lead="Every bump, cornering force, and braking torque on a race car tire passes through one sculpted aluminum hub upright. This 3D study tests a weight-relieved 7075-T6 knuckle under simultaneous 3g bump, 1.5g cornering, and 1.5g braking loads."
+    >
+      <ReportSection number="11.1" title="Where All Tire Forces Meet">
+        <p>
+          The suspension upright (or steering knuckle) connects the spinning wheel bearing and brake caliper to the
+          upper wishbone, lower wishbone, and steering tie-rod. Motorsport teams CNC-machine away extra aluminum using
+          lightening pockets to cut unsprung weight while keeping the wheel bearing stiff and round.
+        </p>
+        <p>
+          CrucibleFEA models a 7075-T6 upright (<code className="text-xs">suspension_upright.geo</code>) with upper and
+          lower ball-joint bosses, a steering arm, twin brake caliper mounting ears, and three weight-relief cutouts (
+          {nodes} nodes, {elems} blocks, {dofs} unknowns).
+        </p>
+      </ReportSection>
+
+      <WideBand>
+        <FeaViewport
+          datasetFile="suspension_upright.json"
+          figureNumber="Figure 11.1"
+          caption="Interactive 3D motorsport suspension upright under simultaneous bump, cornering, and braking loads."
+          defaultField="von_mises"
+          defaultColormap="turbo"
+        />
+      </WideBand>
+
+      <ReportSection number="11.2" title="Multi-Axis Track Loads & Bearing Roundness">
+        <p>
+          With the upper wishbone, lower wishbone, and steering tie-rod bores held fixed, CrucibleFEA applies an 8.5 kN
+          vertical bump force, 4.2 kN sideways cornering force, and 4.2 kN braking force on the central wheel-bearing
+          bore, plus 3.6 kN of brake-caliper reaction force on the rear caliper ears, then checks bearing roundness:
+        </p>
+        <MathBlock
+          tex={String.raw`\mathbf{F}_{\text{hub}} = \begin{bmatrix} -4.2 \\ +8.5 \\ +4.2 \end{bmatrix}\text{ kN}, \qquad \Delta D_{\text{oval}} = 2\left(\max_{\Gamma_b} u_r - \min_{\Gamma_b} u_r\right)`}
+          eqNumber="11.1"
+          caption="Combined 3-axis tire load vector and wheel-bearing bore out-of-roundness check."
+        />
+      </ReportSection>
+
+      <BooktabsTable
+        tableNumber="Table 11.1"
+        caption="7075-T6 upright properties and combined motorsport loadcase."
+        columns={[
+          { key: 'param', header: 'Setting' },
+          { key: 'val', header: 'Value', align: 'right', mono: true },
+        ]}
+        rows={[
+          { param: 'Upright Alloy', val: 'Aluminum 7075-T6 (Strength limit = 503 MPa)' },
+          { param: 'Vertical / Cornering / Braking', val: '8.5 kN (3g) / 4.2 kN (1.5g) / 4.2 kN (1.5g)' },
+          { param: 'Brake Caliper Reaction', val: '3.6 kN tangential load on twin rear ears' },
+          { param: 'Model Detail', val: `${nodes} nodes / ${elems} blocks (${dofs} unknowns)` },
+        ]}
+      />
+
+      <ReportSection number="11.3" title="Stiffness, Safety Margin & Bearing Fit">
+        <p>
+          Under full combined track loads, maximum deflection stays at just <strong>{maxDisp}</strong> and peak Von
+          Mises stress reaches <strong>{maxVm}</strong>, delivering a <strong>{fos}x safety margin</strong>. The 60 mm
+          wheel-bearing bore stays circular within <strong>{ovalUm}</strong> (0.067 mm), ensuring smooth wheel-bearing
+          operation under peak cornering.
+        </p>
+      </ReportSection>
+
+      <BooktabsTable
+        tableNumber="Table 11.2"
+        caption="Summary of upright deflection, strength margin, and bearing roundness."
+        columns={[
+          { key: 'metric', header: 'Measurement' },
+          { key: 'value', header: 'Result', align: 'right', mono: true },
+          { key: 'notes', header: 'What It Means' },
+        ]}
+        rows={[
+          { metric: 'Max Upright Deflection', value: maxDisp, notes: 'High stiffness preserves suspension alignment' },
+          { metric: 'Peak Combined Stress', value: maxVm, notes: 'Combined 3g bump + cornering + braking' },
+          { metric: 'Safety Margin (Factor of Safety)', value: `${fos}x`, notes: 'Wide fatigue and impact margin on 7075-T6' },
+          { metric: 'Bearing Bore Out-of-Roundness', value: ovalUm, notes: 'Diameter distortion stays under 0.07 mm' },
+        ]}
+      />
+    </MonographChapter>
+  );
+};

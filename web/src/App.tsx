@@ -19,6 +19,21 @@ const ActuatorHousingPage = lazy(() =>
 const CubeSatRadiatorPage = lazy(() =>
   import('./pages/CubeSatRadiatorPage').then((m) => ({ default: m.CubeSatRadiatorPage }))
 );
+const GridFinPage = lazy(() =>
+  import('./pages/GridFinPage').then((m) => ({ default: m.GridFinPage }))
+);
+const BrakeRotorPage = lazy(() =>
+  import('./pages/BrakeRotorPage').then((m) => ({ default: m.BrakeRotorPage }))
+);
+const CompliantGripperPage = lazy(() =>
+  import('./pages/CompliantGripperPage').then((m) => ({ default: m.CompliantGripperPage }))
+);
+const RoverWheelPage = lazy(() =>
+  import('./pages/RoverWheelPage').then((m) => ({ default: m.RoverWheelPage }))
+);
+const SuspensionUprightPage = lazy(() =>
+  import('./pages/SuspensionUprightPage').then((m) => ({ default: m.SuspensionUprightPage }))
+);
 const ModalPage = lazy(() => import('./pages/ModalPage').then((m) => ({ default: m.ModalPage })));
 const NonlinearPage = lazy(() => import('./pages/NonlinearPage').then((m) => ({ default: m.NonlinearPage })));
 const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
@@ -51,6 +66,11 @@ export const App: React.FC = () => {
             <Route path="/bipod-flexure" element={<BipodFlexurePage />} />
             <Route path="/actuator-housing" element={<ActuatorHousingPage />} />
             <Route path="/cubesat-radiator" element={<CubeSatRadiatorPage />} />
+            <Route path="/grid-fin" element={<GridFinPage />} />
+            <Route path="/brake-rotor" element={<BrakeRotorPage />} />
+            <Route path="/compliant-gripper" element={<CompliantGripperPage />} />
+            <Route path="/rover-wheel" element={<RoverWheelPage />} />
+            <Route path="/suspension-upright" element={<SuspensionUprightPage />} />
             <Route path="/modal" element={<ModalPage />} />
             <Route path="/nonlinear" element={<NonlinearPage />} />
             <Route path="/contact" element={<ContactPage />} />
