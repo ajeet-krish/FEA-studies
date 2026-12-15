@@ -344,6 +344,10 @@ def export_benchmarks() -> None:
         "lug_bracket": load_json(OUT_DIR / "lug_bracket" / "simulations" / "meta.json"),
         "nozzle_meta": load_json(OUT_DIR / "nozzle_thermoelastic" / "simulations" / "meta.json"),
     }
+    for extra_case in ("regen_chamber", "bipod_flexure", "actuator_housing", "cubesat_radiator"):
+        meta_p = OUT_DIR / extra_case / "simulations" / "meta.json"
+        if meta_p.exists():
+            benchmarks[extra_case] = load_json(meta_p)
     save_json(WEB_DATA / "benchmarks.json", benchmarks)
 
 

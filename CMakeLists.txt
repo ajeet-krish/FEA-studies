@@ -113,6 +113,7 @@ set(BENCHMARK_TARGETS
   FEA_RegenChamber:src/main_regen_chamber.cpp
   FEA_BipodFlexure:src/main_bipod_flexure.cpp
   FEA_ActuatorHousing:src/main_actuator_housing.cpp
+  FEA_CubeSatRadiator:src/main_cubesat_radiator.cpp
   FEA_Scaling:src/main_scaling.cpp
 )
 
