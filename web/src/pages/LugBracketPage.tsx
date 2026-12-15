@@ -3,9 +3,11 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
   StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -26,7 +28,16 @@ export const LugBracketPage: React.FC = () => {
       title="Aircraft Attachment Bracket (7075-T6 Lug)"
       lead="How much force can an aerospace aluminum bracket carry before it permanently bends? This 3D simulation tests a bolted clevis lug pulling a 1.5-ton load through a steel pin."
     >
+      <StudyMetadataStrip
+        cadFile="lug_bracket.step"
+        driverFile="main_lug_bracket.cpp"
+        meshSummary="2,888 nodes · 1,452 T10 · 8,664 DOFs"
+        solverSummary="Eigen SimplicialLDLT"
+      />
       <ReportSection number="1.1" title="What This Part Is & Why It Matters">
+        <MarginNote label="Allowable">
+          Al 7075-T6: E = 71.7 GPa, nu = 0.33, Sy = 503 MPa.
+        </MarginNote>
         <p>
           Attachment lugs are the metal "ears" on aircraft wings, landing gear, and spacecraft frames that connect heavy
           beams together using a steel pin. Because force has to flow around a circular hole, stress piles up along the

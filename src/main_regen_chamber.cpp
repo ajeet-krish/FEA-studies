@@ -2,6 +2,7 @@
 #include "gmsh_io.hpp"
 #include "loads_3d.hpp"
 #include "thermal_3d.hpp"
+#include "plasticity.hpp"
 #include "vtk_export.hpp"
 #include <algorithm>
 #include <array>
@@ -205,6 +206,36 @@ int main(int argc, char* argv[]) {
     double fos_liner = 310.0e6 / std::max(1.0, vm_liner_max);
     double fos_jacket = 1035.0e6 / std::max(1.0, vm_jacket_max);
 
+    // J2 Elasto-Plastic Thermal-Stress Pass (CuCrZr Sy=310 MPa, Inconel Sy=1035 MPa)
+    plasticity::PlasticityConfig pcfg;
+    pcfg.load_steps = 2;
+    pcfg.max_nr_iter = 10;
+    pcfg.tol = 5e-4;
+    pcfg.modified_nr = true;
+    pcfg.elem_sigma_y0.resize(m.num_tet10s());
+    pcfg.elem_hardening_H.resize(m.num_tet10s());
+    for (int e = 0; e < m.num_tet10s(); ++e) {
+        if (m.element_material_ids[e] == 0) {
+            pcfg.elem_sigma_y0[e] = 310.0e6;
+            pcfg.elem_hardening_H[e] = 2.0e9;
+        } else {
+            pcfg.elem_sigma_y0[e] = 1035.0e6;
+            pcfg.elem_hardening_H[e] = 4.0e9;
+        }
+    }
+    auto f_mech = fea::build_rhs(m);
+    auto pres = plasticity::solve_elastoplastic_t10(m, f_mech, pcfg);
+    double ep_liner_max = 0.0, ep_vm_liner_max = 0.0;
+    for (int e = 0; e < m.num_tet10s(); ++e) {
+        if (m.element_material_ids[e] == 0) {
+            ep_liner_max = std::max(ep_liner_max, pres.elem_eq_plastic_strain[e]);
+            ep_vm_liner_max = std::max(ep_vm_liner_max, pres.elem_von_mises[e]);
+        }
+    }
+    // Coffin-Manson CuCrZr LCF estimate: N_f = 0.5 * (eps_f' / (d_eps_p / 2))^(1/c), eps_f'=0.35, c=0.55
+    double half_dp = std::max(0.5 * ep_liner_max, 1e-5);
+    double lcf_cycles = 0.5 * std::pow(0.35 / half_dp, 1.0 / 0.55);
+
     std::cout << "\n--- Regen Chamber Sector Summary ---" << std::endl;
     std::cout << "Thermal solve: " << tres.solve_time_ms << " ms, Q_in=" << Q_in
               << " W, Q_cool=" << Q_cool << " W, balance_err=" << q_bal_err_pct << "%" << std::endl;
@@ -237,6 +268,9 @@ int main(int argc, char* argv[]) {
           << "  \"jacket_max_vm_mpa\": " << vm_jacket_max / 1e6 << ",\n"
           << "  \"fos_liner\": " << fos_liner << ",\n"
           << "  \"fos_jacket\": " << fos_jacket << ",\n"
+          << "  \"liner_ep_max_pct\": " << (ep_liner_max * 100.0) << ",\n"
+          << "  \"liner_ep_vm_mpa\": " << (ep_vm_liner_max / 1e6) << ",\n"
+          << "  \"liner_lcf_cycles\": " << lcf_cycles << ",\n"
           << "  \"max_disp_mm\": " << max_disp * 1e3 << ",\n"
           << "  \"thermal_time_ms\": " << tres.solve_time_ms << ",\n"
           << "  \"struct_time_ms\": " << sres.solve_time_ms << "\n"

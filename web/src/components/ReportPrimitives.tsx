@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, X } from 'lucide-react';
+import { Download, FileCode2, Maximize2, Printer, X } from 'lucide-react';
 
 export const MonographChapter: React.FC<{
   chapterLabel: string;
@@ -31,6 +31,65 @@ export const ProseColumn: React.FC<{ children: React.ReactNode }> = ({ children 
 
 export const WideBand: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="mx-auto max-w-5xl space-y-4">{children}</div>
+);
+
+export const StudyMetadataStrip: React.FC<{
+  cadFile?: string;
+  driverFile: string;
+  meshSummary: string;
+  solverSummary: string;
+}> = ({ cadFile, driverFile, meshSummary, solverSummary }) => (
+  <div className="no-print mx-auto max-w-[74ch] flex flex-wrap items-center justify-between gap-3 border-y border-[var(--rule-hairline)] py-2.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <span>{meshSummary}</span>
+      <span className="text-[var(--ink-muted)]">|</span>
+      <span>{solverSummary}</span>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      {cadFile && (
+        <a
+          href={`https://github.com/ajeet-krish/Crucible-FEA/blob/main/cad/${cadFile}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2 py-0.5 text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
+        >
+          <Download className="h-3 w-3" />
+          <span>{cadFile}</span>
+        </a>
+      )}
+      <a
+        href={`https://github.com/ajeet-krish/Crucible-FEA/blob/main/src/${driverFile}`}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2 py-0.5 text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
+      >
+        <FileCode2 className="h-3 w-3" />
+        <span>{driverFile}</span>
+      </a>
+      <button
+        type="button"
+        onClick={() => window.print()}
+        className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2 py-0.5 text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
+      >
+        <Printer className="h-3 w-3" />
+        <span>Print / PDF</span>
+      </button>
+    </div>
+  </div>
+);
+
+export const MarginNote: React.FC<{
+  label?: string;
+  children: React.ReactNode;
+}> = ({ label, children }) => (
+  <aside className="my-3 border-l-2 border-[var(--rule-hairline)] pl-3 font-sans-ui text-xs leading-relaxed text-[var(--ink-muted)] xl:float-right xl:clear-right xl:-mr-56 xl:my-1 xl:w-48">
+    {label && (
+      <div className="mb-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-blueprint)]">
+        {label}
+      </div>
+    )}
+    <div>{children}</div>
+  </aside>
 );
 
 export const ReportSection: React.FC<{

@@ -3,8 +3,11 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
+  StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -34,6 +37,12 @@ export const CubeSatRadiatorPage: React.FC = () => {
       title="CubeSat Spacecraft Vacuum Cooler"
       lead="In the vacuum of space, cooling fans do not work because there is no air. This two-metal satellite radiator spreads 19 W of electronics heat using a copper plate and glows it away as infrared radiation into deep space."
     >
+      <StudyMetadataStrip
+        cadFile="cubesat_radiator.step"
+        driverFile="main_cubesat_radiator.cpp"
+        meshSummary="3D T10 Al 6061 / C11000 Cu"
+        solverSummary="Newton-Raphson Radiation + Transient"
+      />
       <ReportSection number="6.1" title="How Satellites Stay Cool Without Air">
         <p>
           Inside a small satellite (CubeSat), radio transmitters, flight computers, and reaction wheels generate
@@ -89,6 +98,9 @@ export const CubeSatRadiatorPage: React.FC = () => {
       />
 
       <ReportSection number="6.3" title="Electronics Temperatures & Two-Metal Stress">
+        <MarginNote label="LEO Eclipse">
+          90-minute Low Earth Orbit transient: 55 min sunlit (40.8 C peak) followed by 35 min eclipse cooling to 8.5 C.
+        </MarginNote>
         <p>
           The nonlinear radiation solver converges in just <strong>{newtonIters} iterations</strong>, radiating{' '}
           <strong>{qRad}</strong> to match the <strong>{qIn}</strong> electronics load exactly (<strong>{balErr}</strong>{' '}
@@ -117,6 +129,13 @@ export const CubeSatRadiatorPage: React.FC = () => {
           { metric: 'Aluminum Panel Stress / Margin', value: `${alVm} / ${fosAl}x`, notes: 'Thermal expansion against fixed corner bolts' },
           { metric: 'Copper Spreader Stress / Margin', value: `${cuVm} / ${fosCu}x`, notes: 'Bimetallic bond stays safely elastic' },
         ]}
+      />
+
+      <StaticFigure
+        src="assets/images/pub/cubesat_orbital_transient.png"
+        alt="90-minute Low Earth Orbit transient temperature history for the CubeSat radiator"
+        figureNumber="Figure 6.4"
+        caption="90-minute Low Earth Orbit transient temperature history across the RF amplifier, flight computer, and reaction wheel pads during 55 minutes of sunlight and 35 minutes of eclipse."
       />
     </MonographChapter>
   );

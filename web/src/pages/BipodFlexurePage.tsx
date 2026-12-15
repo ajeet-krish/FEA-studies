@@ -3,8 +3,10 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -41,7 +43,16 @@ export const BipodFlexurePage: React.FC = () => {
       title="Space Telescope Bipod Flexure Mount"
       lead="How do you bolt a sensitive star tracker camera onto a spacecraft so it survives a violent 15g rocket launch, yet does not warp when the spacecraft heats up in orbit? Thin titanium blades flex just enough to absorb thermal expansion without tilting the lens."
     >
+      <StudyMetadataStrip
+        cadFile="bipod_flexure.step"
+        driverFile="main_bipod_flexure.cpp"
+        meshSummary="3D T10 Ti-6Al-4V"
+        solverSummary="Static + Subspace Modal"
+      />
       <ReportSection number="4.1" title="The Spacecraft Mounting Dilemma">
+        <MarginNote label="Mass & Modes">
+          2.5 kg star tracker payload; first lateral bending pair at 1,710 Hz clears launch vehicle acoustics.
+        </MarginNote>
         <p>
           An optical camera or star tracker needs two opposite things at once: it must be rock-solid during a rocket
           launch, yet completely isolated from thermal expansion once in space. When sunlight warms an aluminum

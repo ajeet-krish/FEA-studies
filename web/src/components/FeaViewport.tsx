@@ -10,6 +10,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Target,
 } from 'lucide-react';
 import { ColormapKey, colormapGradientCss, sampleColormap } from '../lib/colormaps';
 import { Disp3D, Element2D, FeaDataset, FieldKey, formatEngineeringValue, HexElement3D } from '../lib/feaTypes';
@@ -281,6 +282,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
   const [animating, setAnimating] = useState<boolean>(false);
   const [showWireframe, setShowWireframe] = useState<boolean>(true);
   const [showGhost, setShowGhost] = useState<boolean>(false);
+  const [showBCs, setShowBCs] = useState<boolean>(true);
   const [clipAxis, setClipAxis] = useState<'off' | 'x' | 'y' | 'z'>('off');
   const [clipRatio, setClipRatio] = useState<number>(0.5);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -334,6 +336,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     wire?: THREE.LineSegments;
     ghost?: THREE.Mesh;
     barGroup?: THREE.Group;
+    bcGroup?: THREE.Group;
     clipPlane?: THREE.Plane;
     center: THREE.Vector3;
     radius: number;
@@ -498,6 +501,58 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       sceneRefs.current.ghost = ghost;
     }
 
+    // 2D Boundary Condition & Load Visuals (fixed-support triangles + force arrows)
+    if (!topology.is3D && dataset.boundary) {
+      const bcGroup = new THREE.Group();
+      const triSize = radius * 0.045;
+
+      if (dataset.boundary.dirichlet && dataset.boundary.dirichlet.length > 0) {
+        const seenNodes = new Set<number>();
+        const triGeom = new THREE.CircleGeometry(triSize, 3);
+        const triMat = new THREE.MeshBasicMaterial({ color: 0xb45309, side: THREE.DoubleSide });
+        for (const bc of dataset.boundary.dirichlet) {
+          if (seenNodes.has(bc.node) || bc.node < 0 || bc.node >= dataset.nodes.length) continue;
+          seenNodes.add(bc.node);
+          const nd = dataset.nodes[bc.node];
+          const marker = new THREE.Mesh(triGeom, triMat);
+          marker.position.set(nd.x, nd.y - triSize * 0.55, (nd.z ?? 0) + radius * 0.005);
+          marker.rotation.z = Math.PI / 6;
+          bcGroup.add(marker);
+        }
+      }
+
+      if (dataset.boundary.neumann && dataset.boundary.neumann.length > 0) {
+        const nodeLoads = new Map<number, [number, number]>();
+        for (const nc of dataset.boundary.neumann) {
+          const prev = nodeLoads.get(nc.node) ?? [0, 0];
+          if (nc.dof === 0) prev[0] += nc.value;
+          else if (nc.dof === 1) prev[1] += nc.value;
+          nodeLoads.set(nc.node, prev);
+        }
+        let maxF = 0;
+        for (const [fx, fy] of nodeLoads.values()) {
+          maxF = Math.max(maxF, Math.hypot(fx, fy));
+        }
+        if (maxF > 0) {
+          for (const [nid, [fx, fy]] of nodeLoads.entries()) {
+            const mag = Math.hypot(fx, fy);
+            if (mag < 1e-12 || nid < 0 || nid >= dataset.nodes.length) continue;
+            const nd = dataset.nodes[nid];
+            const dir = new THREE.Vector3(fx / mag, fy / mag, 0);
+            const len = radius * (0.14 + 0.14 * (mag / maxF));
+            const origin = new THREE.Vector3(nd.x, nd.y, (nd.z ?? 0) + radius * 0.006);
+            const arrow = new THREE.ArrowHelper(dir, origin, len, 0xb83a2d, len * 0.28, len * 0.16);
+            bcGroup.add(arrow);
+          }
+        }
+      }
+
+      if (bcGroup.children.length > 0) {
+        scene.add(bcGroup);
+        sceneRefs.current.bcGroup = bcGroup;
+      }
+    }
+
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = Math.max(container.clientWidth, 240);
@@ -620,6 +675,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
     const refs = sceneRefs.current;
     if (refs.wire) refs.wire.visible = showWireframe;
     if (refs.ghost) refs.ghost.visible = showGhost;
+    if (refs.bcGroup) refs.bcGroup.visible = showBCs;
 
     if (refs.mesh && refs.wire && refs.clipPlane && dataset) {
       const mat = refs.mesh.material as THREE.MeshLambertMaterial;
@@ -652,7 +708,7 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
       mat.needsUpdate = true;
       wMat.needsUpdate = true;
     }
-  }, [showWireframe, showGhost, clipAxis, clipRatio, dataset]);
+  }, [showWireframe, showGhost, showBCs, clipAxis, clipRatio, dataset]);
 
   const setCameraPreset = (preset: 'iso' | 'front' | 'top' | 'side' | 'reset') => {
     const { camera, controls, center, radius, is3D } = sceneRefs.current;
@@ -885,6 +941,21 @@ export const FeaViewport: React.FC<FeaViewportProps> = ({
                   <span>Ref</span>
                 </button>
               )}
+
+              {!topology?.is3D && (dataset?.boundary?.dirichlet?.length || dataset?.boundary?.neumann?.length) ? (
+                <button
+                  type="button"
+                  onClick={() => setShowBCs((b) => !b)}
+                  className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 font-mono text-[11px] font-medium transition ${
+                    showBCs
+                      ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
+                      : 'border-[var(--rule-hairline)] bg-[var(--bg-plate)] text-[var(--ink-primary)] hover:border-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Target className="h-3 w-3" />
+                  <span>BCs</span>
+                </button>
+              ) : null}
 
               {topology?.is3D && (
                 <div className="flex items-center gap-1">

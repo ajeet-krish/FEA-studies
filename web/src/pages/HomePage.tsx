@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { FeaViewport } from '../components/FeaViewport';
-import { BooktabsTable, MonographChapter, ReportSection, WideBand } from '../components/ReportPrimitives';
+import { BooktabsTable, MarginNote, MonographChapter, ReportSection, WideBand } from '../components/ReportPrimitives';
 import { NAV_ITEMS } from '../lib/navItems';
 
 export const HomePage: React.FC = () => {
@@ -15,6 +15,9 @@ export const HomePage: React.FC = () => {
       lead="How do aerospace and robotics engineers make sure a rocket engine, satellite mount, or robot joint will not crack, overheat, or shake apart before building it? CrucibleFEA answers those questions from first principles in C++20."
     >
       <ReportSection number="0.1" title="What Is Finite Element Analysis (FEA)?">
+        <MarginNote label="Solver Pedigree">
+          Header-only C++20 core compiled to static library crucible_fea, backed by 82 Google Tests and Eigen3 / OpenMP.
+        </MarginNote>
         <p>
           Imagine trying to predict where a complex metal bracket will bend or break. Instead of guessing, Finite
           Element Analysis (FEA) slices a 3D CAD model into thousands of tiny virtual building blocks (called elements)

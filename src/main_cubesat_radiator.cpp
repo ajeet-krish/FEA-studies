@@ -261,5 +261,57 @@ int main(int argc, char* argv[]) {
           << "}\n";
     }
 
+    // ------------------------------------------------------------------
+    // Step 4: 90-Minute LEO Orbital Eclipse Transient (55 min Sunlit / 35 min Eclipse)
+    // ------------------------------------------------------------------
+    thermal_3d::TransientThermal3DConfig orb_cfg;
+    orb_cfg.dt = 300.0;        // 5-minute steps
+    orb_cfg.num_steps = 18;    // 90 minutes
+    orb_cfg.theta = 1.0;       // Backward Euler
+    orb_cfg.initial_T = T_min_k;
+
+    std::vector<thermal_3d::Thermal3DSurfaceFlux> orb_fluxes = {
+        { rf_pad_faces, P_rf / std::max(1e-9, A_rf) },
+        { obc_pad_faces, P_obc / std::max(1e-9, A_obc) },
+        { rw_pad_faces, P_rw / std::max(1e-9, A_rw) }
+    };
+    std::vector<thermal_3d::Thermal3DRadiation> orb_rads = {
+        { radiator_faces, eps_rad, T_space }
+    };
+
+    auto orb_res = thermal_3d::solve_transient_thermal_3d(
+        m, {}, orb_fluxes, {}, orb_rads, orb_cfg,
+        [](double t_sec) {
+            return (t_sec <= 55.0 * 60.0) ? 1.0 : (4.0 / 19.0);  // 19 W sunlit -> 4 W eclipse standby
+        });
+
+    auto node_set_max_c = [&](const std::vector<std::vector<int>>& faces, const std::vector<double>& T_vec) {
+        double tmax = -1e9;
+        for (const auto& fc : faces)
+            for (int nid : fc) tmax = std::max(tmax, T_vec[nid]);
+        return tmax - 273.15;
+    };
+
+    {
+        std::ofstream tf(outdir + "/transient_orbit.json");
+        tf << std::setprecision(6) << "{\n  \"time_min\": [";
+        for (size_t i = 0; i < orb_res.times.size(); ++i) {
+            tf << (orb_res.times[i] / 60.0) << (i + 1 < orb_res.times.size() ? "," : "");
+        }
+        tf << "],\n  \"rf_c\": [";
+        for (size_t i = 0; i < orb_res.history.size(); ++i) {
+            tf << node_set_max_c(rf_pad_faces, orb_res.history[i]) << (i + 1 < orb_res.history.size() ? "," : "");
+        }
+        tf << "],\n  \"obc_c\": [";
+        for (size_t i = 0; i < orb_res.history.size(); ++i) {
+            tf << node_set_max_c(obc_pad_faces, orb_res.history[i]) << (i + 1 < orb_res.history.size() ? "," : "");
+        }
+        tf << "],\n  \"rw_c\": [";
+        for (size_t i = 0; i < orb_res.history.size(); ++i) {
+            tf << node_set_max_c(rw_pad_faces, orb_res.history[i]) << (i + 1 < orb_res.history.size() ? "," : "");
+        }
+        tf << "]\n}\n";
+    }
+
     return 0;
 }

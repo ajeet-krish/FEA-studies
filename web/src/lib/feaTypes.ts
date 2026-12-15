@@ -64,6 +64,10 @@ export interface FeaDataset {
     sigma_1?: number[];
     sigma_2?: number[];
   };
+  boundary?: {
+    dirichlet?: Array<{ node: number; dof: number; value: number }>;
+    neumann?: Array<{ node: number; dof: number; value: number }>;
+  };
   bounds?: {
     min: [number, number, number];
     max: [number, number, number];

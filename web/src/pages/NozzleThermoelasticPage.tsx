@@ -3,9 +3,11 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
   StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -25,7 +27,16 @@ export const NozzleThermoelasticPage: React.FC = () => {
       title="Rocket Engine Chamber Wall (Heat + Pressure)"
       lead="What happens when a rocket engine wall is glowing hot on the inside, cool on the outside, and holding 200 atmospheres of combustion pressure? This test verifies our 3D heat-and-stress math against exact textbook formulas."
     >
+      <StudyMetadataStrip
+        cadFile="nozzle_section.step"
+        driverFile="main_nozzle_thermoelastic.cpp"
+        meshSummary="3,647 nodes · 1,930 T10 · 10,941 DOFs"
+        solverSummary="Coupled T10 Thermal + Eigen LDLT"
+      />
       <ReportSection number="2.1" title="Why Heat + Pressure Is Tricky">
+        <MarginNote label="Operating Wall">
+          Inconel 718: E = 200 GPa, k = 11.4 W/(m K), alpha = 13.0e-6 /K.
+        </MarginNote>
         <p>
           Metal expands when heated. Inside a rocket engine, the inner wall wants to expand dramatically, but the
           cooler outer wall holds it back. As a result, the hot inner surface gets squeezed intensely while the cooler

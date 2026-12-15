@@ -69,7 +69,7 @@ Before declaring the solver "done," each must pass:
 - [x] CG residual drops below 1e-10 for all cases
 - [x] Cholesky and CG produce identical results (within solver tolerance)
 - [x] Negative Jacobian detection triggers on invalid elements
-- [x] All 64 Google Test cases pass
+- [x] All 77+ Google Test cases pass
 - [x] CI builds and tests on Ubuntu + macOS
 - [x] All 6 structural cases have static PNG visualizations
 - [x] All cases with analytical references have convergence data
@@ -91,13 +91,12 @@ Before declaring the solver "done," each must pass:
 - [x] 3D plate with hole (H8): stress concentration within 10%
 - [x] 3D Lame (H8): thick cylinder within 3%
 
-## Limitations to Document
+## Current Scope & Documented Boundaries
 
-1. **Shear locking**: Standard Q4 with full integration locks in bending. Document and show mesh refinement mitigates it.
-2. **2D only**: Plane stress/strain. No 3D elements.
-3. **Linear elastic only**: No plasticity, no geometric nonlinearity.
-4. **No dynamic analysis**: Static loading only (future: implicit/explicit dynamics).
-5. **Thermal limitation**: Steady-state only. No transient heat conduction.
+1. **Shear locking**: Standard Q4 with full integration locks in bending; Q8, SRI, B-Bar, and 3D T10 mitigate locking.
+2. **2D & 3D Elements**: Supports Bar2, T3, Q4, Q8, T4, H8, and quadratic T10 with Gmsh v4.1 CAD import.
+3. **Material & Geometric Nonlinearity**: Supports J2 isotropic-hardening elasto-plasticity, Total Lagrangian finite strain, active-set contact, and linear eigenvalue buckling.
+4. **Dynamics & Thermal**: Supports consistent-mass modal subspace iteration, Newmark-beta transient dynamics, steady-state conduction/radiation, and 3D transient heat conduction.
 
 ## Code Conventions
 

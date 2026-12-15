@@ -68,3 +68,28 @@
   padding: 0.35rem 0;
   max-width: 100%;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  figure,
+  table,
+  .booktabs-wrap {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

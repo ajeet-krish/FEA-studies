@@ -567,6 +567,25 @@ def plot_cubesat_radiator() -> None:
     fig.tight_layout()
     save_fig(fig, "cubesat_bimetallic_slice.png")
 
+    orb_p = OUT_DIR / "cubesat_radiator" / "simulations" / "transient_orbit.json"
+    if orb_p.exists():
+        orb = load_json(orb_p)
+        t_m = np.array(orb["time_min"], dtype=float)
+        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        ax.axvspan(55.0, 90.0, color=BLUE, alpha=0.09, label="Orbital Eclipse (4 W Standby)")
+        ax.plot(t_m, orb["rf_c"], "-o", color=VERMILION, markersize=3.2, linewidth=1.7, label="RF Transceiver (10 W -> 2 W)")
+        ax.plot(t_m, orb["obc_c"], "-s", color=BLUE, markersize=3.0, linewidth=1.5, label="OBC Processor")
+        ax.plot(t_m, orb["rw_c"], "-^", color=EMERALD, markersize=3.0, linewidth=1.5, label="Reaction Wheel")
+        ax.axvline(55.0, color="#141413", linestyle="--", linewidth=1.0)
+        ax.set_xlabel("Orbit Elapsed Time (min)")
+        ax.set_ylabel("Subsystem Temperature (C)")
+        ax.set_xlim(0, 90)
+        ax.set_title("90-Minute LEO Orbital Eclipse Transient (3D T10 Backward Euler)")
+        ax.grid(True)
+        ax.legend(loc="lower left", fontsize=7.6)
+        fig.tight_layout()
+        save_fig(fig, "cubesat_orbital_transient.png")
+
 
 # ---------------------------------------------------------------------------
 # 7. Chapter 07: Modal Analysis

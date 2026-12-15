@@ -13,6 +13,8 @@
 #include "fea.hpp"
 #include "loads_3d.hpp"
 #include "thermal_3d.hpp"
+#include "buckling.hpp"
+#include "plasticity.hpp"
 #include "gmsh_io.hpp"
 #include "vtk_export.hpp"
 #include <filesystem>
@@ -2434,6 +2436,194 @@ TEST(GmshIO, MultiMaterialVolumeSets) {
     EXPECT_NEAR(m.material_for_element(1).E, 200e9, 1.0);
     EXPECT_NEAR(m.material_for_element(0).k, 320.0, 1e-6);
     EXPECT_NEAR(m.material_for_element(1).k, 11.4, 1e-6);
+}
+
+// ==========================================================================
+// BUCKLING, J2 PLASTICITY & 3D TRANSIENT THERMAL TESTS
+// ==========================================================================
+
+TEST(BucklingTest, EulerCantileverColumnQ4) {
+    set_dimension(2);
+    double L = 2.0, H = 0.1, t = 0.01;
+    auto m = mesh::generate_structured_quad(L, H, 24, 2);
+    m.mat = Material::steel();
+    m.mat.t = t;
+    m.plane = PlaneType::STRESS;
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-10) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+        }
+    }
+
+    // Apply unit axial compression P_ref = 1.0 N distributed on x = L
+    std::vector<int> tip;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x - L) < 1e-10) tip.push_back(i);
+    }
+    for (int nid : tip) {
+        m.neumann.push_back({nid, 0, -1.0 / static_cast<double>(tip.size())});
+    }
+
+    auto prev_int = g_integration;
+    g_integration = IntegrationType::SRI;
+    fea::SolverConfig cfg;
+    cfg.solver = LinearSolverType::EIGEN_LDLT;
+    cfg.integration = IntegrationType::SRI;
+    cfg.verbose = false;
+    auto res = fea::solve(m, cfg);
+
+    auto bres = buckling::linear_buckling(m, res.displacement, 2);
+    g_integration = prev_int;
+    ASSERT_FALSE(bres.load_factors.empty());
+
+    double I = t * H * H * H / 12.0;
+    double pi = std::acos(-1.0);
+    double P_cr_euler = (pi * pi * m.mat.E * I) / (4.0 * L * L);
+    double rel_err = std::abs(bres.load_factors[0] - P_cr_euler) / P_cr_euler;
+    std::cout << "Q4 buckling P_cr: FEA = " << bres.load_factors[0]
+              << " N, Euler = " << P_cr_euler << " N (err = " << rel_err * 100.0 << "%)" << std::endl;
+    EXPECT_GT(bres.load_factors[0], 0.0);
+    EXPECT_LT(rel_err, 0.12);
+}
+
+TEST(BucklingTest, T10Column3D) {
+    double L = 1.0, H = 0.1, W = 0.1;
+    auto m = mesh::generate_structured_tet10(L, H, W, 6, 1, 1);
+    m.mat = Material::steel();
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-10) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+            m.dirichlet.push_back({i, 2, 0.0});
+        }
+    }
+    std::vector<int> tip;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x - L) < 1e-10) tip.push_back(i);
+    }
+    for (int nid : tip) m.neumann.push_back({nid, 0, -1.0 / static_cast<double>(tip.size())});
+
+    fea::SolverConfig cfg;
+    cfg.solver = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
+    cfg.verbose = false;
+    auto res = fea::solve(m, cfg);
+
+    auto bres = buckling::linear_buckling(m, res.displacement, 2);
+    ASSERT_FALSE(bres.load_factors.empty());
+    EXPECT_GT(bres.load_factors[0], 0.0);
+    EXPECT_TRUE(std::isfinite(bres.load_factors[0]));
+}
+
+TEST(PlasticityTest, ReturnMapElasticAndYield) {
+    double E = 200e9, nu = 0.3, sy0 = 250e6, H = 10e9;
+    std::array<double, 6> ep_zero{};
+
+    // Elastic test: eps_xx = 0.0005 -> sigma_xx = 100 MPa < 250 MPa
+    std::array<double, 6> eps_el = {0.0005, -nu * 0.0005, -nu * 0.0005, 0.0, 0.0, 0.0};
+    auto r_el = plasticity::return_map_j2_3d(eps_el, ep_zero, 0.0, E, nu, sy0, H);
+    EXPECT_FALSE(r_el.yielded);
+    EXPECT_NEAR(r_el.eq_plastic_strain, 0.0, 1e-14);
+    EXPECT_NEAR(r_el.stress[0], E * 0.0005, 1.0);
+
+    // Plastic test: uniaxial strain past yield -> verify radial return gives sy0 + H * eq_p
+    std::array<double, 6> eps_pl = {0.004, -nu * 0.004, -nu * 0.004, 0.0, 0.0, 0.0};
+    auto r_pl = plasticity::return_map_j2_3d(eps_pl, ep_zero, 0.0, E, nu, sy0, H);
+    EXPECT_TRUE(r_pl.yielded);
+    EXPECT_GT(r_pl.eq_plastic_strain, 0.0);
+    EXPECT_NEAR(r_pl.von_mises, sy0 + H * r_pl.eq_plastic_strain, 1e-3);
+}
+
+TEST(PlasticityTest, T10ElastoplasticUniaxialBar) {
+    auto m = mesh::generate_structured_tet10(1.0, 0.2, 0.2, 3, 1, 1);
+    m.mat = Material::steel();
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-10) m.dirichlet.push_back({i, 0, 0.0});
+        if (std::abs(m.nodes[i].y) < 1e-10) m.dirichlet.push_back({i, 1, 0.0});
+        if (std::abs(m.nodes[i].z) < 1e-10) m.dirichlet.push_back({i, 2, 0.0});
+    }
+
+    // Apply 300 MPa tension on x = 1.0 (above 250 MPa yield)
+    std::vector<std::vector<int>> end_faces;
+    for (const auto& elem : m.tet10_elements) {
+        static const int F[4][6] = {
+            {0, 2, 1, 6, 5, 4}, {0, 1, 3, 4, 8, 7}, {1, 2, 3, 5, 9, 8}, {2, 0, 3, 6, 7, 9}
+        };
+        for (int f = 0; f < 4; ++f) {
+            bool on_end = true;
+            for (int k = 0; k < 3; ++k) {
+                if (std::abs(m.nodes[elem[F[f][k]]].x - 1.0) > 1e-9) on_end = false;
+            }
+            if (on_end) {
+                end_faces.push_back({elem[F[f][0]], elem[F[f][1]], elem[F[f][2]],
+                                     elem[F[f][3]], elem[F[f][4]], elem[F[f][5]]});
+            }
+        }
+    }
+    loads_3d::apply_surface_traction(m, end_faces, {300e6, 0.0, 0.0});
+    auto f_ext = fea::build_rhs(m);
+
+    plasticity::PlasticityConfig pcfg;
+    pcfg.load_steps = 4;
+    pcfg.elem_sigma_y0.assign(m.num_tet10s(), 250e6);
+    pcfg.elem_hardening_H.assign(m.num_tet10s(), 10e9);
+
+    auto pres = plasticity::solve_elastoplastic_t10(m, f_ext, pcfg);
+    EXPECT_TRUE(pres.converged);
+    EXPECT_GT(pres.max_eq_plastic_strain, 0.0);
+    EXPECT_NEAR(pres.max_von_mises, 300e6, 5e6);
+}
+
+TEST(Thermal3DTest, TransientLumpedCooling) {
+    // 0.1 x 0.1 x 0.1 m aluminum block cooling by convection (Bi = h*L/k << 0.1 -> lumped exact)
+    auto m = mesh::generate_structured_tet10(0.1, 0.1, 0.1, 2, 2, 2);
+    m.mat = Material::aluminum();  // k=237, rho=2700, cp=897
+
+    std::vector<std::vector<int>> all_ext_faces;
+    for (const auto& elem : m.tet10_elements) {
+        static const int F[4][6] = {
+            {0, 2, 1, 6, 5, 4}, {0, 1, 3, 4, 8, 7}, {1, 2, 3, 5, 9, 8}, {2, 0, 3, 6, 7, 9}
+        };
+        for (int f = 0; f < 4; ++f) {
+            bool bx0 = true, bx1 = true, by0 = true, by1 = true, bz0 = true, bz1 = true;
+            for (int k = 0; k < 3; ++k) {
+                const auto& nd = m.nodes[elem[F[f][k]]];
+                if (std::abs(nd.x) > 1e-9) bx0 = false;
+                if (std::abs(nd.x - 0.1) > 1e-9) bx1 = false;
+                if (std::abs(nd.y) > 1e-9) by0 = false;
+                if (std::abs(nd.y - 0.1) > 1e-9) by1 = false;
+                if (std::abs(nd.z) > 1e-9) bz0 = false;
+                if (std::abs(nd.z - 0.1) > 1e-9) bz1 = false;
+            }
+            if (bx0 || bx1 || by0 || by1 || bz0 || bz1) {
+                all_ext_faces.push_back({elem[F[f][0]], elem[F[f][1]], elem[F[f][2]],
+                                         elem[F[f][3]], elem[F[f][4]], elem[F[f][5]]});
+            }
+        }
+    }
+
+    double h = 50.0, T_inf = 300.0, T0 = 400.0;
+    thermal_3d::TransientThermal3DConfig tcfg;
+    tcfg.dt = 50.0;
+    tcfg.num_steps = 10;
+    tcfg.theta = 0.5;  // Crank-Nicolson
+    tcfg.initial_T = T0;
+
+    auto tres = thermal_3d::solve_transient_thermal_3d(
+        m, {}, {}, {{all_ext_faces, h, T_inf}}, {}, tcfg, [](double) { return 1.0; });
+
+    double V = 0.1 * 0.1 * 0.1, A = 6.0 * 0.1 * 0.1;
+    double tau = (m.mat.rho * m.mat.cp * V) / (h * A);
+    double t_final = tcfg.dt * tcfg.num_steps;
+    double T_exact = T_inf + (T0 - T_inf) * std::exp(-t_final / tau);
+    double T_avg = 0.0;
+    for (double val : tres.final_temperature) T_avg += val;
+    T_avg /= static_cast<double>(tres.final_temperature.size());
+
+    EXPECT_NEAR(T_avg, T_exact, 0.02 * (T0 - T_inf));
 }
 
 // ==========================================================================

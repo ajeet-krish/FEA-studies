@@ -3,8 +3,10 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -28,7 +30,16 @@ export const ActuatorHousingPage: React.FC = () => {
       title="Humanoid Robot Joint Housing"
       lead="Can a lightweight aluminum robot hip or knee housing handle 85 W of continuous motor heat, a 1,000-lb landing shock, and 120 N m of twisting torque without overheating or squeezing its bearing out of round?"
     >
+      <StudyMetadataStrip
+        cadFile="actuator_housing.step"
+        driverFile="main_actuator_housing.cpp"
+        meshSummary="3D T10 Al 7075-T6"
+        solverSummary="3D Thermal + Coupled Stress"
+      />
       <ReportSection number="5.1" title="Why Robot Joints Are Hard to Design">
+        <MarginNote label="Bearing Fit">
+          85 W motor heat + 4.5 kN landing shock + 120 N m torque; bore ovality stays within precision bearing clearance.
+        </MarginNote>
         <p>
           Modern humanoid and quadruped robots pack a high-power electric motor, gearbox, and precision bearing into
           every hip and knee joint. Because robots must stay light, engineers machine away as much metal as possible.

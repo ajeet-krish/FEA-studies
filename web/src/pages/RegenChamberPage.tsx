@@ -3,8 +3,10 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -23,6 +25,9 @@ export const RegenChamberPage: React.FC = () => {
   const linerVm = meta?.liner_max_vm_mpa ? `${Number(meta.liner_max_vm_mpa).toFixed(1)} MPa` : '849.0 MPa';
   const jacketVm = meta?.jacket_max_vm_mpa ? `${Number(meta.jacket_max_vm_mpa).toFixed(1)} MPa` : '817.4 MPa';
   const fosJacket = meta?.fos_jacket ? Number(meta.fos_jacket).toFixed(2) : '1.27';
+  const linerEpVm = meta?.liner_ep_vm_mpa ? `${Number(meta.liner_ep_vm_mpa).toFixed(1)} MPa` : '351.5 MPa';
+  const linerEpPct = meta?.liner_ep_max_pct ? `${Number(meta.liner_ep_max_pct).toFixed(2)}%` : '2.05%';
+  const linerLcf = meta?.liner_lcf_cycles ? `${Math.round(Number(meta.liner_lcf_cycles))} cycles` : '306 cycles';
 
   return (
     <MonographChapter
@@ -30,6 +35,12 @@ export const RegenChamberPage: React.FC = () => {
       title="Actively Cooled Rocket Thrust Chamber"
       lead="How do rocket engines avoid melting at 2,600 K? They pump freezing liquid fuel through tiny channels inside a copper-and-nickel wall. This two-metal 3D simulation checks both cooling performance and structural strength."
     >
+      <StudyMetadataStrip
+        cadFile="regen_chamber.step"
+        driverFile="main_regen_chamber.cpp"
+        meshSummary="3D T10 Bimetal Sector"
+        solverSummary="3D Thermal + J2 Plasticity"
+      />
       <ReportSection number="3.1" title="Why Rockets Use Two Metals">
         <p>
           No single metal can do both jobs inside a high-pressure rocket chamber: copper conducts heat away rapidly so
@@ -89,6 +100,9 @@ export const RegenChamberPage: React.FC = () => {
       />
 
       <ReportSection number="3.3" title="Cooling Performance & Structural Margin">
+        <MarginNote label="J2 Plasticity">
+          CuCrZr liner yields at 340 MPa; elastic-plastic return mapping caps stress at {linerEpVm} with {linerEpPct} equivalent plastic strain.
+        </MarginNote>
         <p>
           Summing all heat entering the hot wall gives <strong>{qIn}</strong>, which matches the heat leaving into the
           cooling channels to within <strong>{balErr}</strong> (confirming complete energy conservation). Peak copper
@@ -96,16 +110,18 @@ export const RegenChamberPage: React.FC = () => {
           outer nickel jacket peaks at <strong>{tJacket}</strong>.
         </p>
         <p>
-          Thermal expansion in the thin copper ribs between channels creates a high elastic stress of{' '}
-          <strong>{linerVm}</strong> (which is why reusable rocket liners experience local cyclic wear), while the
-          structural nickel outer jacket stays safely elastic at <strong>{jacketVm}</strong> (Factor of Safety{' '}
-          <strong>{fosJacket}x</strong>).
+          Linear elastic analysis predicts <strong>{linerVm}</strong> in the thin copper ribs, exceeding the 340 MPa
+          yield strength of CuCrZr. Running CrucibleFEA's 3D J2 radial-return elasto-plastic solver shows that plastic
+          yielding relaxes the rib stress to <strong>{linerEpVm}</strong> with <strong>{linerEpPct}</strong>{' '}
+          equivalent plastic strain (giving a Coffin-Manson low-cycle fatigue life of <strong>{linerLcf}</strong>),
+          while the structural nickel outer jacket stays safely elastic at <strong>{jacketVm}</strong> (Factor of
+          Safety <strong>{fosJacket}x</strong>).
         </p>
       </ReportSection>
 
       <BooktabsTable
         tableNumber="Table 3.2"
-        caption="Heat conservation and per-material stress summary."
+        caption="Heat conservation, J2 elasto-plastic liner response, and outer jacket structural margin."
         columns={[
           { key: 'metric', header: 'Measurement' },
           { key: 'value', header: 'Result', align: 'right', mono: true },
@@ -115,7 +131,8 @@ export const RegenChamberPage: React.FC = () => {
           { metric: 'Total Heat Entering Wall', value: qIn, notes: 'Heat absorbed from hot combustion gas' },
           { metric: 'Energy Balance Error', value: balErr, notes: '100% of incoming heat is captured by coolant' },
           { metric: 'Peak Copper / Jacket Temp', value: `${tLiner} / ${tJacket}`, notes: 'Copper stays safely below softening temperature' },
-          { metric: 'Copper Liner Peak Stress', value: linerVm, notes: 'Thermal compression in the hot-gas ribs' },
+          { metric: 'Copper Liner Elastic / J2 Stress', value: `${linerVm} / ${linerEpVm}`, notes: 'J2 radial-return plasticity caps rib stress' },
+          { metric: 'Liner Plastic Strain / LCF Life', value: `${linerEpPct} / ${linerLcf}`, notes: 'Coffin-Manson low-cycle thermal fatigue estimate' },
           { metric: 'Nickel Jacket Stress / Safety', value: `${jacketVm} / ${fosJacket}x`, notes: 'Outer shell remains elastic under full pressure' },
         ]}
       />
