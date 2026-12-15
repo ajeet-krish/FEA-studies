@@ -105,7 +105,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </button>
 
             <a
-              href="https://github.com/ajeet-krish/Cauchy-FEA"
+              href="https://github.com/ajeet-krish/Crucible-FEA"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2.5 py-1 font-sans-ui text-xs font-medium text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)] active:translate-y-px"

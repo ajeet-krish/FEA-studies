@@ -5,7 +5,8 @@
 [![Tests](https://img.shields.io/badge/Tests-77-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Interactive Technical Monograph and WebGL Viewer: [https://ajeet-krish.github.io/Cauchy-FEA/](https://ajeet-krish.github.io/Cauchy-FEA/)
+Interactive Technical Monograph and WebGL Viewer: [https://ajeet-krish.github.io/Crucible-FEA/](https://ajeet-krish.github.io/Crucible-FEA/)
+Source Repository: [https://github.com/ajeet-krish/Crucible-FEA](https://github.com/ajeet-krish/Crucible-FEA)
 
 ## Abstract
 
