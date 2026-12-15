@@ -116,6 +116,7 @@ set(BENCHMARK_TARGETS
   FEA_CubeSatRadiator:src/main_cubesat_radiator.cpp
   FEA_GridFin:src/main_grid_fin.cpp
   FEA_BrakeRotor:src/main_brake_rotor.cpp
+  FEA_CompliantGripper:src/main_compliant_gripper.cpp
   FEA_Scaling:src/main_scaling.cpp
 )
 
