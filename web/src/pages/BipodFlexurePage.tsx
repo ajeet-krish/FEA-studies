@@ -6,6 +6,7 @@ import {
   MarginNote,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
@@ -157,6 +158,29 @@ export const BipodFlexurePage: React.FC = () => {
           { metric: 'Camera Shift / Aiming Tilt', value: `${pistonUm} / ${tiltUrad}`, notes: 'Keeps lens aimed steady to 0.00005 degrees' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/bipod_optical_pad_map.png"
+          alt="Optical ring interface vertical deflection under launch load"
+          figureNumber="Figure 4.2"
+          caption="Vertical deflection across the optical mirror interface ring, showing 0.12 urad aiming stability."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/bipod_modal_spectrum.png"
+            alt="Bipod flexure 6-mode natural frequency spectrum vs launch acoustic cutoff"
+            figureNumber="Figure 4.3"
+            caption="First six 3D natural vibration frequencies compared against the 100 Hz NASA GEVS rocket launch cutoff."
+          />
+          <StaticFigure
+            src="./assets/images/pub/bipod_loadcase_comparison.png"
+            alt="Launch load vs cryogenic thermal soak stress envelope"
+            figureNumber="Figure 4.4"
+            caption="Peak Von Mises stress under 15g launch and -150 K cryogenic soak compared against the 880 MPa Ti-6Al-4V yield limit."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

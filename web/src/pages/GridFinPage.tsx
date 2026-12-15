@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -141,6 +142,29 @@ export const GridFinPage: React.FC = () => {
           { metric: 'Modes 1 to 3 (Vibration)', value: `${freqs[0].toFixed(1)} / ${freqs[1].toFixed(1)} / ${freqs[2].toFixed(1)} Hz`, notes: 'First flap, torsion, and edgewise modes' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/grid_fin_spanwise_thermal_stress.png"
+          alt="Spanwise reentry temperature, Von Mises stress, and deflection profiles along the grid fin"
+          figureNumber="Figure 7.2"
+          caption="Spanwise profiles from the drive shaft root (x = 0 mm) to the lattice tip (x = 280 mm) under Mach 4 aero-heating."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/grid_fin_temp_strength_margin.png"
+            alt="Ti-6Al-4V elevated-temperature yield knockdown curve vs all 30,239 mesh nodes"
+            figureNumber="Figure 7.3"
+            caption="Hot-titanium MMPDS yield knockdown curve compared against all 30,239 solver nodes across 320 K to 898 K."
+          />
+          <StaticFigure
+            src="./assets/images/pub/grid_fin_modal_flutter.png"
+            alt="Grid fin 4-mode natural frequencies vs booster acoustic buffet band"
+            figureNumber="Figure 7.4"
+            caption="First four 3D natural vibration frequencies clearing the 20 to 120 Hz booster acoustic and buffet band."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

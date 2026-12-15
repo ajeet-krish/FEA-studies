@@ -125,11 +125,25 @@ export const LugBracketPage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
-          src="./assets/images/lug_bracket/simulations/lug_bracket_stress.png"
-          alt="Static Von Mises stress distribution on the 3D T10 aerospace lug bracket"
+          src="./assets/images/pub/lug_bore_circumferential.png"
+          alt="Circumferential hoop and Von Mises stress around the 20 mm pin bore"
           figureNumber="Figure 1.2"
-          caption="Color-coded stress map showing the twin hotspots at the pin hole sides and how stress fades safely into the bolted base."
+          caption="Angular stress profile around the loaded pin bore, showing symmetric peaks at 90 and 270 degrees (Ktn = 2.38x)."
         />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/lug_ligament_scl.png"
+            alt="Net-section ligament stress classification line and ASME linearization"
+            figureNumber="Figure 1.3"
+            caption="Through-ligament Stress Classification Line decomposing total bore stress into membrane and bending components."
+          />
+          <StaticFigure
+            src="./assets/images/pub/lug_fatigue_goodman.png"
+            alt="Al 7075-T6 Modified Goodman fatigue envelope and Bruhn lug failure-mode margins"
+            figureNumber="Figure 1.4"
+            caption="Al 7075-T6 Modified Goodman infinite-life fatigue check (2.90x fatigue margin) and Bruhn failure-mode comparison."
+          />
+        </div>
       </WideBand>
     </MonographChapter>
   );

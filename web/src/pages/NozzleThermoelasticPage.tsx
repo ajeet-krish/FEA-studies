@@ -133,10 +133,10 @@ export const NozzleThermoelasticPage: React.FC = () => {
             caption="Breaking down total wall stress into average stretching, bending, and surface thermal peak components."
           />
           <StaticFigure
-            src="./assets/images/nozzle_thermoelastic/simulations/nozzle_stress_validation.png"
-            alt="Static Matplotlib radial and hoop stress validation plot"
+            src="./assets/images/pub/nozzle_bree_shakedown.png"
+            alt="Bree thermal shakedown and ratcheting interaction diagram"
             figureNumber="Figure 2.4"
-            caption="Cross-section stress contour and radial distribution exported directly from the solver."
+            caption="Bree thermal shakedown diagram placing the Inconel liner in the S2 cyclic plasticity regime without progressive ratcheting."
           />
         </div>
       </WideBand>

@@ -131,12 +131,28 @@ export const CubeSatRadiatorPage: React.FC = () => {
         ]}
       />
 
-      <StaticFigure
-        src="assets/images/pub/cubesat_orbital_transient.png"
-        alt="90-minute Low Earth Orbit transient temperature history for the CubeSat radiator"
-        figureNumber="Figure 6.4"
-        caption="90-minute Low Earth Orbit transient temperature history across the RF amplifier, flight computer, and reaction wheel pads during 55 minutes of sunlight and 35 minutes of eclipse."
-      />
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/cubesat_bimetallic_slice.png"
+          alt="CubeSat bimetallic aluminum radiator and copper heat spreader thermal and stress maps"
+          figureNumber="Figure 6.2"
+          caption="Steady-state temperature distribution (39.6 C to 41.1 C) and bimetallic thermal expansion stress across the bolted plate."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/cubesat_thermal_budget.png"
+            alt="CubeSat subsystem temperature budget and structural margin"
+            figureNumber="Figure 6.3"
+            caption="Component pad temperatures vs. 85 C electronics limit and Al/Cu bimetallic stress margins."
+          />
+          <StaticFigure
+            src="./assets/images/pub/cubesat_orbital_transient.png"
+            alt="90-minute Low Earth Orbit transient temperature history for the CubeSat radiator"
+            figureNumber="Figure 6.4"
+            caption="90-minute Low Earth Orbit transient temperature history across the RF amplifier, flight computer, and reaction wheel pads during 55 minutes of sunlight and 35 minutes of eclipse."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

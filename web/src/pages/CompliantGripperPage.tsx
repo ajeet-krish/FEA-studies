@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -105,6 +106,29 @@ export const CompliantGripperPage: React.FC = () => {
           { metric: 'Peak Hinge Stress / Fatigue', value: `${maxVm} / ${fosFatigue}x`, notes: 'Safe for millions of repeated grip cycles' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/gripper_kinematics_amplification.png"
+          alt="Compliant gripper stroke amplification curve and 6x exaggerated deformed pinch shape"
+          figureNumber="Figure 9.2"
+          caption="Kinematic stroke amplification (7.55x gain) compared with Howell pseudo-rigid-body scaling and 6x exaggerated deformed pinch shape."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/gripper_hinge_stress_profile.png"
+            alt="Longitudinal living-hinge Von Mises stress profile along compliant gripper"
+            figureNumber="Figure 9.3"
+            caption="Longitudinal stress profile showing clean bending localization at the machined living hinges (234.9 MPa peak)."
+          />
+          <StaticFigure
+            src="./assets/images/pub/gripper_goodman_fatigue.png"
+            alt="Ti-6Al-4V Modified Goodman infinite-life fatigue diagram"
+            figureNumber="Figure 9.4"
+            caption="Ti-6Al-4V Modified Goodman fatigue check confirming a 1.92x endurance margin for over 10 million pinch cycles."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

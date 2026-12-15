@@ -16,6 +16,7 @@ import {
   InteractivePlotFrame,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -148,6 +149,29 @@ export const BrakeRotorPage: React.FC = () => {
           { metric: 'Peak Combined Stress / Margin', value: `${maxVm} / ${fos}x`, notes: 'Thermal shock + spin + caliper drag' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/brake_rotor_transient_shock.png"
+          alt="3-second hard braking thermal shock transient on track vs hub hat"
+          figureNumber="Figure 8.3"
+          caption="3.0 s hard-braking thermal transient showing the friction track surging to 223.4 C while the vented hat keeps wheel bearings cool at 26.9 C."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/brake_rotor_radial_profile.png"
+            alt="Radial temperature and Von Mises stress distribution across brake rotor"
+            figureNumber="Figure 8.4"
+            caption="Radial temperature and combined thermal-spin-drag stress profile from the hub pilot bore (34 mm) to outer rim (175 mm)."
+          />
+          <StaticFigure
+            src="./assets/images/pub/brake_rotor_stress_budget_fatigue.png"
+            alt="Full-rotor nodal stress spectrum and G3000 cast-iron margin breakdown"
+            figureNumber="Figure 8.5"
+            caption="Nodal stress distribution across all 53,568 nodes and structural margin against the 320 MPa G3000 cast-iron yield limit."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

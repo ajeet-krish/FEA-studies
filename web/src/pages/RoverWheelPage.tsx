@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -138,6 +139,29 @@ export const RoverWheelPage: React.FC = () => {
           { metric: 'Modes 2 & 3 (Radial Bending)', value: `${freqs[1].toFixed(1)} / ${freqs[2].toFixed(1)} Hz`, notes: 'Symmetric 6-spoke vibration pair' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/rover_wheel_radial_stiffness.png"
+          alt="Polar outer-rim deflection under 2.5 kN rock impact and equivalent spring rate curve"
+          figureNumber="Figure 10.2"
+          caption="Polar rim compliance under a 2.5 kN Martian rock impact (0.218 mm flex) and equivalent 11,488 N/mm radial spring rate."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/rover_wheel_spoke_stress.png"
+            alt="Radial Von Mises stress distribution along the six titanium C-spring spokes"
+            figureNumber="Figure 10.3"
+            caption="Radial stress distribution across the six C-spring spokes (75.6 MPa peak, 11.6x safety margin below titanium yield)."
+          />
+          <StaticFigure
+            src="./assets/images/pub/rover_wheel_modal_spectrum.png"
+            alt="Mars rover flex-wheel 4-mode vibration spectrum vs launch and traverse bands"
+            figureNumber="Figure 10.4"
+            caption="First four 3D natural vibration frequencies clearing both Mars traverse excitation (1 to 30 Hz) and launch acoustics."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

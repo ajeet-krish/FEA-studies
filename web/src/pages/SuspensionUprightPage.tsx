@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -102,6 +103,29 @@ export const SuspensionUprightPage: React.FC = () => {
           { metric: 'Bearing Bore Out-of-Roundness', value: ovalUm, notes: 'Diameter distortion stays under 0.07 mm' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/upright_loadpath_stress_map.png"
+          alt="Motorsport suspension upright mid-plane Von Mises stress and deflection maps"
+          figureNumber="Figure 11.2"
+          caption="Mid-plane load path stress (91.8 MPa peak) and structural deflection (0.30 mm) across the pocketed CNC upright."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/upright_bearing_ovalization.png"
+            alt="Polar wheel-bearing bore radial ovalization profile"
+            figureNumber="Figure 11.3"
+            caption="Exaggerated polar out-of-roundness profile of the 60 mm wheel-bearing bore (53.2 um peak-to-peak under combined track loads)."
+          />
+          <StaticFigure
+            src="./assets/images/pub/upright_goodman_loadcases.png"
+            alt="Al 7075-T6 Modified Goodman fatigue envelope and simultaneous track load summary"
+            figureNumber="Figure 11.4"
+            caption="Al 7075-T6 Modified Goodman infinite-life fatigue check (5.48x static FoS) and simultaneous 3g bump, cornering, and braking loads."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

@@ -6,6 +6,7 @@ import {
   MarginNote,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
@@ -122,6 +123,29 @@ export const ActuatorHousingPage: React.FC = () => {
           { metric: 'Bearing Seat Out-of-Roundness', value: ovalUm, notes: 'Total diameter distortion under 4.5 kN shock' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/actuator_cross_section.png"
+          alt="Actuator housing cross-section temperature and Von Mises stress"
+          figureNumber="Figure 5.2"
+          caption="Mid-plane thermal map (78.4 C to 80.9 C) and combined shock plus torque stress distribution (FoS = 2.40x)."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/actuator_bore_ovalization.png"
+            alt="Polar bearing bore radial ovalization profile"
+            figureNumber="Figure 5.3"
+            caption="Exaggerated polar out-of-roundness profile of the 52 mm bearing seat under a 4.5 kN landing impact."
+          />
+          <StaticFigure
+            src="./assets/images/pub/actuator_fatigue_thermal_margin.png"
+            alt="Al 7075-T6 S-N cyclic shock life and continuous stator thermal headroom"
+            figureNumber="Figure 5.4"
+            caption="Al 7075-T6 cyclic shock fatigue life (>2M shocks) and continuous motor thermal headroom below the 105 C magnet limit."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };
