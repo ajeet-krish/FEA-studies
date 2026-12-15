@@ -3,9 +3,11 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
   StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -14,13 +16,13 @@ export const SuspensionUprightPage: React.FC = () => {
   const { data: benchmarks } = useBenchmarksData();
   const meta = benchmarks?.suspension_upright;
 
-  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '41,571';
-  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '13,857';
-  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '7,454';
-  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(3)} mm` : '0.115 mm';
-  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '42.9 MPa';
-  const fos = meta?.fos ? Number(meta.fos).toFixed(1) : '11.7';
-  const ovalUm = meta?.bearing_ovalization_um ? `${Number(meta.bearing_ovalization_um).toFixed(1)} um` : '66.6 um';
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '80,043';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '26,681';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '15,056';
+  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(3)} mm` : '0.302 mm';
+  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '91.8 MPa';
+  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '5.48';
+  const ovalUm = meta?.bearing_ovalization_um ? `${Number(meta.bearing_ovalization_um).toFixed(1)} um` : '53.2 um';
 
   return (
     <MonographChapter
@@ -28,15 +30,24 @@ export const SuspensionUprightPage: React.FC = () => {
       title="Motorsport Suspension Upright (Wheel Hub Knuckle)"
       lead="Every bump, cornering force, and braking torque on a race car tire passes through one sculpted aluminum hub upright. This 3D study tests a weight-relieved 7075-T6 knuckle under simultaneous 3g bump, 1.5g cornering, and 1.5g braking loads."
     >
+      <StudyMetadataStrip
+        cadFile="suspension_upright.step"
+        driverFile="main_suspension_upright.cpp"
+        meshSummary="3D T10 Al 7075-T6"
+        solverSummary="3D Multi-Axis Track Loads"
+      />
       <ReportSection number="11.1" title="Where All Tire Forces Meet">
+        <MarginNote label="Bearing Fit">
+          Combined 3g bump + 1.5g cornering + 1.5g braking keeps bearing bore ovality at 53.2 um with 5.48x yield margin.
+        </MarginNote>
         <p>
           The suspension upright (or steering knuckle) connects the spinning wheel bearing and brake caliper to the
           upper wishbone, lower wishbone, and steering tie-rod. Motorsport teams CNC-machine away extra aluminum using
           lightening pockets to cut unsprung weight while keeping the wheel bearing stiff and round.
         </p>
         <p>
-          CrucibleFEA models a 7075-T6 upright (<code className="text-xs">suspension_upright.geo</code>) with upper and
-          lower ball-joint bosses, a steering arm, twin brake caliper mounting ears, and three weight-relief cutouts (
+          CrucibleFEA models a 7075-T6 upright (<code className="text-xs">suspension_upright.step</code>) with upper and
+          lower ball-joint bosses, a tapered steering arm, twin brake caliper mounting ears, and triangular weight-relief pockets (
           {nodes} nodes, {elems} blocks, {dofs} unknowns).
         </p>
       </ReportSection>
@@ -106,22 +117,28 @@ export const SuspensionUprightPage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
+          src="./assets/images/pub/upright_contour_fields.png"
+          alt="3D isometric Von Mises stress and total deflection contours on the motorsport suspension upright"
+          figureNumber="Figure 11.2"
+          caption="3D isometric contours of combined track-load Von Mises stress (91.8 MPa peak) and deflection (0.30 mm max)."
+        />
+        <StaticFigure
           src="./assets/images/pub/upright_loadpath_stress_map.png"
           alt="Motorsport suspension upright mid-plane Von Mises stress and deflection maps"
-          figureNumber="Figure 11.2"
+          figureNumber="Figure 11.3"
           caption="Mid-plane load path stress (91.8 MPa peak) and structural deflection (0.30 mm) across the pocketed CNC upright."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/upright_bearing_ovalization.png"
             alt="Polar wheel-bearing bore radial ovalization profile"
-            figureNumber="Figure 11.3"
+            figureNumber="Figure 11.4"
             caption="Exaggerated polar out-of-roundness profile of the 60 mm wheel-bearing bore (53.2 um peak-to-peak under combined track loads)."
           />
           <StaticFigure
             src="./assets/images/pub/upright_goodman_loadcases.png"
             alt="Al 7075-T6 Modified Goodman fatigue envelope and simultaneous track load summary"
-            figureNumber="Figure 11.4"
+            figureNumber="Figure 11.5"
             caption="Al 7075-T6 Modified Goodman infinite-life fatigue check (5.48x static FoS) and simultaneous 3g bump, cornering, and braking loads."
           />
         </div>

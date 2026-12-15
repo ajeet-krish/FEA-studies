@@ -17,18 +17,20 @@ export const BipodFlexurePage: React.FC = () => {
   const meta = benchmarks?.bipod_flexure;
   const [activeMode, setActiveMode] = useState<number | undefined>(undefined);
 
-  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '38,676';
-  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '12,892';
-  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '6,175';
-  const launchVm = meta?.launch_max_vm_mpa ? `${Number(meta.launch_max_vm_mpa).toFixed(1)} MPa` : '8.2 MPa';
-  const launchFos = meta?.launch_fos ? Number(meta.launch_fos).toFixed(1) : '106.7';
-  const pistonUm = meta?.thermal_piston_um ? `${Number(meta.thermal_piston_um).toFixed(1)} um` : '-12.1 um';
-  const tiltUrad = meta?.thermal_tilt_urad ? `${Number(meta.thermal_tilt_urad).toFixed(2)} urad` : '0.80 urad';
-  const thermVm = meta?.thermal_max_vm_mpa ? `${Number(meta.thermal_max_vm_mpa).toFixed(1)} MPa` : '167.7 MPa';
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '69,330';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '23,110';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '11,898';
+  const launchVm = meta?.launch_max_vm_mpa ? `${Number(meta.launch_max_vm_mpa).toFixed(1)} MPa` : '12.4 MPa';
+  const launchFos = meta?.launch_fos ? Number(meta.launch_fos).toFixed(1) : '70.7';
+  const pistonUm = meta?.thermal_piston_um ? `${Number(meta.thermal_piston_um).toFixed(1)} um` : '-5.9 um';
+  const tiltUrad = meta?.thermal_tilt_urad ? `${Number(meta.thermal_tilt_urad).toFixed(2)} urad` : '0.12 urad';
+  const thermVmNum = meta?.thermal_max_vm_mpa ? Number(meta.thermal_max_vm_mpa) : 194.8;
+  const thermVm = `${thermVmNum.toFixed(1)} MPa`;
+  const thermFos = (880.0 / thermVmNum).toFixed(2);
 
   const freqs = Array.isArray(meta?.frequencies_hz)
     ? (meta.frequencies_hz as number[])
-    : [1709.94, 1710.42, 2466.32, 2780.43, 2782.18, 3641.12];
+    : [1003.85, 1004.02, 1463.75, 1528.88, 1529.29, 2401.29];
 
   const modeButtons: Array<{ label: string; idx: number | undefined }> = [
     { label: 'Launch Stress (15g)', idx: undefined },
@@ -132,12 +134,12 @@ export const BipodFlexurePage: React.FC = () => {
         <p>
           Under 15g rocket launch forces, peak stress reaches just <strong>{launchVm}</strong>, giving a massive{' '}
           <strong>{launchFos}x safety margin</strong>. The lowest 3D vibration frequencies appear as a symmetric pair at{' '}
-          <strong>{freqs[0].toFixed(2)} Hz</strong> and <strong>{freqs[1].toFixed(2)} Hz</strong>, more than 17 times
+          <strong>{freqs[0].toFixed(2)} Hz</strong> and <strong>{freqs[1].toFixed(2)} Hz</strong>, {(freqs[0] / 100.0).toFixed(0)} times
           stiffer than the 100 Hz rocket launch minimum.
         </p>
         <p>
           When the aluminum spacecraft body warms up by +60 K and expands outward, the thin titanium blades flex safely
-          at <strong>{thermVm}</strong> (5.25x safety margin), keeping camera aiming tilt down to{' '}
+          at <strong>{thermVm}</strong> ({thermFos}x safety margin), keeping camera aiming tilt down to{' '}
           <strong>{tiltUrad}</strong> (less than one-millionth of a radian, or roughly 0.00005 degrees).
         </p>
       </ReportSection>
@@ -152,7 +154,7 @@ export const BipodFlexurePage: React.FC = () => {
         ]}
         rows={[
           { metric: 'Launch Stress / Safety Margin', value: `${launchVm} / ${launchFos}x`, notes: 'Easily survives 15g launch loads' },
-          { metric: 'Lowest Vibration Speeds (1 & 2)', value: `${freqs[0].toFixed(1)} / ${freqs[1].toFixed(1)} Hz`, notes: 'Over 17x stiffer than the 100 Hz launch cutoff' },
+          { metric: 'Lowest Vibration Speeds (1 & 2)', value: `${freqs[0].toFixed(1)} / ${freqs[1].toFixed(1)} Hz`, notes: `${(freqs[0] / 100.0).toFixed(0)}x stiffer than the 100 Hz launch cutoff` },
           { metric: 'Mode 3 (Twisting / Axial)', value: `${freqs[2].toFixed(1)} Hz`, notes: 'Symmetric 3D vibration mode' },
           { metric: 'Modes 4 & 5 (Higher Bending)', value: `${freqs[3].toFixed(1)} / ${freqs[4].toFixed(1)} Hz`, notes: 'Blade S-curve vibration pair' },
           { metric: 'Camera Shift / Aiming Tilt', value: `${pistonUm} / ${tiltUrad}`, notes: 'Keeps lens aimed steady to 0.00005 degrees' },

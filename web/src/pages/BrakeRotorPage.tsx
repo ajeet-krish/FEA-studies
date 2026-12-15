@@ -14,9 +14,11 @@ import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
   InteractivePlotFrame,
+  MarginNote,
   MonographChapter,
   ReportSection,
   StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -26,14 +28,14 @@ export const BrakeRotorPage: React.FC = () => {
   const meta = benchmarks?.brake_rotor;
   const trans = benchmarks?.brake_rotor_transient;
 
-  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '93,330';
-  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '31,110';
-  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '15,426';
-  const tTrack = meta?.T_track_max_c ? `${Number(meta.T_track_max_c).toFixed(1)} C` : '223.3 C';
-  const tHat = meta?.T_hat_avg_c ? `${Number(meta.T_hat_avg_c).toFixed(1)} C` : '27.0 C';
-  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '256.4 MPa';
-  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '1.25';
-  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(2)} mm` : '0.45 mm';
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '160,704';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '53,568';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '27,363';
+  const tTrack = meta?.T_track_max_c ? `${Number(meta.T_track_max_c).toFixed(1)} C` : '223.4 C';
+  const tHat = meta?.T_hat_avg_c ? `${Number(meta.T_hat_avg_c).toFixed(1)} C` : '26.9 C';
+  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '299.8 MPa';
+  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '1.07';
+  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(2)} mm` : '0.43 mm';
 
   const chartData =
     trans?.times_s.map((t, i) => ({
@@ -48,7 +50,16 @@ export const BrakeRotorPage: React.FC = () => {
       title="Supercar Vented & Cross-Drilled Brake Rotor"
       lead="What happens inside a racing brake disc during a 3-second emergency stop from 200 mph? This 3D time-stepping simulation tracks 260 kW of friction heat, air rushing through internal cooling vanes, centrifugal spin forces, and caliper drag."
     >
+      <StudyMetadataStrip
+        cadFile="brake_rotor.step"
+        driverFile="main_brake_rotor.cpp"
+        meshSummary="3D T10 G3000 Cast Iron"
+        solverSummary="Transient Thermal + Spin/Drag"
+      />
       <ReportSection number="8.1" title="Why Racing Brakes Crack Under Thermal Shock">
+        <MarginNote label="Bearing Shield">
+          260 kW stop heats the friction track to 223.4 C in 3 s while the vented hat holds wheel bearings at 26.9 C.
+        </MarginNote>
         <p>
           During hard track braking, a single front brake rotor absorbs hundreds of kilowatts of kinetic energy in just
           a few seconds. The outer rubbing track heats up almost instantly, while the central wheel-mounting hat stays
@@ -56,8 +67,8 @@ export const BrakeRotorPage: React.FC = () => {
           around the cooling holes and vanes, on top of centrifugal spin forces at 2,580 RPM.
         </p>
         <p>
-          CrucibleFEA models a full cast-iron rotor (<code className="text-xs">brake_rotor.geo</code>) with 12 internal
-          radial cooling vanes, 12 cross-drilled holes, and a 5-lug mounting hat ({nodes} nodes, {elems} curved blocks,{' '}
+          CrucibleFEA models a full cast-iron rotor (<code className="text-xs">brake_rotor.step</code>) with 18 internal
+          radial cooling vanes, 24 spiral cross-drilled holes, and a 5-lug mounting hat ({nodes} nodes, {elems} curved blocks,{' '}
           {dofs} unknowns).
         </p>
       </ReportSection>

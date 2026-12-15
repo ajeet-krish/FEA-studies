@@ -16,14 +16,14 @@ export const ActuatorHousingPage: React.FC = () => {
   const { data: benchmarks } = useBenchmarksData();
   const meta = benchmarks?.actuator_housing;
 
-  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '90,057';
-  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '30,019';
-  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '16,046';
-  const tMin = meta?.T_min_c ? `${Number(meta.T_min_c).toFixed(1)} C` : '74.2 C';
-  const tMax = meta?.T_max_c ? `${Number(meta.T_max_c).toFixed(1)} C` : '77.0 C';
-  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '196.3 MPa';
-  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '2.56';
-  const ovalUm = meta?.bearing_ovalization_um ? `${Number(meta.bearing_ovalization_um).toFixed(1)} um` : '88.1 um';
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '102,594';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '34,198';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '18,132';
+  const tMin = meta?.T_min_c ? `${Number(meta.T_min_c).toFixed(1)} C` : '78.4 C';
+  const tMax = meta?.T_max_c ? `${Number(meta.T_max_c).toFixed(1)} C` : '80.9 C';
+  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '209.9 MPa';
+  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '2.40';
+  const ovalUm = meta?.bearing_ovalization_um ? `${Number(meta.bearing_ovalization_um).toFixed(1)} um` : '108.0 um';
 
   return (
     <MonographChapter
@@ -104,7 +104,7 @@ export const ActuatorHousingPage: React.FC = () => {
         </p>
         <p>
           Under the full 4.5 kN impact shock, the 52 mm bearing seat goes out-of-round by <strong>{ovalUm}</strong>{' '}
-          (0.088 mm, roughly the width of a human hair), giving engineers a concrete number to check bearing clearance.
+          (roughly the width of a human hair), giving engineers a concrete number to check bearing clearance.
         </p>
       </ReportSection>
 
@@ -119,29 +119,35 @@ export const ActuatorHousingPage: React.FC = () => {
         rows={[
           { metric: 'Operating Temperature', value: `${tMin} to ${tMax}`, notes: 'Safely below the 105 C magnet-damage limit' },
           { metric: 'Peak Combined Stress', value: maxVm, notes: 'Heat + impact shock + twisting torque combined' },
-          { metric: 'Safety Margin (Factor of Safety)', value: `${fos}x`, notes: 'Can carry 2.56x this shock before permanent bending' },
+          { metric: 'Safety Margin (Factor of Safety)', value: `${fos}x`, notes: `Can carry ${fos}x this shock before permanent bending` },
           { metric: 'Bearing Seat Out-of-Roundness', value: ovalUm, notes: 'Total diameter distortion under 4.5 kN shock' },
         ]}
       />
 
       <WideBand>
         <StaticFigure
+          src="./assets/images/pub/actuator_contour_fields.png"
+          alt="3D isometric temperature and combined Von Mises stress contours on the robot joint housing"
+          figureNumber="Figure 5.2"
+          caption="3D isometric contours of stator and cooling-fin temperature (78.4 C to 80.9 C) and combined shock plus torque stress (209.9 MPa peak)."
+        />
+        <StaticFigure
           src="./assets/images/pub/actuator_cross_section.png"
           alt="Actuator housing cross-section temperature and Von Mises stress"
-          figureNumber="Figure 5.2"
+          figureNumber="Figure 5.3"
           caption="Mid-plane thermal map (78.4 C to 80.9 C) and combined shock plus torque stress distribution (FoS = 2.40x)."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/actuator_bore_ovalization.png"
             alt="Polar bearing bore radial ovalization profile"
-            figureNumber="Figure 5.3"
+            figureNumber="Figure 5.4"
             caption="Exaggerated polar out-of-roundness profile of the 52 mm bearing seat under a 4.5 kN landing impact."
           />
           <StaticFigure
             src="./assets/images/pub/actuator_fatigue_thermal_margin.png"
             alt="Al 7075-T6 S-N cyclic shock life and continuous stator thermal headroom"
-            figureNumber="Figure 5.4"
+            figureNumber="Figure 5.5"
             caption="Al 7075-T6 cyclic shock fatigue life (>2M shocks) and continuous motor thermal headroom below the 105 C magnet limit."
           />
         </div>

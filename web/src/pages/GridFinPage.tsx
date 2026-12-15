@@ -3,9 +3,11 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
   StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -15,17 +17,17 @@ export const GridFinPage: React.FC = () => {
   const meta = benchmarks?.grid_fin;
   const [activeMode, setActiveMode] = useState<number | undefined>(undefined);
 
-  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '49,446';
-  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '16,482';
-  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '7,991';
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '90,717';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '30,239';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '15,053';
   const tMin = meta?.T_min_k ? `${Number(meta.T_min_k).toFixed(0)} K` : '320 K';
-  const tMax = meta?.T_max_k ? `${Number(meta.T_max_k).toFixed(0)} K` : '910 K';
-  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(2)} mm` : '2.16 mm';
-  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '143.7 MPa';
-  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '6.12';
+  const tMax = meta?.T_max_k ? `${Number(meta.T_max_k).toFixed(0)} K` : '898 K';
+  const maxDisp = meta?.max_disp_mm ? `${Number(meta.max_disp_mm).toFixed(2)} mm` : '2.64 mm';
+  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '182.1 MPa';
+  const fos = meta?.fos ? Number(meta.fos).toFixed(2) : '4.83';
   const freqs = Array.isArray(meta?.frequencies_hz)
     ? (meta.frequencies_hz as number[])
-    : [159.84, 236.44, 245.73, 744.8];
+    : [198.37, 235.84, 505.01, 651.02];
 
   const modeButtons: Array<{ label: string; idx: number | undefined }> = [
     { label: 'Reentry Aero-Heating', idx: undefined },
@@ -41,15 +43,24 @@ export const GridFinPage: React.FC = () => {
       title="Hypersonic Titanium Grid Fin"
       lead="How does a reusable rocket steer itself back through the atmosphere at Mach 4 without melting or snapping off? This 3D simulation tests a Falcon-style titanium waffle fin under glowing reentry heat, supersonic air drag, and natural vibration."
     >
+      <StudyMetadataStrip
+        cadFile="grid_fin.step"
+        driverFile="main_grid_fin.cpp"
+        meshSummary="3D T10 Ti-6Al-4V"
+        solverSummary="3D Aero-Thermal + Modal"
+      />
       <ReportSection number="7.1" title="Why Reusable Boosters Use Waffle-Grid Fins">
+        <MarginNote label="Flutter Margin">
+          898 K leading-edge reentry heating + supersonic drag; first flap mode (198.4 Hz) clears 120 Hz booster buffet.
+        </MarginNote>
         <p>
           When a rocket booster falls back to Earth at four times the speed of sound, its steering fins face a brutal
           combination of scorching air friction on the leading edges and heavy aerodynamic drag inside the open cells.
           Machined from solid titanium (Ti-6Al-4V), the waffle lattice packs huge stiffness into a compact folding frame.
         </p>
         <p>
-          CrucibleFEA models the 3x3 lattice and its cylindrical actuator drive shaft (
-          <code className="text-xs">grid_fin.geo</code>, {nodes} nodes, {elems} curved blocks, {dofs} unknowns),
+          CrucibleFEA models the 45-degree diagonal waffle lattice, tapered root shoulders, and hinged actuator yoke (
+          <code className="text-xs">grid_fin.step</code>, {nodes} nodes, {elems} curved blocks, {dofs} unknowns),
           clamping the drive shaft root while exposing the leading edges to 1,150 K Mach 4 stagnation air and radiative
           cooling to the upper atmosphere.
         </p>
@@ -81,7 +92,7 @@ export const GridFinPage: React.FC = () => {
         <FeaViewport
           datasetFile="grid_fin.json"
           figureNumber="Figure 7.1"
-          caption="Interactive 3D titanium grid fin. Inspect the 910 K glowing leading edges, switch to Stress, or click Mode 1 to 4 above to animate 3D vibration shapes."
+          caption={`Interactive 3D titanium grid fin. Inspect the ${tMax} glowing leading edges, switch to Stress, or click Mode 1 to 4 above to animate 3D vibration shapes.`}
           defaultField="temperature"
           defaultColormap="coolwarm"
           temperatureUnit="K"
@@ -119,7 +130,7 @@ export const GridFinPage: React.FC = () => {
 
       <ReportSection number="7.3" title="Reentry Temperatures, Strength & Flutter Margin">
         <p>
-          Leading edges peak at <strong>{tMax}</strong> (637 C) while the bolted drive shaft stays cool at{' '}
+          Leading edges peak at <strong>{tMax}</strong> (625 C) while the bolted drive shaft stays cool at{' '}
           <strong>{tMin}</strong>. Under combined heat and supersonic air loads, the fin tip bends by{' '}
           <strong>{maxDisp}</strong> and reaches <strong>{maxVm}</strong> peak stress, giving a{' '}
           <strong>{fos}x safety margin</strong>. The lowest natural bending mode sits at{' '}
@@ -136,9 +147,9 @@ export const GridFinPage: React.FC = () => {
           { key: 'notes', header: 'What It Means' },
         ]}
         rows={[
-          { metric: 'Temperature Range', value: `${tMin} to ${tMax}`, notes: 'Hot glowing leading edges (637 C) vs cool shaft' },
+          { metric: 'Temperature Range', value: `${tMin} to ${tMax}`, notes: 'Hot glowing leading edges (625 C) vs cool shaft' },
           { metric: 'Max Tip Deflection', value: maxDisp, notes: 'Stiff waffle frame resists supersonic drag' },
-          { metric: 'Peak Stress / Safety Margin', value: `${maxVm} / ${fos}x`, notes: 'Over 6x margin below Ti-6Al-4V bending limit' },
+          { metric: 'Peak Stress / Safety Margin', value: `${maxVm} / ${fos}x`, notes: `Over ${fos}x margin below Ti-6Al-4V bending limit` },
           { metric: 'Modes 1 to 3 (Vibration)', value: `${freqs[0].toFixed(1)} / ${freqs[1].toFixed(1)} / ${freqs[2].toFixed(1)} Hz`, notes: 'First flap, torsion, and edgewise modes' },
         ]}
       />

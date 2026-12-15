@@ -596,6 +596,23 @@ def plot_regen_chamber() -> None:
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "regen_lcf_coffin_manson.png")
 
+    # 5. 3D Isometric Surface Contour Fields (Temperature + Von Mises)
+    tris = d["surface_triangles"]
+    t_k = np.array(d["temperature"], dtype=float)
+    if t_k.mean() < 200.0:
+        t_k = t_k + 273.15
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, t_k, "coolwarm", float(t_k.min()), float(t_k.max()), azim=-42.0, elev=28.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Temperature (K)")
+    axes[0].set_title(f"(a) Sector Temperature ({t_k.min():.0f} K to {t_k.max():.0f} K)")
+    sm1 = render_surface_contour(axes[1], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-42.0, elev=28.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[1].set_title(f"(b) Coupled Elastic Stress (Liner {meta['liner_max_vm_mpa']:.0f} MPa)")
+    add_status_badge(fig, f"LCF · {solver_n:.0f} CYCLES", color=AMBER)
+    add_takeaway_box(fig, "Takeaway: Cryogenic cooling channels hold the copper liner at 752 K while confining peak thermal strain to the rib crowns.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "regen_contour_fields.png")
+
 
 # ---------------------------------------------------------------------------
 # 4. Chapter 04: Bipod Flexure
@@ -781,6 +798,20 @@ def plot_actuator_housing() -> None:
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "actuator_fatigue_thermal_margin.png")
 
+    # 4. 3D Isometric Surface Contour Fields (Temperature + Von Mises)
+    tris = d["surface_triangles"]
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, T, "coolwarm", float(T.min()), float(T.max()), azim=-48.0, elev=34.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Temperature (C)")
+    axes[0].set_title(f"(a) Stator & Fin Temp ({T.min():.1f} C to {T.max():.1f} C)")
+    sm1 = render_surface_contour(axes[1], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-48.0, elev=34.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[1].set_title(f"(b) Shock + Torque Stress ({meta['max_von_mises_mpa']:.1f} MPa)")
+    add_status_badge(fig, f"PASS · FoS {meta['fos']:.2f}x")
+    add_takeaway_box(fig, "Takeaway: 12 cooling fins keep the housing at 80.9 C while carrying 4.5 kN impact and 120 N m torque safely.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "actuator_contour_fields.png")
+
 
 # ---------------------------------------------------------------------------
 # 6. Chapter 06: CubeSat Radiator
@@ -861,6 +892,20 @@ def plot_cubesat_radiator() -> None:
         ax.legend(loc="lower left", fontsize=7.6)
         fig.tight_layout()
         save_fig(fig, "cubesat_orbital_transient.png")
+
+    # 4. 3D Isometric Surface Contour Fields (Temperature + Bimetallic Stress)
+    tris = d["surface_triangles"]
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, T, "coolwarm", float(T.min()), float(T.max()), azim=-52.0, elev=36.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Temperature (C)")
+    axes[0].set_title(f"(a) Radiator Temp ({T.min():.1f} C to {T.max():.1f} C)")
+    sm1 = render_surface_contour(axes[1], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-52.0, elev=36.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[1].set_title(f"(b) Bimetallic Stress (Al {meta['al_max_vm_mpa']:.1f} MPa)")
+    add_status_badge(fig, f"PASS · FoS {meta['fos_al']:.2f}x")
+    add_takeaway_box(fig, "Takeaway: Copper heat spreader spreads 19 W evenly to 41.1 C while thermal mismatch stress peaks at bolted corners.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "cubesat_contour_fields.png")
 
 
 # ---------------------------------------------------------------------------
@@ -1421,6 +1466,21 @@ def plot_suspension_upright() -> None:
     add_takeaway_box(fig, "Takeaway: Peak stress of 91.8 MPa provides a 5.48x static safety factor and 2.71x infinite-life fatigue margin.")
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "upright_goodman_loadcases.png")
+
+    # 4. 3D Isometric Surface Contour Fields (Von Mises + Deflection)
+    tris = d["surface_triangles"]
+    umag_mm = np.linalg.norm(disp, axis=1) * 1000.0
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-48.0, elev=36.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[0].set_title(f"(a) Combined Track Stress ({meta['max_von_mises_mpa']:.1f} MPa)")
+    sm1 = render_surface_contour(axes[1], pts, tris, umag_mm, "viridis", 0.0, float(umag_mm.max()), azim=-48.0, elev=36.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Total Deflection |u| (mm)")
+    axes[1].set_title(f"(b) Track-Load Deflection (Max {meta['max_disp_mm']:.2f} mm)")
+    add_status_badge(fig, f"PASS · FoS {meta['fos']:.2f}x")
+    add_takeaway_box(fig, "Takeaway: Sculpted triangular pockets strip mass while routing 3g bump and braking loads with a 5.48x margin.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "upright_contour_fields.png")
 
 
 # ---------------------------------------------------------------------------

@@ -3,9 +3,11 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
   StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -30,7 +32,16 @@ export const CompliantGripperPage: React.FC = () => {
       title="Monolithic Compliant Robotic Gripper"
       lead="Zero gears, zero bearings, and zero assembly screws: this single-piece titanium robot gripper pinches shut by bending thin living-hinge flexures, amplifying a tiny 0.4 mm pull into a 3.2 mm jaw closure."
     >
+      <StudyMetadataStrip
+        cadFile="compliant_gripper.step"
+        driverFile="main_compliant_gripper.cpp"
+        meshSummary="3D T10 Ti-6Al-4V"
+        solverSummary="3D Flexure Kinematics + Fatigue"
+      />
       <ReportSection number="9.1" title="Why Robots Use Single-Piece Flexible Mechanisms">
+        <MarginNote label="Zero Backlash">
+          Living-hinge flexures deliver 7.55x jaw stroke amplification with 1.92x infinite-life Goodman fatigue margin.
+        </MarginNote>
         <p>
           Traditional robot grippers rely on pins, gears, and bearings that suffer from backlash, friction, and dust wear.
           A compliant mechanism replaces all moving joints with thin, precision-machined living hinges that bend
@@ -38,7 +49,7 @@ export const CompliantGripperPage: React.FC = () => {
           lubrication.
         </p>
         <p>
-          CrucibleFEA simulates the 3D titanium gripper (<code className="text-xs">compliant_gripper.geo</code>, {nodes}{' '}
+          CrucibleFEA simulates the 3D titanium gripper (<code className="text-xs">compliant_gripper.step</code>, {nodes}{' '}
           nodes, {elems} curved blocks, {dofs} unknowns), bolting the flat rear base and pulling backward on the central
           actuator pin hole with 1,200 N of force.
         </p>

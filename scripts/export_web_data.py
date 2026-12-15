@@ -364,8 +364,42 @@ def export_benchmarks() -> None:
     save_json(WEB_DATA / "benchmarks.json", benchmarks)
 
 
+def merge_3d_modes() -> None:
+    for case in ("bipod_flexure", "grid_fin", "rover_wheel"):
+        modes_p = OUT_DIR / case / "simulations" / "modes.json"
+        web_p = WEB_DATA / f"{case}.json"
+        if not modes_p.exists() or not web_p.exists():
+            continue
+        mdata = load_json(modes_p)
+        wdata = load_json(web_p)
+        n_nodes = len(wdata.get("nodes", []))
+        freqs = mdata.get("frequencies_hz", [])
+        shapes = mdata.get("mode_shapes", [])
+        modes_out = []
+        for idx, (freq, shape) in enumerate(zip(freqs[:4], shapes[:4])):
+            if len(shape) < 3 * n_nodes:
+                continue
+            disp = [
+                {
+                    "ux": round(float(shape[3 * i]), 6),
+                    "uy": round(float(shape[3 * i + 1]), 6),
+                    "uz": round(float(shape[3 * i + 2]), 6),
+                }
+                for i in range(n_nodes)
+            ]
+            modes_out.append({
+                "label": f"Mode {idx + 1}",
+                "frequency_hz": round(float(freq), 2),
+                "displacement": disp,
+            })
+        if modes_out:
+            wdata["modes"] = modes_out
+            save_json(web_p, wdata)
+
+
 def main() -> None:
     normalize_existing_datasets()
+    merge_3d_modes()
     export_modal()
     export_2d_structural_case("nonlinear")
     export_2d_structural_case("contact")

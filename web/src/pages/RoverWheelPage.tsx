@@ -3,9 +3,11 @@ import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
+  MarginNote,
   MonographChapter,
   ReportSection,
   StaticFigure,
+  StudyMetadataStrip,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -15,16 +17,16 @@ export const RoverWheelPage: React.FC = () => {
   const meta = benchmarks?.rover_wheel;
   const [activeMode, setActiveMode] = useState<number | undefined>(undefined);
 
-  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '57,009';
-  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '19,003';
-  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '9,282';
-  const flexMm = meta?.radial_flex_mm ? `${Number(meta.radial_flex_mm).toFixed(3)} mm` : '0.171 mm';
-  const kWheel = meta?.wheel_stiffness_n_mm ? `${Number(meta.wheel_stiffness_n_mm).toLocaleString(undefined, { maximumFractionDigits: 0 })} N/mm` : '14,660 N/mm';
-  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '34.0 MPa';
-  const fos = meta?.fos ? Number(meta.fos).toFixed(1) : '25.9';
+  const dofs = meta?.dof ? Number(meta.dof).toLocaleString() : '76,455';
+  const nodes = meta?.nodes ? Number(meta.nodes).toLocaleString() : '25,485';
+  const elems = meta?.elements ? Number(meta.elements).toLocaleString() : '12,957';
+  const flexMm = meta?.radial_flex_mm ? `${Number(meta.radial_flex_mm).toFixed(3)} mm` : '0.218 mm';
+  const kWheel = meta?.wheel_stiffness_n_mm ? `${Number(meta.wheel_stiffness_n_mm).toLocaleString(undefined, { maximumFractionDigits: 0 })} N/mm` : '11,488 N/mm';
+  const maxVm = meta?.max_von_mises_mpa ? `${Number(meta.max_von_mises_mpa).toFixed(1)} MPa` : '75.6 MPa';
+  const fos = meta?.fos ? Number(meta.fos).toFixed(1) : '11.6';
   const freqs = Array.isArray(meta?.frequencies_hz)
     ? (meta.frequencies_hz as number[])
-    : [255.0, 561.89, 562.29, 646.88];
+    : [204.62, 402.07, 402.47, 481.61];
 
   const modeButtons: Array<{ label: string; idx: number | undefined }> = [
     { label: 'Rock Impact Stress', idx: undefined },
@@ -40,15 +42,24 @@ export const RoverWheelPage: React.FC = () => {
       title="Mars Rover Compliant Titanium Flex Wheel"
       lead="Rubber tires crack and deflate in the freezing Martian vacuum. Instead, planetary rovers roll on titanium wheels with curved C-spring spokes that flex over sharp rocks like built-in shock absorbers."
     >
+      <StudyMetadataStrip
+        cadFile="rover_wheel.step"
+        driverFile="main_rover_wheel.cpp"
+        meshSummary="3D T10 Ti-6Al-4V"
+        solverSummary="3D Impact + Modal"
+      />
       <ReportSection number="10.1" title="Built-In Suspension Without Rubber Tires">
+        <MarginNote label="Mars Mobility">
+          2.5 kN rock strike flexes the outer drum by 0.218 mm (11.5 kN/mm spring rate) with 11.6x titanium yield margin.
+        </MarginNote>
         <p>
           On Mars, temperatures swing by 100 C every day and sharp volcanic rocks chew through thin metal drums. To
           soften impacts without pneumatic rubber, rover wheels connect an outer cleated titanium rim to a central
           drive hub using six curved spring spokes that flex radially and laterally.
         </p>
         <p>
-          CrucibleFEA models a 320 mm diameter titanium rover wheel (<code className="text-xs">rover_wheel.geo</code>)
-          with 12 traction cleats and six C-spring spokes ({nodes} nodes, {elems} blocks, {dofs} unknowns), holding the
+          CrucibleFEA models a 320 mm diameter titanium rover wheel (<code className="text-xs">rover_wheel.step</code>)
+          with 24 traction grousers, an 8-bolt flanged hub, and six C-spring spokes ({nodes} nodes, {elems} blocks, {dofs} unknowns), holding the
           central axle hub fixed while applying a 2,500 N upward rock impact plus 600 N of sideways slope force on the
           bottom tread.
         </p>

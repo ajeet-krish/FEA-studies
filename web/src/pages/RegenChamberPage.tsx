@@ -140,22 +140,28 @@ export const RegenChamberPage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
+          src="./assets/images/pub/regen_contour_fields.png"
+          alt="3D isometric temperature and coupled Von Mises stress contours on the regen-cooled rocket chamber sector"
+          figureNumber="Figure 3.2"
+          caption="3D isometric contours of sector temperature (111 K to 752 K) and coupled thermoelastic Von Mises stress."
+        />
+        <StaticFigure
           src="./assets/images/pub/regen_cross_section.png"
           alt="Regeneratively cooled rocket chamber sector temperature and Von Mises cross-section"
-          figureNumber="Figure 3.2"
+          figureNumber="Figure 3.3"
           caption="Mid-plane sector cross-section showing hot-gas liner heating (752 K) and cooling-channel thermal relief."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/regen_radial_paths.png"
             alt="Radial temperature and stress paths through rib centerline vs channel centerline"
-            figureNumber="Figure 3.3"
+            figureNumber="Figure 3.4"
             caption="Through-wall thermal and stress gradients along the copper rib centerline versus the coolant channel centerline."
           />
           <StaticFigure
             src="./assets/images/pub/regen_lcf_coffin_manson.png"
             alt="CuCrZr Coffin-Manson low-cycle fatigue life curve and sector heat balance"
-            figureNumber="Figure 3.4"
+            figureNumber="Figure 3.5"
             caption="Coffin-Manson low-cycle fatigue life estimate (~306 firing cycles at 2.05% plastic strain) and 36.12 kW heat balance."
           />
         </div>
