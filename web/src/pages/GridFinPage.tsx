@@ -145,22 +145,28 @@ export const GridFinPage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
+          src="./assets/images/pub/grid_fin_contour_fields.png"
+          alt="3D isometric reentry temperature, coupled Von Mises stress, and tip deflection contours on the titanium grid fin"
+          figureNumber="Figure 7.2"
+          caption="3D isometric contours of Mach 4 reentry temperature (320 K to 898 K), coupled Von Mises stress (182.1 MPa peak), and tip deflection (2.64 mm)."
+        />
+        <StaticFigure
           src="./assets/images/pub/grid_fin_spanwise_thermal_stress.png"
           alt="Spanwise reentry temperature, Von Mises stress, and deflection profiles along the grid fin"
-          figureNumber="Figure 7.2"
+          figureNumber="Figure 7.3"
           caption="Spanwise profiles from the drive shaft root (x = 0 mm) to the lattice tip (x = 280 mm) under Mach 4 aero-heating."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/grid_fin_temp_strength_margin.png"
             alt="Ti-6Al-4V elevated-temperature yield knockdown curve vs all 30,239 mesh nodes"
-            figureNumber="Figure 7.3"
+            figureNumber="Figure 7.4"
             caption="Hot-titanium MMPDS yield knockdown curve compared against all 30,239 solver nodes across 320 K to 898 K."
           />
           <StaticFigure
             src="./assets/images/pub/grid_fin_modal_flutter.png"
             alt="Grid fin 4-mode natural frequencies vs booster acoustic buffet band"
-            figureNumber="Figure 7.4"
+            figureNumber="Figure 7.5"
             caption="First four 3D natural vibration frequencies clearing the 20 to 120 Hz booster acoustic and buffet band."
           />
         </div>

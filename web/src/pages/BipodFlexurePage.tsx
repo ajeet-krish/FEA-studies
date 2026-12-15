@@ -161,22 +161,28 @@ export const BipodFlexurePage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
+          src="./assets/images/pub/bipod_contour_fields.png"
+          alt="3D isometric launch Von Mises stress and displacement contours on the optical bipod mount"
+          figureNumber="Figure 4.2"
+          caption="3D isometric surface contours of 15g launch Von Mises stress (12.4 MPa peak) and deflection (5.71 um max)."
+        />
+        <StaticFigure
           src="./assets/images/pub/bipod_optical_pad_map.png"
           alt="Optical ring interface vertical deflection under launch load"
-          figureNumber="Figure 4.2"
+          figureNumber="Figure 4.3"
           caption="Vertical deflection across the optical mirror interface ring, showing 0.12 urad aiming stability."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/bipod_modal_spectrum.png"
             alt="Bipod flexure 6-mode natural frequency spectrum vs launch acoustic cutoff"
-            figureNumber="Figure 4.3"
+            figureNumber="Figure 4.4"
             caption="First six 3D natural vibration frequencies compared against the 100 Hz NASA GEVS rocket launch cutoff."
           />
           <StaticFigure
             src="./assets/images/pub/bipod_loadcase_comparison.png"
             alt="Launch load vs cryogenic thermal soak stress envelope"
-            figureNumber="Figure 4.4"
+            figureNumber="Figure 4.5"
             caption="Peak Von Mises stress under 15g launch and -150 K cryogenic soak compared against the 880 MPa Ti-6Al-4V yield limit."
           />
         </div>

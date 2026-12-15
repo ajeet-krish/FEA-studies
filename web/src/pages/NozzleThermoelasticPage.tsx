@@ -120,22 +120,28 @@ export const NozzleThermoelasticPage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
+          src="./assets/images/pub/nozzle_contour_fields.png"
+          alt="3D isometric temperature and coupled Von Mises stress contours on the rocket chamber wall"
+          figureNumber="Figure 2.2"
+          caption="3D isometric wall temperature (350 K to 900 K) and coupled thermoelastic Von Mises stress contours."
+        />
+        <StaticFigure
           src="./assets/images/pub/nozzle_validation_3panel.png"
           alt="Three-panel radial temperature, stress, and residual error validation"
-          figureNumber="Figure 2.2"
+          figureNumber="Figure 2.3"
           caption="Comparison against textbook math: (a) temperature through the wall, (b) radial and hoop stress curves, and (c) pointwise error."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/nozzle_stress_linearization.png"
             alt="ASME through-wall stress linearization"
-            figureNumber="Figure 2.3"
+            figureNumber="Figure 2.4"
             caption="Breaking down total wall stress into average stretching, bending, and surface thermal peak components."
           />
           <StaticFigure
             src="./assets/images/pub/nozzle_bree_shakedown.png"
             alt="Bree thermal shakedown and ratcheting interaction diagram"
-            figureNumber="Figure 2.4"
+            figureNumber="Figure 2.5"
             caption="Bree thermal shakedown diagram placing the Inconel liner in the S2 cyclic plasticity regime without progressive ratcheting."
           />
         </div>

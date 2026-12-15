@@ -8,8 +8,10 @@ from typing import Any
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import matplotlib.tri as mtri
+from matplotlib.collections import PolyCollection
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -86,6 +88,59 @@ def add_takeaway_box(fig: plt.Figure, text: str) -> None:
         ha="center", va="bottom", fontsize=8.0, color="#2D2C29",
         bbox=dict(boxstyle="round,pad=0.35", facecolor="#F7F6F2", edgecolor="#D8D3C8", linewidth=0.8),
     )
+
+
+def render_surface_contour(
+    ax: plt.Axes,
+    pts: np.ndarray,
+    tris: list[list[int]],
+    values: np.ndarray,
+    cmap_name: str,
+    vmin: float,
+    vmax: float,
+    azim: float = -48.0,
+    elev: float = 30.0,
+) -> matplotlib.cm.ScalarMappable:
+    tri_arr = np.asarray(tris, dtype=int)
+    az = math.radians(azim)
+    el = math.radians(elev)
+    # Camera basis: u right, v up, w toward viewer
+    u = -math.sin(az) * pts[:, 0] + math.cos(az) * pts[:, 1]
+    v = -math.sin(el) * (math.cos(az) * pts[:, 0] + math.sin(az) * pts[:, 1]) + math.cos(el) * pts[:, 2]
+    w = math.cos(el) * (math.cos(az) * pts[:, 0] + math.sin(az) * pts[:, 1]) + math.sin(el) * pts[:, 2]
+    cam = np.column_stack((u, v, w))
+
+    p0 = cam[tri_arr[:, 0]]
+    p1 = cam[tri_arr[:, 1]]
+    p2 = cam[tri_arr[:, 2]]
+    n_vec = np.cross(p1 - p0, p2 - p0)
+    n_len = np.linalg.norm(n_vec, axis=1)
+    nz = np.abs(n_vec[:, 2]) / np.maximum(n_len, 1e-12)
+    shade = 0.78 + 0.22 * nz
+
+    tri_vals = values[tri_arr].mean(axis=1)
+    norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
+    cmap = plt.get_cmap(cmap_name)
+    rgba = cmap(norm(tri_vals))
+    rgba[:, :3] = np.clip(rgba[:, :3] * shade[:, None], 0.0, 1.0)
+
+    w_depth = cam[tri_arr, 2].mean(axis=1)
+    order = np.argsort(w_depth)
+    polys = cam[tri_arr[order], :2]
+    coll = PolyCollection(polys, facecolors=rgba[order], edgecolors="none", antialiaseds=False)
+    ax.add_collection(coll)
+
+    umin, umax = float(u.min()), float(u.max())
+    vmin_2d, vmax_2d = float(v.min()), float(v.max())
+    pad_u = 0.06 * max(umax - umin, 1e-6)
+    pad_v = 0.06 * max(vmax_2d - vmin_2d, 1e-6)
+    ax.set_xlim(umin - pad_u, umax + pad_u)
+    ax.set_ylim(vmin_2d - pad_v, vmax_2d + pad_v)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    sm = matplotlib.cm.ScalarMappable(norm=norm, cmap=cmap)
+    sm.set_array([])
+    return sm
 
 
 # ---------------------------------------------------------------------------
@@ -249,6 +304,23 @@ def plot_lug_bracket() -> None:
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "lug_fatigue_goodman.png")
 
+    # 4. 3D Isometric Surface Contour Fields (Von Mises + Displacement)
+    tris = d["surface_triangles"]
+    vm_n = np.array(d["nodalStress"]["von_mises"], dtype=float) / 1e6
+    disp_n = np.array([[u["ux"], u["uy"], u.get("uz", 0.0)] for u in d["displacement"]])
+    umag_mm = np.linalg.norm(disp_n, axis=1) * 1000.0
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, vm_n, "turbo", 0.0, float(vm_n.max()), azim=-52.0, elev=28.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[0].set_title(f"(a) Von Mises Stress (Peak {meta['max_von_mises_mpa']:.1f} MPa)")
+    sm1 = render_surface_contour(axes[1], pts, tris, umag_mm, "viridis", 0.0, float(umag_mm.max()), azim=-52.0, elev=28.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Total Displacement |u| (mm)")
+    axes[1].set_title(f"(b) Total Deflection (Max {meta['max_ux_mm']:.3f} mm)")
+    add_status_badge(fig, f"PASS · FoS {meta['fos']:.2f}x")
+    add_takeaway_box(fig, "Takeaway: Symmetric bore hotspots (85.7 MPa) decay smoothly into the clamped base plate under 15 kN pull.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "lug_contour_fields.png")
+
 
 # ---------------------------------------------------------------------------
 # 2. Chapter 02: Nozzle Thermoelastic
@@ -368,6 +440,25 @@ def plot_nozzle() -> None:
     add_takeaway_box(fig, "Takeaway: High inner-wall thermal gradient drives local cyclic plasticity (S2) without progressive ratcheting growth.")
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "nozzle_bree_shakedown.png")
+
+    # 4. 3D Isometric Surface Contour Fields (Temperature + Von Mises)
+    d_noz = load_json(DATA_DIR / "nozzle_thermoelastic.json")
+    meta_noz = load_json(OUT_DIR / "nozzle_thermoelastic" / "simulations" / "meta.json")
+    pts_noz = nodes_xyz(d_noz)
+    tris_noz = d_noz["surface_triangles"]
+    t_noz = np.array(d_noz["temperature"], dtype=float)
+    vm_noz = np.array(d_noz["nodalStress"]["von_mises"], dtype=float) / 1e6
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts_noz, tris_noz, t_noz, "coolwarm", float(t_noz.min()), float(t_noz.max()), azim=-45.0, elev=26.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Temperature (K)")
+    axes[0].set_title(f"(a) Wall Temperature ({t_noz.min():.0f} K to {t_noz.max():.0f} K)")
+    sm1 = render_surface_contour(axes[1], pts_noz, tris_noz, vm_noz, "turbo", 0.0, float(vm_noz.max()), azim=-45.0, elev=26.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[1].set_title(f"(b) Coupled Thermoelastic Stress (Max {meta_noz['max_von_mises_mpa']:.0f} MPa)")
+    add_status_badge(fig, f"PASS · {meta_noz['hoop_l2_error_pct']:.2f}% L2 ERR")
+    add_takeaway_box(fig, "Takeaway: Steep 550 K through-wall gradient compresses the hot inner liner while stretching the cool outer wall.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "nozzle_contour_fields.png")
 
 
 # ---------------------------------------------------------------------------
@@ -566,6 +657,22 @@ def plot_bipod_flexure() -> None:
     add_takeaway_box(fig, f"Takeaway: Optical ring stays flat to {meta['thermal_tilt_urad']:.2f} urad, preventing telescope mirror distortion.")
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "bipod_optical_pad_map.png")
+
+    # 4. 3D Isometric Surface Contour Fields (Launch Von Mises + Displacement)
+    tris = d["surface_triangles"]
+    vm = np.array(d["nodalStress"]["von_mises"], dtype=float) / 1e6
+    umag_um = np.linalg.norm(disp, axis=1) * 1e6
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-48.0, elev=26.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[0].set_title(f"(a) 15g Launch Stress (Peak {meta['launch_max_vm_mpa']:.1f} MPa)")
+    sm1 = render_surface_contour(axes[1], pts, tris, umag_um, "viridis", 0.0, float(umag_um.max()), azim=-48.0, elev=26.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Total Displacement |u| (um)")
+    axes[1].set_title(f"(b) Launch Deflection (Max {meta['launch_max_disp_mm']*1000.0:.2f} um)")
+    add_status_badge(fig, f"PASS · FoS {meta['launch_fos']:.1f}x")
+    add_takeaway_box(fig, "Takeaway: Three Ti-6Al-4V bipod flexure struts carry 15g launch loads at 12.4 MPa with <6 um optical deflection.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "bipod_contour_fields.png")
 
 
 # ---------------------------------------------------------------------------
@@ -849,6 +956,23 @@ def plot_grid_fin() -> None:
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "grid_fin_modal_flutter.png")
 
+    # 4. 3D Isometric Surface Contour Fields (Temperature + Von Mises + Deflection)
+    tris = d["surface_triangles"]
+    fig, axes = plt.subplots(1, 3, figsize=(12.0, 4.2))
+    sm0 = render_surface_contour(axes[0], pts, tris, T, "coolwarm", float(T.min()), float(T.max()), azim=-55.0, elev=36.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.78, pad=0.02).set_label("Temperature (K)")
+    axes[0].set_title(f"(a) Reentry Temp ({T.min():.0f} K to {T.max():.0f} K)")
+    sm1 = render_surface_contour(axes[1], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-55.0, elev=36.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.78, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[1].set_title(f"(b) Coupled Stress ({meta['max_von_mises_mpa']:.1f} MPa)")
+    sm2 = render_surface_contour(axes[2], pts, tris, umag_mm, "viridis", 0.0, float(umag_mm.max()), azim=-55.0, elev=36.0)
+    fig.colorbar(sm2, ax=axes[2], shrink=0.78, pad=0.02).set_label("Deflection |u| (mm)")
+    axes[2].set_title(f"(c) Tip Bend (Max {meta['max_disp_mm']:.2f} mm)")
+    add_status_badge(fig, f"PASS · FoS {meta['fos']:.2f}x")
+    add_takeaway_box(fig, "Takeaway: 45-degree titanium lattice glows to 898 K on leading edges while routing air loads cleanly into the drive shaft.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "grid_fin_contour_fields.png")
+
 
 # ---------------------------------------------------------------------------
 # 6C. Chapter 08: F1 Vented & Cross-Drilled Brake Rotor
@@ -951,6 +1075,20 @@ def plot_brake_rotor() -> None:
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "brake_rotor_stress_budget_fatigue.png")
 
+    # 4. 3D Isometric Surface Contour Fields (Braking Temperature + Von Mises)
+    tris = d["surface_triangles"]
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, T, "coolwarm", float(T.min()), float(T.max()), azim=-45.0, elev=42.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Temperature (C)")
+    axes[0].set_title(f"(a) 3s Braking Temp (Track {meta['T_track_max_c']:.1f} C)")
+    sm1 = render_surface_contour(axes[1], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-45.0, elev=42.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[1].set_title(f"(b) Combined Shock Stress ({meta['max_von_mises_mpa']:.1f} MPa)")
+    add_status_badge(fig, f"PASS · FoS {meta['fos']:.2f}x")
+    add_takeaway_box(fig, "Takeaway: Vented cooling channels isolate the 223.4 C friction ring from the 26.9 C hub hat during 260 kW braking.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "brake_rotor_contour_fields.png")
+
 
 # ---------------------------------------------------------------------------
 # 6D. Chapter 09: Monolithic Compliant Robotic Gripper
@@ -1047,6 +1185,22 @@ def plot_compliant_gripper() -> None:
     add_takeaway_box(fig, f"Takeaway: With a {meta['fos_fatigue']:.2f}x Goodman fatigue factor, the monolithic gripper survives >10 million pinch cycles.")
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "gripper_goodman_fatigue.png")
+
+    # 4. 3D Isometric Surface Contour Fields (5x Deformed Von Mises + Displacement)
+    tris = d["surface_triangles"]
+    pts_def = pts + 5.0 * disp
+    umag_mm = np.linalg.norm(disp, axis=1) * 1000.0
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts_def, tris, vm, "turbo", 0.0, float(vm.max()), azim=-60.0, elev=42.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[0].set_title(f"(a) Living-Hinge Stress (Peak {meta['max_von_mises_mpa']:.1f} MPa)")
+    sm1 = render_surface_contour(axes[1], pts_def, tris, umag_mm, "viridis", 0.0, float(umag_mm.max()), azim=-60.0, elev=42.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Displacement |u| (mm)")
+    axes[1].set_title(f"(b) Jaw Pinch Motion (Closure {meta['jaw_closure_mm']:.2f} mm)")
+    add_status_badge(fig, f"PASS · {meta['amplification_ratio']:.2f}x GAIN")
+    add_takeaway_box(fig, "Takeaway: Monolithic Ti-6Al-4V flexure hinges amplify a 0.42 mm pull into 3.17 mm jaw closure (5x deformed view).")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "gripper_contour_fields.png")
 
 
 # ---------------------------------------------------------------------------
@@ -1147,6 +1301,21 @@ def plot_rover_wheel() -> None:
     add_takeaway_box(fig, f"Takeaway: First wheel resonance ({freqs[0]:.1f} Hz) sits >2x above launch acoustics and >6x above driving frequencies.")
     fig.tight_layout(rect=[0, 0.08, 1, 0.94])
     save_fig(fig, "rover_wheel_modal_spectrum.png")
+
+    # 4. 3D Isometric Surface Contour Fields (Spoke Von Mises + Deflection)
+    tris = d["surface_triangles"]
+    umag_mm = np.linalg.norm(disp, axis=1) * 1000.0
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.4))
+    sm0 = render_surface_contour(axes[0], pts, tris, vm, "turbo", 0.0, float(vm.max()), azim=-42.0, elev=38.0)
+    fig.colorbar(sm0, ax=axes[0], shrink=0.80, pad=0.02).set_label("Von Mises Stress (MPa)")
+    axes[0].set_title(f"(a) C-Spring Spoke Stress (Peak {meta['max_von_mises_mpa']:.1f} MPa)")
+    sm1 = render_surface_contour(axes[1], pts, tris, umag_mm, "viridis", 0.0, float(umag_mm.max()), azim=-42.0, elev=38.0)
+    fig.colorbar(sm1, ax=axes[1], shrink=0.80, pad=0.02).set_label("Total Deflection |u| (mm)")
+    axes[1].set_title(f"(b) Rock-Strike Flex (Rim {meta['radial_flex_mm']:.3f} mm)")
+    add_status_badge(fig, f"PASS · FoS {meta['fos']:.1f}x")
+    add_takeaway_box(fig, "Takeaway: Six titanium C-spring spokes flex elastically under 2.5 kN rock contact with an 11.6x structural margin.")
+    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    save_fig(fig, "rover_wheel_contour_fields.png")
 
 
 # ---------------------------------------------------------------------------

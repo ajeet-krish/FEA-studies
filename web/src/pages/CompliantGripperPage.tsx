@@ -109,22 +109,28 @@ export const CompliantGripperPage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
+          src="./assets/images/pub/gripper_contour_fields.png"
+          alt="3D isometric 5x deformed Von Mises stress and displacement contours on the compliant robotic gripper"
+          figureNumber="Figure 9.2"
+          caption="3D isometric contours (5x deformed scale) showing living-hinge Von Mises stress (234.9 MPa peak) and jaw pinch displacement (3.17 mm closure)."
+        />
+        <StaticFigure
           src="./assets/images/pub/gripper_kinematics_amplification.png"
           alt="Compliant gripper stroke amplification curve and 6x exaggerated deformed pinch shape"
-          figureNumber="Figure 9.2"
+          figureNumber="Figure 9.3"
           caption="Kinematic stroke amplification (7.55x gain) compared with Howell pseudo-rigid-body scaling and 6x exaggerated deformed pinch shape."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/pub/gripper_hinge_stress_profile.png"
             alt="Longitudinal living-hinge Von Mises stress profile along compliant gripper"
-            figureNumber="Figure 9.3"
+            figureNumber="Figure 9.4"
             caption="Longitudinal stress profile showing clean bending localization at the machined living hinges (234.9 MPa peak)."
           />
           <StaticFigure
             src="./assets/images/pub/gripper_goodman_fatigue.png"
             alt="Ti-6Al-4V Modified Goodman infinite-life fatigue diagram"
-            figureNumber="Figure 9.4"
+            figureNumber="Figure 9.5"
             caption="Ti-6Al-4V Modified Goodman fatigue check confirming a 1.92x endurance margin for over 10 million pinch cycles."
           />
         </div>

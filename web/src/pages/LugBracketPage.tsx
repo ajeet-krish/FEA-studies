@@ -125,25 +125,31 @@ export const LugBracketPage: React.FC = () => {
 
       <WideBand>
         <StaticFigure
-          src="./assets/images/pub/lug_bore_circumferential.png"
-          alt="Circumferential hoop and Von Mises stress around the 20 mm pin bore"
+          src="./assets/images/pub/lug_contour_fields.png"
+          alt="3D isometric Von Mises stress and total displacement contours on the aerospace lug bracket"
           figureNumber="Figure 1.2"
-          caption="Angular stress profile around the loaded pin bore, showing symmetric peaks at 90 and 270 degrees (Ktn = 2.38x)."
+          caption="3D isometric surface contours of Von Mises stress (85.7 MPa peak at pin bore) and total deflection (0.049 mm) under 15 kN pull."
         />
         <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
-            src="./assets/images/pub/lug_ligament_scl.png"
-            alt="Net-section ligament stress classification line and ASME linearization"
+            src="./assets/images/pub/lug_bore_circumferential.png"
+            alt="Circumferential hoop and Von Mises stress around the 20 mm pin bore"
             figureNumber="Figure 1.3"
-            caption="Through-ligament Stress Classification Line decomposing total bore stress into membrane and bending components."
+            caption="Angular stress profile around the loaded pin bore, showing symmetric peaks at 90 and 270 degrees (Ktn = 2.38x)."
           />
           <StaticFigure
-            src="./assets/images/pub/lug_fatigue_goodman.png"
-            alt="Al 7075-T6 Modified Goodman fatigue envelope and Bruhn lug failure-mode margins"
+            src="./assets/images/pub/lug_ligament_scl.png"
+            alt="Net-section ligament stress classification line and ASME linearization"
             figureNumber="Figure 1.4"
-            caption="Al 7075-T6 Modified Goodman infinite-life fatigue check (2.90x fatigue margin) and Bruhn failure-mode comparison."
+            caption="Through-ligament Stress Classification Line decomposing total bore stress into membrane and bending components."
           />
         </div>
+        <StaticFigure
+          src="./assets/images/pub/lug_fatigue_goodman.png"
+          alt="Al 7075-T6 Modified Goodman fatigue envelope and Bruhn lug failure-mode margins"
+          figureNumber="Figure 1.5"
+          caption="Al 7075-T6 Modified Goodman infinite-life fatigue check (2.90x fatigue margin) and Bruhn failure-mode comparison."
+        />
       </WideBand>
     </MonographChapter>
   );
