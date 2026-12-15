@@ -110,6 +110,7 @@ set(BENCHMARK_TARGETS
   FEA_Contact:src/main_contact.cpp
   FEA_LugBracket:src/main_lug_bracket.cpp
   FEA_NozzleThermoelastic:src/main_nozzle_thermoelastic.cpp
+  FEA_RegenChamber:src/main_regen_chamber.cpp
   FEA_Scaling:src/main_scaling.cpp
 )
 
