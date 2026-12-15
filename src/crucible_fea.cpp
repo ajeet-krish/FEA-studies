@@ -70,6 +70,63 @@ std::vector<double> solve_eigen_ldlt(const CSRMatrix& K, const std::vector<doubl
 #endif
 }
 
+struct EigenLDLTFactor::Impl {
+#ifdef CRUCIBLE_HAS_EIGEN
+    Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>> solver;
+    int n = 0;
+#endif
+};
+
+EigenLDLTFactor::EigenLDLTFactor() : impl_(std::make_unique<Impl>()) {}
+EigenLDLTFactor::~EigenLDLTFactor() = default;
+EigenLDLTFactor::EigenLDLTFactor(EigenLDLTFactor&&) noexcept = default;
+EigenLDLTFactor& EigenLDLTFactor::operator=(EigenLDLTFactor&&) noexcept = default;
+
+void EigenLDLTFactor::factor(const CSRMatrix& K) {
+#ifdef CRUCIBLE_HAS_EIGEN
+    int n = K.nrows;
+    impl_->n = n;
+    std::vector<Eigen::Triplet<double>> triplets;
+    triplets.reserve(K.values.size());
+    for (int i = 0; i < n; ++i) {
+        for (int k = K.row_ptr[i]; k < K.row_ptr[i + 1]; ++k) {
+            triplets.emplace_back(i, K.col_ind[k], K.values[k]);
+        }
+    }
+    Eigen::SparseMatrix<double> A(n, n);
+    A.setFromTriplets(triplets.begin(), triplets.end());
+    A.makeCompressed();
+
+    impl_->solver.compute(A);
+    if (impl_->solver.info() != Eigen::Success) {
+        throw std::runtime_error("EigenLDLTFactor::factor: factorization failed");
+    }
+#else
+    (void)K;
+    throw std::runtime_error("Eigen3 backend not enabled (rebuild with CRUCIBLE_ENABLE_EIGEN=ON)");
+#endif
+}
+
+std::vector<double> EigenLDLTFactor::solve(const std::vector<double>& b) const {
+#ifdef CRUCIBLE_HAS_EIGEN
+    if (static_cast<int>(b.size()) != impl_->n) {
+        throw std::runtime_error("EigenLDLTFactor::solve: dimension mismatch");
+    }
+    Eigen::VectorXd rhs(impl_->n);
+    for (int i = 0; i < impl_->n; ++i) rhs[i] = b[i];
+    Eigen::VectorXd sol = impl_->solver.solve(rhs);
+    if (impl_->solver.info() != Eigen::Success) {
+        throw std::runtime_error("EigenLDLTFactor::solve: back-substitution failed");
+    }
+    std::vector<double> x(impl_->n);
+    for (int i = 0; i < impl_->n; ++i) x[i] = sol[i];
+    return x;
+#else
+    (void)b;
+    throw std::runtime_error("Eigen3 backend not enabled (rebuild with CRUCIBLE_ENABLE_EIGEN=ON)");
+#endif
+}
+
 namespace vtk_export {
 
 void write_vtu(
@@ -125,21 +182,32 @@ void write_vtu(
     }
 
     // CellData
-    if (static_cast<int>(stresses.size()) == n_cells && n_cells > 0) {
-        f << "      <CellData Scalars=\"VonMises\">\n";
-        auto write_scalar = [&](const char* name, auto getter) {
-            f << "        <DataArray type=\"Float64\" Name=\"" << name << "\" format=\"ascii\">\n";
-            f << std::scientific << std::setprecision(6);
+    bool has_stresses = (static_cast<int>(stresses.size()) == n_cells && n_cells > 0);
+    bool has_mat_ids = (static_cast<int>(m.element_material_ids.size()) == n_cells && n_cells > 0);
+    if (has_stresses || has_mat_ids) {
+        f << "      <CellData" << (has_stresses ? " Scalars=\"VonMises\"" : " Scalars=\"MaterialID\"") << ">\n";
+        if (has_stresses) {
+            auto write_scalar = [&](const char* name, auto getter) {
+                f << "        <DataArray type=\"Float64\" Name=\"" << name << "\" format=\"ascii\">\n";
+                f << std::scientific << std::setprecision(6);
+                for (int e = 0; e < n_cells; ++e) {
+                    f << "          " << getter(stresses[e]) << "\n";
+                }
+                f << "        </DataArray>\n";
+            };
+            write_scalar("VonMises", [](const postprocess::ElementStress& s) { return s.von_mises; });
+            write_scalar("SigmaXX", [](const postprocess::ElementStress& s) { return s.sigma_xx; });
+            write_scalar("SigmaYY", [](const postprocess::ElementStress& s) { return s.sigma_yy; });
+            write_scalar("SigmaZZ", [](const postprocess::ElementStress& s) { return s.sigma_zz; });
+            write_scalar("SigmaXY", [](const postprocess::ElementStress& s) { return s.sigma_xy; });
+        }
+        if (has_mat_ids) {
+            f << "        <DataArray type=\"Int32\" Name=\"MaterialID\" format=\"ascii\">\n";
             for (int e = 0; e < n_cells; ++e) {
-                f << "          " << getter(stresses[e]) << "\n";
+                f << "          " << m.element_material_ids[e] << "\n";
             }
             f << "        </DataArray>\n";
-        };
-        write_scalar("VonMises", [](const postprocess::ElementStress& s) { return s.von_mises; });
-        write_scalar("SigmaXX", [](const postprocess::ElementStress& s) { return s.sigma_xx; });
-        write_scalar("SigmaYY", [](const postprocess::ElementStress& s) { return s.sigma_yy; });
-        write_scalar("SigmaZZ", [](const postprocess::ElementStress& s) { return s.sigma_zz; });
-        write_scalar("SigmaXY", [](const postprocess::ElementStress& s) { return s.sigma_xy; });
+        }
         f << "      </CellData>\n";
     }
 
@@ -382,19 +450,31 @@ Mesh load_msh(const std::string& filepath) {
                             for (int nid : conn) m.node_sets[gname].push_back(nid);
                         }
                     } else if (etype == 4) {
+                        int idx = static_cast<int>(m.tet_elements.size());
                         m.tet_elements.push_back({conn[0], conn[1], conn[2], conn[3]});
+                        for (const auto& gname : group_names) {
+                            m.volume_sets[gname].push_back(idx);
+                        }
                     } else if (etype == 11) {
                         // Convert Gmsh T10 ordering (8=(2-3), 9=(1-3)) to VTK/Abaqus (8=(1-3), 9=(2-3))
                         std::swap(conn[8], conn[9]);
+                        int idx = static_cast<int>(m.tet10_elements.size());
                         m.tet10_elements.push_back({
                             conn[0], conn[1], conn[2], conn[3], conn[4],
                             conn[5], conn[6], conn[7], conn[8], conn[9]
                         });
+                        for (const auto& gname : group_names) {
+                            m.volume_sets[gname].push_back(idx);
+                        }
                     } else if (etype == 5) {
+                        int idx = static_cast<int>(m.hex_elements.size());
                         m.hex_elements.push_back({
                             conn[0], conn[1], conn[2], conn[3],
                             conn[4], conn[5], conn[6], conn[7]
                         });
+                        for (const auto& gname : group_names) {
+                            m.volume_sets[gname].push_back(idx);
+                        }
                     }
                 }
             }

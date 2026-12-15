@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
+#include <algorithm>
 
 // ==========================================================================
 // FINITE ELEMENT ANALYSIS -- Type definitions and global config
@@ -204,6 +205,7 @@ struct Mesh {
     std::vector<int> element_material_ids;
     std::unordered_map<std::string, std::vector<int>> node_sets;
     std::unordered_map<std::string, std::vector<std::vector<int>>> surface_sets;
+    std::unordered_map<std::string, std::vector<int>> volume_sets;
 
     int num_nodes() const { return static_cast<int>(nodes.size()); }
     int num_quads() const { return static_cast<int>(quad_elements.size()); }
@@ -223,6 +225,24 @@ struct Mesh {
             }
         }
         return mat;
+    }
+
+    void assign_volume_material(const std::string& vol_name, const Material& material) {
+        auto it = volume_sets.find(vol_name);
+        if (it == volume_sets.end()) {
+            throw std::runtime_error("Mesh::assign_volume_material: volume set not found: " + vol_name);
+        }
+        materials.push_back(material);
+        int mid = static_cast<int>(materials.size()) - 1;
+        int n_elems = std::max({num_tet10s(), num_tets(), num_hexes()});
+        if (static_cast<int>(element_material_ids.size()) < n_elems) {
+            element_material_ids.resize(n_elems, -1);
+        }
+        for (int elem_idx : it->second) {
+            if (elem_idx >= 0 && elem_idx < n_elems) {
+                element_material_ids[elem_idx] = mid;
+            }
+        }
     }
 
     int effective_dim() const {

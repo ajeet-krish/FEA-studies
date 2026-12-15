@@ -6,6 +6,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <algorithm>
+#include <memory>
 
 // ==========================================================================
 // SOLVERS -- Cholesky direct + Conjugate Gradient iterative
@@ -186,3 +187,20 @@ struct CGSolver {
 // ------------------------------------------------------------------
 bool has_eigen_backend();
 std::vector<double> solve_eigen_ldlt(const CSRMatrix& K, const std::vector<double>& b);
+
+class EigenLDLTFactor {
+public:
+    EigenLDLTFactor();
+    ~EigenLDLTFactor();
+    EigenLDLTFactor(EigenLDLTFactor&&) noexcept;
+    EigenLDLTFactor& operator=(EigenLDLTFactor&&) noexcept;
+    EigenLDLTFactor(const EigenLDLTFactor&) = delete;
+    EigenLDLTFactor& operator=(const EigenLDLTFactor&) = delete;
+
+    void factor(const CSRMatrix& K);
+    std::vector<double> solve(const std::vector<double>& b) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};

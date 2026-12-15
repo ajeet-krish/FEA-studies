@@ -1,6 +1,7 @@
 #pragma once
 #include "fea_types.hpp"
 #include "elements.hpp"
+#include "elements_3d.hpp"
 #include "sparse.hpp"
 #include "solver.hpp"
 #include <vector>
@@ -138,6 +139,104 @@ struct Q4MassMatrix {
 };
 
 // ------------------------------------------------------------------
+// Consistent and HRZ-lumped mass matrix for 3D T10 element (30x30)
+// Uses 3x3x3 Gauss-Legendre on [0,1]^3 mapped via Duffy transform
+// ------------------------------------------------------------------
+struct T10MassMatrix {
+    static std::array<std::array<double, 30>, 30> consistent(
+        const std::array<Node, 10>& elem_nodes,
+        double rho) {
+
+        std::array<std::array<double, 30>, 30> M{};
+
+        const double s35 = std::sqrt(3.0 / 5.0);
+        const double x_gl[3] = { 0.5 * (1.0 - s35), 0.5, 0.5 * (1.0 + s35) };
+        const double w_gl[3] = { 5.0 / 18.0, 8.0 / 18.0, 5.0 / 18.0 };
+
+        for (int ia = 0; ia < 3; ++ia) {
+            double a = x_gl[ia];
+            double wa = w_gl[ia];
+            for (int ib = 0; ib < 3; ++ib) {
+                double b = x_gl[ib];
+                double wb = w_gl[ib];
+                for (int ic = 0; ic < 3; ++ic) {
+                    double c = x_gl[ic];
+                    double wc = w_gl[ic];
+
+                    double xi = a;
+                    double eta = (1.0 - a) * b;
+                    double zeta = (1.0 - a) * (1.0 - b) * c;
+                    double w_duffy = wa * wb * wc * (1.0 - a) * (1.0 - a) * (1.0 - b);
+
+                    auto J = elements::T10Element::jacobian(elem_nodes, xi, eta, zeta);
+                    double detJ = std::abs(elements::T10Element::det3(J));
+
+                    std::array<double, 10> N{};
+                    elements::T10Element::shape_funcs(xi, eta, zeta, N);
+
+                    double factor = rho * detJ * w_duffy;
+                    for (int i = 0; i < 10; ++i) {
+                        for (int j = i; j < 10; ++j) {
+                            double val = N[i] * N[j] * factor;
+                            for (int d = 0; d < 3; ++d) {
+                                M[3 * i + d][3 * j + d] += val;
+                                if (i != j) {
+                                    M[3 * j + d][3 * i + d] += val;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return M;
+    }
+
+    static std::array<std::array<double, 30>, 30> lumped(
+        const std::array<Node, 10>& elem_nodes,
+        double rho) {
+
+        auto M_cons = consistent(elem_nodes, rho);
+        std::array<std::array<double, 30>, 30> M{};
+
+        const double s35 = std::sqrt(3.0 / 5.0);
+        const double x_gl[3] = { 0.5 * (1.0 - s35), 0.5, 0.5 * (1.0 + s35) };
+        const double w_gl[3] = { 5.0 / 18.0, 8.0 / 18.0, 5.0 / 18.0 };
+
+        double vol = 0.0;
+        for (int ia = 0; ia < 3; ++ia) {
+            double a = x_gl[ia];
+            for (int ib = 0; ib < 3; ++ib) {
+                double b = x_gl[ib];
+                for (int ic = 0; ic < 3; ++ic) {
+                    double c = x_gl[ic];
+                    double xi = a;
+                    double eta = (1.0 - a) * b;
+                    double zeta = (1.0 - a) * (1.0 - b) * c;
+                    double w_duffy = w_gl[ia] * w_gl[ib] * w_gl[ic] * (1.0 - a) * (1.0 - a) * (1.0 - b);
+                    auto J = elements::T10Element::jacobian(elem_nodes, xi, eta, zeta);
+                    vol += std::abs(elements::T10Element::det3(J)) * w_duffy;
+                }
+            }
+        }
+
+        double total_mass = rho * vol;
+        double diag_sum = 0.0;
+        for (int i = 0; i < 10; ++i) {
+            diag_sum += M_cons[3 * i][3 * i];
+        }
+        double scale = (diag_sum > 1e-30) ? (total_mass / diag_sum) : 1.0;
+        for (int i = 0; i < 10; ++i) {
+            double m_i = M_cons[3 * i][3 * i] * scale;
+            for (int d = 0; d < 3; ++d) {
+                M[3 * i + d][3 * i + d] = m_i;
+            }
+        }
+        return M;
+    }
+};
+
+// ------------------------------------------------------------------
 // Assemble global mass matrix
 // ------------------------------------------------------------------
 inline CSRMatrix assemble_mass(
@@ -160,10 +259,58 @@ inline CSRMatrix assemble_mass(
 
         for (int i = 0; i < 4; ++i) {
             for (int j = 0; j < 4; ++j) {
-                M_coo.add(dof_index(elem[i], 0), dof_index(elem[j], 0), Me[2*i][2*j]);
-                M_coo.add(dof_index(elem[i], 0), dof_index(elem[j], 1), Me[2*i][2*j+1]);
-                M_coo.add(dof_index(elem[i], 1), dof_index(elem[j], 0), Me[2*i+1][2*j]);
-                M_coo.add(dof_index(elem[i], 1), dof_index(elem[j], 1), Me[2*i+1][2*j+1]);
+                M_coo.add(m.dof_index(elem[i], 0), m.dof_index(elem[j], 0), Me[2*i][2*j]);
+                M_coo.add(m.dof_index(elem[i], 0), m.dof_index(elem[j], 1), Me[2*i][2*j+1]);
+                M_coo.add(m.dof_index(elem[i], 1), m.dof_index(elem[j], 0), Me[2*i+1][2*j]);
+                M_coo.add(m.dof_index(elem[i], 1), m.dof_index(elem[j], 1), Me[2*i+1][2*j+1]);
+            }
+        }
+    }
+
+    for (int e = 0; e < m.num_tet10s(); ++e) {
+        const auto& elem = m.tet10_elements[e];
+        std::array<Node, 10> elem_nodes;
+        for (int i = 0; i < 10; ++i) {
+            elem_nodes[i] = m.nodes[elem[i]];
+        }
+        double rho = m.material_for_element(e).rho;
+        auto Me = use_lumped ?
+            T10MassMatrix::lumped(elem_nodes, rho) :
+            T10MassMatrix::consistent(elem_nodes, rho);
+
+        for (int i = 0; i < 10; ++i) {
+            for (int j = 0; j < 10; ++j) {
+                for (int d = 0; d < 3; ++d) {
+                    double val = Me[3 * i + d][3 * j + d];
+                    if (val != 0.0) {
+                        M_coo.add(m.dof_index(elem[i], d), m.dof_index(elem[j], d), val);
+                    }
+                }
+            }
+        }
+    }
+
+    for (int e = 0; e < m.num_tets(); ++e) {
+        const auto& elem = m.tet_elements[e];
+        std::array<Node, 4> elem_nodes;
+        for (int i = 0; i < 4; ++i) {
+            elem_nodes[i] = m.nodes[elem[i]];
+        }
+        double vol = elements::T4Element::volume(elem_nodes);
+        double rho = m.material_for_element(e).rho;
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 4; ++j) {
+                double val = 0.0;
+                if (use_lumped) {
+                    if (i == j) val = rho * vol / 4.0;
+                } else {
+                    val = (rho * vol / 20.0) * ((i == j) ? 2.0 : 1.0);
+                }
+                if (val != 0.0) {
+                    for (int d = 0; d < 3; ++d) {
+                        M_coo.add(m.dof_index(elem[i], d), m.dof_index(elem[j], d), val);
+                    }
+                }
             }
         }
     }
@@ -547,7 +694,7 @@ inline ModalResult modal_analysis(
     int ndof = m.num_dofs();
     std::vector<bool> is_constrained(ndof, false);
     for (const auto& bc : m.dirichlet) {
-        int dof = dof_index(bc.node, bc.dof);
+        int dof = m.dof_index(bc.node, bc.dof);
         if (dof >= 0 && dof < ndof) is_constrained[dof] = true;
     }
 
@@ -588,11 +735,18 @@ inline ModalResult modal_analysis(
     auto K_ff = K_coo.to_csr();
     auto M_ff = M_coo.to_csr();
 
-    // Factor K_ff once with Cholesky for small/medium systems, else use CG
-    bool use_cholesky = (nfree <= 1500);
+    // Factor K_ff once before the subspace iteration loop
+    bool use_eigen = has_eigen_backend();
+    bool use_cholesky = (!use_eigen && nfree <= 1500);
+    EigenLDLTFactor eigen_ldlt;
     CholeskySolver chol;
-    if (use_cholesky) {
+    preconditioners::SSOR M_prec;
+    if (use_eigen) {
+        eigen_ldlt.factor(K_ff);
+    } else if (use_cholesky) {
         chol.factor(DenseMatrix::from_csr(K_ff));
+    } else {
+        M_prec.setup(K_ff);
     }
 
     // Initialize subspace X (nfree x q) with linearly independent smooth modes
@@ -627,12 +781,12 @@ inline ModalResult modal_analysis(
         std::vector<std::vector<double>> Y(q, std::vector<double>(nfree, 0.0));
         for (int j = 0; j < q; ++j) {
             auto rhs = M_ff * X[j];
-            if (use_cholesky) {
+            if (use_eigen) {
+                Y[j] = eigen_ldlt.solve(rhs);
+            } else if (use_cholesky) {
                 Y[j] = chol.solve(rhs);
             } else {
                 CGSolver cg(2000, 1e-10);
-                preconditioners::SSOR M_prec;
-                M_prec.setup(K_ff);
                 Y[j] = cg.solve(K_ff, rhs, M_prec).x;
             }
         }

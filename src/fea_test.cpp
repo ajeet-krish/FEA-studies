@@ -2236,6 +2236,206 @@ TEST(GmshIOTest, ImportMsh41T10Cube) {
     EXPECT_TRUE(std::filesystem::exists("output/test_gmsh/cube_t10.vtu"));
 }
 
+namespace {
+
+Mesh build_structured_t10_box(double Lx, double Ly, double Lz, int nx, int ny, int nz) {
+    Mesh hex_m = mesh::generate_structured_hex(Lx, Ly, Lz, nx, ny, nz);
+    Mesh m;
+    m.dim = 3;
+    m.nodes = hex_m.nodes;
+
+    std::map<std::pair<int, int>, int> edge_mid;
+    auto get_mid = [&](int a, int b) -> int {
+        auto key = std::make_pair(std::min(a, b), std::max(a, b));
+        auto it = edge_mid.find(key);
+        if (it != edge_mid.end()) return it->second;
+        int idx = static_cast<int>(m.nodes.size());
+        m.nodes.push_back({
+            0.5 * (m.nodes[a].x + m.nodes[b].x),
+            0.5 * (m.nodes[a].y + m.nodes[b].y),
+            0.5 * (m.nodes[a].z + m.nodes[b].z)
+        });
+        edge_mid[key] = idx;
+        return idx;
+    };
+
+    const int kuhn[6][4] = {
+        {0, 1, 2, 6}, {0, 2, 3, 6}, {0, 3, 7, 6},
+        {0, 7, 4, 6}, {0, 4, 5, 6}, {0, 5, 1, 6}
+    };
+
+    for (const auto& h : hex_m.hex_elements) {
+        for (int t = 0; t < 6; ++t) {
+            int n0 = h[kuhn[t][0]];
+            int n1 = h[kuhn[t][1]];
+            int n2 = h[kuhn[t][2]];
+            int n3 = h[kuhn[t][3]];
+            int n4 = get_mid(n0, n1);
+            int n5 = get_mid(n1, n2);
+            int n6 = get_mid(n2, n0);
+            int n7 = get_mid(n0, n3);
+            int n8 = get_mid(n1, n3);
+            int n9 = get_mid(n2, n3);
+            m.tet10_elements.push_back({n0, n1, n2, n3, n4, n5, n6, n7, n8, n9});
+        }
+    }
+    return m;
+}
+
+}  // namespace
+
+TEST(Modal3D, T10CantileverFirstMode) {
+    const double L = 1.0, b = 0.1, h = 0.1;
+    Mesh m = build_structured_t10_box(L, b, h, 10, 2, 2);
+    m.mat = Material::steel();
+
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+            m.dirichlet.push_back({i, 2, 0.0});
+        }
+    }
+
+    auto K_csr = fea::assemble(m, IntegrationType::FULL).to_csr();
+    auto res = dynamics::modal_analysis(m, K_csr, 4, 100, 1e-8);
+    ASSERT_EQ(res.num_modes, 4);
+
+    const double pi = std::acos(-1.0);
+    double I = b * h * h * h / 12.0;
+    double A = b * h;
+    double lambda1 = 1.87510407;
+    double f1_analytical = (lambda1 * lambda1 / (2.0 * pi * L * L)) *
+                           std::sqrt((m.mat.E * I) / (m.mat.rho * A));
+
+    double rel_err = std::abs(res.frequencies_hz[0] - f1_analytical) / f1_analytical;
+    EXPECT_LT(rel_err, 0.05);
+
+    double sym_diff = std::abs(res.frequencies_hz[1] - res.frequencies_hz[0]) / res.frequencies_hz[0];
+    EXPECT_LT(sym_diff, 0.01);
+}
+
+TEST(Thermal3D, RadiationGrayBodyEquilibrium) {
+    const double L = 0.2, W = 0.05, H = 0.05;
+    Mesh m = build_structured_t10_box(L, W, H, 4, 1, 1);
+    m.mat = Material::steel();
+    m.mat.k = 50.0;
+
+    std::vector<std::vector<int>> faces_x0;
+    std::vector<std::vector<int>> faces_xL;
+    const int face_idx[4][6] = {
+        {0, 2, 1, 6, 5, 4},
+        {0, 1, 3, 4, 8, 7},
+        {1, 2, 3, 5, 9, 8},
+        {2, 0, 3, 6, 7, 9}
+    };
+
+    for (const auto& elem : m.tet10_elements) {
+        for (int f = 0; f < 4; ++f) {
+            bool all_x0 = true, all_xL = true;
+            std::vector<int> fnodes(6);
+            for (int k = 0; k < 6; ++k) {
+                fnodes[k] = elem[face_idx[f][k]];
+            }
+            for (int k = 0; k < 3; ++k) {
+                double x = m.nodes[fnodes[k]].x;
+                if (std::abs(x) > 1e-12) all_x0 = false;
+                if (std::abs(x - L) > 1e-12) all_xL = false;
+            }
+            if (all_x0) faces_x0.push_back(fnodes);
+            if (all_xL) faces_xL.push_back(fnodes);
+        }
+    }
+    ASSERT_FALSE(faces_x0.empty());
+    ASSERT_FALSE(faces_xL.empty());
+
+    const double q_in = 5000.0;
+    const double eps = 0.85;
+    const double T_amb = 4.0;
+    constexpr double SIGMA_SB = 5.670374419e-8;
+
+    thermal_3d::Thermal3DConfig cfg;
+    cfg.rad_initial_T = 400.0;
+    auto res = thermal_3d::solve_thermal_3d(
+        m,
+        {},
+        {{faces_x0, q_in}},
+        {},
+        0.0,
+        cfg,
+        {{faces_xL, eps, T_amb}});
+
+    ASSERT_TRUE(res.success);
+    EXPECT_GT(res.newton_iterations, 0);
+
+    double T_rad_expected = std::pow(std::pow(T_amb, 4) + q_in / (eps * SIGMA_SB), 0.25);
+    double T_hot_expected = T_rad_expected + q_in * L / m.mat.k;
+
+    double T_x0_avg = 0.0, T_xL_avg = 0.0;
+    int n_x0 = 0, n_xL = 0;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) {
+            T_x0_avg += res.temperature[i];
+            ++n_x0;
+        }
+        if (std::abs(m.nodes[i].x - L) < 1e-12) {
+            T_xL_avg += res.temperature[i];
+            ++n_xL;
+        }
+    }
+    T_x0_avg /= n_x0;
+    T_xL_avg /= n_xL;
+
+    EXPECT_NEAR(T_xL_avg, T_rad_expected, 0.05);
+    EXPECT_NEAR(T_x0_avg - T_xL_avg, T_hot_expected - T_rad_expected, 0.05);
+}
+
+TEST(GmshIO, MultiMaterialVolumeSets) {
+    std::filesystem::create_directories("output/test_gmsh");
+    std::string msh_path = "output/test_gmsh/multimat_t10.msh";
+    {
+        std::ofstream out(msh_path);
+        out << "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n"
+            << "$PhysicalNames\n2\n3 1 \"liner\"\n3 2 \"jacket\"\n$EndPhysicalNames\n"
+            << "$Entities\n0 0 0 2\n"
+            << "1 0 0 0 1 1 1 1 1 0\n"
+            << "2 1 0 0 2 1 1 1 2 0\n"
+            << "$EndEntities\n"
+            << "$Nodes\n1 14 1 14\n3 1 0 14\n";
+        for (int i = 1; i <= 14; ++i) out << i << "\n";
+        const double coords[14][3] = {
+            {0,0,0}, {1,0,0}, {0,1,0}, {0,0,1},
+            {0.5,0,0}, {0.5,0.5,0}, {0,0.5,0}, {0,0,0.5}, {0.5,0,0.5}, {0,0.5,0.5},
+            {1.5,0,0}, {1.5,0.5,0}, {1.5,0,0.5}, {2,0,0}
+        };
+        for (int i = 0; i < 14; ++i) {
+            out << coords[i][0] << " " << coords[i][1] << " " << coords[i][2] << "\n";
+        }
+        out << "$EndNodes\n"
+            << "$Elements\n2 2 1 2\n"
+            << "3 1 11 1\n"
+            << "1 1 2 3 4 5 6 7 8 9 10\n"
+            << "3 2 11 1\n"
+            << "2 2 14 3 4 11 12 6 13 9 10\n"
+            << "$EndElements\n";
+    }
+
+    Mesh m = gmsh_io::load_msh(msh_path);
+    ASSERT_EQ(m.num_tet10s(), 2);
+    ASSERT_EQ(m.volume_sets.at("liner").size(), 1u);
+    ASSERT_EQ(m.volume_sets.at("jacket").size(), 1u);
+
+    Material mat_cu{115e9, 0.34, 8900.0, 0.01, 17e-6, 320.0, 385.0};
+    Material mat_inc{200e9, 0.29, 8190.0, 0.01, 13e-6, 11.4, 435.0};
+    m.assign_volume_material("liner", mat_cu);
+    m.assign_volume_material("jacket", mat_inc);
+
+    EXPECT_NEAR(m.material_for_element(0).E, 115e9, 1.0);
+    EXPECT_NEAR(m.material_for_element(1).E, 200e9, 1.0);
+    EXPECT_NEAR(m.material_for_element(0).k, 320.0, 1e-6);
+    EXPECT_NEAR(m.material_for_element(1).k, 11.4, 1e-6);
+}
+
 // ==========================================================================
 // MAIN
 // ==========================================================================

@@ -22,6 +22,9 @@ struct Thermal3DConfig {
     LinearSolverType solver = LinearSolverType::AUTO;
     int cg_max_iter = 10000;
     double cg_tol = 1e-10;
+    int rad_max_iter = 30;
+    double rad_tol = 1e-6;
+    double rad_initial_T = 300.0;
     bool verbose = false;
 };
 
@@ -36,10 +39,17 @@ struct Thermal3DConvection {
     double T_inf = 300.0; // K
 };
 
+struct Thermal3DRadiation {
+    std::vector<std::vector<int>> faces;
+    double emissivity = 0.85;
+    double T_ambient = 4.0;
+};
+
 struct Thermal3DResult {
     std::vector<double> temperature;
     double solve_time_ms = 0.0;
     int cg_iterations = 0;
+    int newton_iterations = 0;
     bool success = false;
 };
 
@@ -49,7 +59,8 @@ inline Thermal3DResult solve_thermal_3d(
     const std::vector<Thermal3DSurfaceFlux>& flux_bcs = {},
     const std::vector<Thermal3DConvection>& conv_bcs = {},
     double volumetric_Q = 0.0,
-    Thermal3DConfig config = Thermal3DConfig{})
+    Thermal3DConfig config = Thermal3DConfig{},
+    const std::vector<Thermal3DRadiation>& rad_bcs = {})
 {
     auto t_start = std::chrono::high_resolution_clock::now();
     const int n = m.num_nodes();
@@ -159,56 +170,173 @@ inline Thermal3DResult solve_thermal_3d(
         }
     }
 
-    // 4. Convert to CSR & apply exact symmetric Dirichlet elimination (1 DOF/node)
-    auto K_csr = K_coo.to_csr();
-    std::vector<bool> is_constrained(n, false);
-    std::vector<double> prescribed(n, 0.0);
-    for (const auto& bc : dirichlet_bcs) {
-        if (bc.node >= 0 && bc.node < n) {
-            is_constrained[bc.node] = true;
-            prescribed[bc.node] = bc.value;
-        }
-    }
-    for (int i = 0; i < n; ++i) {
-        if (is_constrained[i]) {
-            for (int k = K_csr.row_ptr[i]; k < K_csr.row_ptr[i + 1]; ++k) {
-                K_csr.values[k] = (K_csr.col_ind[k] == i) ? 1.0 : 0.0;
-            }
-            f[i] = prescribed[i];
-        } else {
-            for (int k = K_csr.row_ptr[i]; k < K_csr.row_ptr[i + 1]; ++k) {
-                int j = K_csr.col_ind[k];
-                if (is_constrained[j]) {
-                    f[i] -= K_csr.values[k] * prescribed[j];
-                    K_csr.values[k] = 0.0;
-                }
-            }
-        }
-    }
-
-    // 5. Solve
     Thermal3DResult result;
     LinearSolverType chosen = config.solver;
     if (chosen == LinearSolverType::AUTO) {
         chosen = has_eigen_backend() ? LinearSolverType::EIGEN_LDLT : LinearSolverType::CG;
     }
 
-    if (chosen == LinearSolverType::EIGEN_LDLT) {
-        result.temperature = solve_eigen_ldlt(K_csr, f);
-        result.success = true;
-    } else if (chosen == LinearSolverType::CHOLESKY_DENSE) {
-        CholeskySolver chol;
-        chol.factor(DenseMatrix::from_csr(K_csr));
-        result.temperature = chol.solve(f);
-        result.success = true;
+    auto solve_linear_system = [&](const CSRMatrix& A_csr, const std::vector<double>& rhs, int& cg_iters, bool& ok) {
+        if (chosen == LinearSolverType::EIGEN_LDLT) {
+            ok = true;
+            return solve_eigen_ldlt(A_csr, rhs);
+        } else if (chosen == LinearSolverType::CHOLESKY_DENSE) {
+            CholeskySolver chol;
+            chol.factor(DenseMatrix::from_csr(A_csr));
+            ok = true;
+            return chol.solve(rhs);
+        } else {
+            preconditioners::SSOR prec(1.0);
+            prec.setup(A_csr);
+            CGSolver cg(config.cg_max_iter, config.cg_tol);
+            auto cg_res = cg.solve(A_csr, rhs, prec);
+            cg_iters += cg_res.iterations;
+            ok = cg_res.converged;
+            return cg_res.x;
+        }
+    };
+
+    if (rad_bcs.empty()) {
+        // 4. Convert to CSR & apply exact symmetric Dirichlet elimination (1 DOF/node)
+        auto K_csr = K_coo.to_csr();
+        std::vector<bool> is_constrained(n, false);
+        std::vector<double> prescribed(n, 0.0);
+        for (const auto& bc : dirichlet_bcs) {
+            if (bc.node >= 0 && bc.node < n) {
+                is_constrained[bc.node] = true;
+                prescribed[bc.node] = bc.value;
+            }
+        }
+        for (int i = 0; i < n; ++i) {
+            if (is_constrained[i]) {
+                for (int k = K_csr.row_ptr[i]; k < K_csr.row_ptr[i + 1]; ++k) {
+                    K_csr.values[k] = (K_csr.col_ind[k] == i) ? 1.0 : 0.0;
+                }
+                f[i] = prescribed[i];
+            } else {
+                for (int k = K_csr.row_ptr[i]; k < K_csr.row_ptr[i + 1]; ++k) {
+                    int j = K_csr.col_ind[k];
+                    if (is_constrained[j]) {
+                        f[i] -= K_csr.values[k] * prescribed[j];
+                        K_csr.values[k] = 0.0;
+                    }
+                }
+            }
+        }
+
+        // 5. Linear solve
+        result.temperature = solve_linear_system(K_csr, f, result.cg_iterations, result.success);
     } else {
-        preconditioners::SSOR prec(1.0);
-        prec.setup(K_csr);
-        CGSolver cg(config.cg_max_iter, config.cg_tol);
-        auto cg_res = cg.solve(K_csr, f, prec);
-        result.temperature = cg_res.x;
-        result.cg_iterations = cg_res.iterations;
-        result.success = cg_res.converged;
+        // 4-5. Nonlinear Newton-Raphson solve for surface radiation BCs
+        constexpr double SIGMA_SB = 5.670374419e-8;
+        auto K_lin = K_coo.to_csr();
+
+        std::vector<bool> is_constrained(n, false);
+        std::vector<double> prescribed(n, 0.0);
+        for (const auto& bc : dirichlet_bcs) {
+            if (bc.node >= 0 && bc.node < n) {
+                is_constrained[bc.node] = true;
+                prescribed[bc.node] = bc.value;
+            }
+        }
+
+        std::vector<double> T(n, config.rad_initial_T);
+        for (int i = 0; i < n; ++i) {
+            if (is_constrained[i]) T[i] = prescribed[i];
+        }
+
+        for (int iter = 0; iter < config.rad_max_iter; ++iter) {
+            result.newton_iterations = iter + 1;
+            std::vector<double> R = K_lin * T;
+            for (int i = 0; i < n; ++i) R[i] -= f[i];
+
+            COOMatrix J_coo(n, n);
+            for (int i = 0; i < n; ++i) {
+                for (int k = K_lin.row_ptr[i]; k < K_lin.row_ptr[i + 1]; ++k) {
+                    J_coo.add(i, K_lin.col_ind[k], K_lin.values[k]);
+                }
+            }
+
+            for (const auto& rbc : rad_bcs) {
+                if (rbc.emissivity <= 0.0) continue;
+                double T_amb4 = std::pow(rbc.T_ambient, 4);
+                for (const auto& face : rbc.faces) {
+                    const int nfn = static_cast<int>(face.size());
+                    for (int g = 0; g < loads_3d::TriGauss6::NGP; ++g) {
+                        Node pos;
+                        std::array<double, 3> n_hat;
+                        double j_area = 0.0;
+                        loads_3d::eval_face_geometry(m, face, gu[g], gv[g], N_face, pos, n_hat, j_area);
+                        double w_area = j_area * tri_w[g];
+
+                        double T_g = 0.0;
+                        for (int i = 0; i < nfn; ++i) T_g += N_face[i] * T[face[i]];
+                        T_g = std::max(1.0, T_g);
+
+                        double T_g3 = T_g * T_g * T_g;
+                        double q_rad = rbc.emissivity * SIGMA_SB * (T_g3 * T_g - T_amb4);
+                        double dq_dT = 4.0 * rbc.emissivity * SIGMA_SB * T_g3;
+
+                        for (int i = 0; i < nfn; ++i) {
+                            R[face[i]] += q_rad * N_face[i] * w_area;
+                            for (int j = 0; j < nfn; ++j) {
+                                J_coo.add(face[i], face[j], dq_dT * N_face[i] * N_face[j] * w_area);
+                            }
+                        }
+                    }
+                }
+            }
+
+            auto J_csr = J_coo.to_csr();
+            std::vector<double> neg_R(n, 0.0);
+            for (int i = 0; i < n; ++i) {
+                if (is_constrained[i]) {
+                    for (int k = J_csr.row_ptr[i]; k < J_csr.row_ptr[i + 1]; ++k) {
+                        J_csr.values[k] = (J_csr.col_ind[k] == i) ? 1.0 : 0.0;
+                    }
+                    neg_R[i] = 0.0;
+                } else {
+                    neg_R[i] = -R[i];
+                    for (int k = J_csr.row_ptr[i]; k < J_csr.row_ptr[i + 1]; ++k) {
+                        if (is_constrained[J_csr.col_ind[k]]) {
+                            J_csr.values[k] = 0.0;
+                        }
+                    }
+                }
+            }
+
+            bool lin_ok = false;
+            std::vector<double> dT = solve_linear_system(J_csr, neg_R, result.cg_iterations, lin_ok);
+            if (!lin_ok) break;
+
+            double alpha = 1.0;
+            for (int damp = 0; damp < 10; ++damp) {
+                bool valid = true;
+                for (int i = 0; i < n; ++i) {
+                    if (T[i] + alpha * dT[i] <= 1.0) {
+                        valid = false;
+                        break;
+                    }
+                }
+                if (valid) break;
+                alpha *= 0.5;
+            }
+
+            double max_step = 0.0;
+            for (int i = 0; i < n; ++i) {
+                if (!is_constrained[i]) {
+                    double step = alpha * dT[i];
+                    T[i] += step;
+                    max_step = std::max(max_step, std::abs(step));
+                }
+            }
+
+            if (max_step < config.rad_tol) {
+                result.success = true;
+                break;
+            }
+        }
+        result.temperature = std::move(T);
     }
 
     auto t_end = std::chrono::high_resolution_clock::now();
