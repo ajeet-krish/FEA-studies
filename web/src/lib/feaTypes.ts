@@ -141,6 +141,10 @@ export interface BenchmarksData {
   };
   lug_bracket: Record<string, number | string>;
   nozzle_meta: Record<string, number | string>;
+  regen_chamber?: Record<string, number | string>;
+  bipod_flexure?: Record<string, number | string | number[]>;
+  actuator_housing?: Record<string, number | string>;
+  cubesat_radiator?: Record<string, number | string>;
 }
 
 export function formatEngineeringValue(val: number, unit: string): string {
