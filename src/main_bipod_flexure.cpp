@@ -30,7 +30,7 @@ int main(int argc, char* argv[]) {
     m_base.mat = { 113.8e9, 0.342, 4430.0, 0.01, 8.6e-6, 6.7, 526.0 };
     m_base.T_ref = 293.0;
     const double sigma_yield_ti = 880.0e6;
-    const double z_top = 0.067;
+    const double z_top = 0.062;
 
     std::cout << "Loaded Gmsh T10 mesh: " << m_base.num_nodes() << " nodes, "
               << m_base.num_tet10s() << " T10 elements, " << m_base.num_dofs() << " DOFs" << std::endl;
