@@ -1,27 +1,14 @@
 import React, { useState } from 'react';
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
   EditorialTabs,
-  InteractivePlotFrame,
   MonographChapter,
   ReportSection,
   StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
-import { useBenchmarksData } from '../lib/useFeaData';
 
 type BendingTab = 'cantilever' | 'cook' | 'plate_hole';
 
@@ -45,20 +32,6 @@ const TAB_INFO: Record<BendingTab, { label: string; dataset: string; caption: st
 
 export const BendingAdaptivityPage: React.FC = () => {
   const [tab, setTab] = useState<BendingTab>('cantilever');
-  const { data: benchmarks } = useBenchmarksData();
-
-  const cantConv = benchmarks?.cantilever_conv ?? [];
-  const cookConv = benchmarks?.cook_conv ?? [];
-  const adaptUniform = benchmarks?.plate_hole_adapt?.uniform ?? [];
-  const adaptAdaptive = benchmarks?.plate_hole_adapt?.adaptive ?? [];
-
-  const adaptChart = adaptUniform.map((u, idx) => ({
-    step: `Step ${idx + 1}`,
-    uniformNodes: u.nodes,
-    uniformScf: Number(u.scf.toFixed(3)),
-    adaptiveNodes: adaptAdaptive[idx]?.nodes ?? u.nodes,
-    adaptiveScf: Number((adaptAdaptive[idx]?.scf ?? u.scf).toFixed(3)),
-  }));
 
   return (
     <MonographChapter
@@ -108,32 +81,17 @@ export const BendingAdaptivityPage: React.FC = () => {
           <WideBand>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <StaticFigure
-                src="./assets/images/cantilever/simulations/cantilever_stress_contour.png"
-                alt="Static Matplotlib cantilever Von Mises stress contour"
-                figureNumber="Figure 6.2a"
-                caption="Static Matplotlib Von Mises stress contour for the cantilever beam."
+                src="./assets/images/cantilever/simulations/cantilever_principal_stress.png"
+                alt="Static Matplotlib cantilever principal stress trajectories"
+                figureNumber="Figure 10.2a"
+                caption="Principal stress trajectories at element centroids showing tension/compression bending arches."
               />
-              {cantConv.length > 0 && (
-                <InteractivePlotFrame
-                  figureNumber="Figure 6.2b"
-                  caption="Interactive mesh convergence of Q4 bilinear vs Q8 serendipity tip deflection (mm)."
-                >
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={cantConv} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                        <XAxis dataKey="mesh" tick={{ fontSize: 11 }} stroke="var(--ink-muted)" />
-                        <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" mm" domain={[0.10, 0.145]} />
-                        <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <ReferenceLine y={0.139} stroke="#141413" strokeDasharray="4 3" />
-                        <Line type="monotone" dataKey="q4_disp_mm" name="Q4 Bilinear" stroke="#B83A2D" strokeWidth={2} />
-                        <Line type="monotone" dataKey="q8_disp_mm" name="Q8 Serendipity" stroke="#1B4965" strokeWidth={2} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </InteractivePlotFrame>
-              )}
+              <StaticFigure
+                src="./assets/images/pub/bending_convergence_loglog.png"
+                alt="Q4 vs Q8 log-log cantilever and Cook convergence"
+                figureNumber="Figure 10.2b"
+                caption="Mesh convergence comparing Q4 bilinear shear locking against lock-free Q8 serendipity elements."
+              />
             </div>
           </WideBand>
         </>
@@ -155,30 +113,15 @@ export const BendingAdaptivityPage: React.FC = () => {
               <StaticFigure
                 src="./assets/images/cook/simulations/cook_stress_contour.png"
                 alt="Static Matplotlib Cook's membrane stress contour"
-                figureNumber="Figure 6.3a"
+                figureNumber="Figure 10.3a"
                 caption="Static Matplotlib Von Mises contour on Cook's skewed membrane."
               />
-              {cookConv.length > 0 && (
-                <InteractivePlotFrame
-                  figureNumber="Figure 6.3b"
-                  caption="Interactive tip displacement convergence (mm) comparing Q4 and Q8 elements."
-                >
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={cookConv} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                        <XAxis dataKey="mesh" tick={{ fontSize: 11 }} stroke="var(--ink-muted)" />
-                        <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" mm" domain={[11, 14.2]} />
-                        <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <ReferenceLine y={13.68} stroke="#141413" strokeDasharray="4 3" />
-                        <Line type="monotone" dataKey="q4_disp_mm" name="Q4 Bilinear" stroke="#B83A2D" strokeWidth={2} />
-                        <Line type="monotone" dataKey="q8_disp_mm" name="Q8 Serendipity" stroke="#1B4965" strokeWidth={2} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </InteractivePlotFrame>
-              )}
+              <StaticFigure
+                src="./assets/images/pub/bending_convergence_loglog.png"
+                alt="Q4 vs Q8 convergence on Cantilever and Cook's membrane"
+                figureNumber="Figure 10.3b"
+                caption="Tip displacement convergence (mm) comparing Q4 and Q8 elements."
+              />
             </div>
           </WideBand>
         </>
@@ -205,30 +148,15 @@ export const BendingAdaptivityPage: React.FC = () => {
               <StaticFigure
                 src="./assets/images/plate_hole/simulations/plate_hole_adaptive_mesh.png"
                 alt="Static Matplotlib adaptive mesh refinement around circular hole"
-                figureNumber="Figure 6.4a"
+                figureNumber="Figure 10.4a"
                 caption="Zienkiewicz-Zhu adaptive h-refinement localizing element density around the high-gradient hole rim."
               />
-              {adaptChart.length > 0 && (
-                <InteractivePlotFrame
-                  figureNumber="Figure 6.4b"
-                  caption="Stress concentration factor (SCF) convergence toward Kt = 3.00: uniform Q4 vs ZZ adaptive Q4."
-                >
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={adaptChart} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                        <XAxis dataKey="step" tick={{ fontSize: 11 }} stroke="var(--ink-muted)" />
-                        <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" domain={[1.8, 3.2]} />
-                        <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <ReferenceLine y={3.0} stroke="#141413" strokeDasharray="4 3" />
-                        <Line type="monotone" dataKey="uniformScf" name="Uniform Q4 SCF" stroke="#837E75" strokeWidth={2} />
-                        <Line type="monotone" dataKey="adaptiveScf" name="ZZ Adaptive Q4 SCF" stroke="#1B4965" strokeWidth={2} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </InteractivePlotFrame>
-              )}
+              <StaticFigure
+                src="./assets/images/pub/plate_hole_scf_dofs.png"
+                alt="SCF convergence vs total mesh nodes"
+                figureNumber="Figure 10.4b"
+                caption="Stress concentration factor (SCF) convergence toward Kirsch Kt = 3.00: uniform Q4 vs. ZZ adaptive Q4."
+              />
             </div>
           </WideBand>
         </>

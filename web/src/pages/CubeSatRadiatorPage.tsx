@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -119,6 +120,23 @@ export const CubeSatRadiatorPage: React.FC = () => {
           { metric: 'C11000 Cu Peak Stress / FoS', value: `${cuVm} / ${fosCu}`, notes: 'Relative to Sy = 220 MPa' },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/cubesat_thermal_budget.png"
+          alt="Subsystem thermal qualification margins and bimetallic CTE stress"
+          figureNumber="Figure 6.2"
+          caption="Subsystem temperature margins against 60 C / 70 C limits and bimetallic Al/Cu CTE-mismatch yield comparison."
+        />
+        <div className="pt-4">
+          <StaticFigure
+            src="./assets/images/pub/cubesat_bimetallic_slice.png"
+            alt="Radiator surface temperature and bimetallic interface stress contour"
+            figureNumber="Figure 6.3"
+            caption="Radiator top-plane (a) temperature field (39.6 C to 41.1 C) and (b) bimetallic interface Von Mises stress."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

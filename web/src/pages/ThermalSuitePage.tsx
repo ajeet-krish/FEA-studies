@@ -149,6 +149,25 @@ export const ThermalSuitePage: React.FC = () => {
             caption={spec.staticCaption}
           />
         </div>
+        {active === 'stress' ? (
+          <div className="pt-4">
+            <StaticFigure
+              src="./assets/images/thermal_stress/simulations/thermal_stress_stress_contour.png"
+              alt="Thermoelastic plate Von Mises stress contour"
+              figureNumber="Figure 7.2"
+              caption="Coupled thermoelastic Von Mises stress distribution induced by constrained thermal bending."
+            />
+          </div>
+        ) : (
+          <div className="pt-4">
+            <StaticFigure
+              src="./assets/images/pub/thermal_suite_centerlines.png"
+              alt="Analytical vs FEA centerline temperature validation across thermal suite"
+              figureNumber="Figure 7.2"
+              caption="Analytical versus CrucibleFEA Q4 centerline temperature profiles across the 1D, annular, convective fin, and composite benchmarks."
+            />
+          </div>
+        )}
       </WideBand>
 
       <BooktabsTable

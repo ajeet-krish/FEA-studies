@@ -122,6 +122,20 @@ export const LugBracketPage: React.FC = () => {
           figureNumber="Figure 1.2"
           caption="Static publication stress rendering of the 7075-T6 lug bracket showing symmetric stress concentration at the bore shoulders and decay into the base flange."
         />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/lug_bore_circumferential.png"
+            alt="Pin bore circumferential stress vs cosine bearing pressure"
+            figureNumber="Figure 1.3"
+            caption="Circumferential bore Von Mises stress compared with the applied cosine bearing pressure distribution p(theta)."
+          />
+          <StaticFigure
+            src="./assets/images/pub/lug_ligament_scl.png"
+            alt="Net-section ligament Stress Classification Line"
+            figureNumber="Figure 1.4"
+            caption="Transverse net-section Stress Classification Line (SCL) with Membrane (Pm) and Bending (Pm + Pb) linearization against the 503 MPa yield allowable."
+          />
+        </div>
       </WideBand>
     </MonographChapter>
   );

@@ -1,20 +1,9 @@
 import React, { useState } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
   EditorialTabs,
-  InteractivePlotFrame,
   MonographChapter,
   ReportSection,
   StaticFigure,
@@ -107,31 +96,19 @@ export const ModalPage: React.FC = () => {
       />
 
       <WideBand>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <StaticFigure
+          src="./assets/images/pub/modal_shapes_validation.png"
+          alt="Normalized centerline mode shapes vs Euler-Bernoulli theory"
+          figureNumber="Figure 7.2"
+          caption="(a) Normalized centerline mode shapes overlaying CrucibleFEA nodal amplitudes onto analytical Euler-Bernoulli eigenfunctions, and (b) relative frequency errors."
+        />
+        <div className="pt-4">
           <StaticFigure
             src="./assets/images/modal/simulations/modal_modes.png"
             alt="Static Matplotlib mode shapes and frequency comparison"
-            figureNumber="Figure 3.2a"
-            caption="Static Matplotlib visualization of the first three cantilever bending mode shapes."
+            figureNumber="Figure 7.3"
+            caption="Full 2D deformed mode shapes for the first three bending modes of the steel cantilever."
           />
-          <InteractivePlotFrame
-            figureNumber="Figure 3.2b"
-            caption="Interactive comparison of CrucibleFEA and Euler-Bernoulli natural frequencies (Hz)."
-          >
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                  <XAxis dataKey="mode" tick={{ fontSize: 11 }} stroke="var(--ink-muted)" />
-                  <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" Hz" />
-                  <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="analytical" name="Euler-Bernoulli (Hz)" fill="#837E75" />
-                  <Bar dataKey="fea" name="CrucibleFEA (Hz)" fill="#1B4965" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </InteractivePlotFrame>
         </div>
       </WideBand>
     </MonographChapter>

@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -150,6 +151,31 @@ export const BipodFlexurePage: React.FC = () => {
           { metric: 'Optical Piston / Pointing Tilt', value: `${pistonUm} / ${tiltUrad}`, notes: '+60 K Al bus CTE mismatch isolation' },
         ]}
       />
+
+      <WideBand>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/bipod_modal_spectrum.png"
+            alt="6-mode natural frequency spectrum vs launch cutoff"
+            figureNumber="Figure 4.2"
+            caption="Six-mode natural frequency spectrum demonstrating >17x separation above the 100 Hz launch acoustic cutoff."
+          />
+          <StaticFigure
+            src="./assets/images/pub/bipod_loadcase_comparison.png"
+            alt="15g launch vs cryogenic thermal soak stress envelope"
+            figureNumber="Figure 4.3"
+            caption="Multi-load-case stress comparison against Ti-6Al-4V yield strength (880 MPa)."
+          />
+        </div>
+        <div className="pt-4">
+          <StaticFigure
+            src="./assets/images/pub/bipod_optical_pad_map.png"
+            alt="Optical mirror interface plane vertical deflection map"
+            figureNumber="Figure 4.4"
+            caption="Top mounting-pad vertical displacement map confirming uniform piston and minimal optical tilt."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

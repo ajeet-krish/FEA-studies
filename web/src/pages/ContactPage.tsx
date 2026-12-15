@@ -71,12 +71,20 @@ export const ContactPage: React.FC = () => {
       />
 
       <WideBand>
-        <StaticFigure
-          src="./assets/images/contact/simulations/contact_stress_contour.png"
-          alt="Static Matplotlib contact stress contour"
-          figureNumber="Figure 5.2"
-          caption="Static Matplotlib Von Mises contour highlighting Hertzian-like stress concentration across the active 11-node contact patch."
-        />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/contact_interface_profile.png"
+            alt="Bottom interface contact stress and normal displacement profile"
+            figureNumber="Figure 9.2"
+            caption="Bottom-boundary normal compressive stress and vertical liftoff displacement across the active 11-node contact patch."
+          />
+          <StaticFigure
+            src="./assets/images/contact/simulations/contact_stress_contour.png"
+            alt="Static Matplotlib contact stress contour"
+            figureNumber="Figure 9.3"
+            caption="Static Matplotlib Von Mises contour highlighting Hertzian-like stress concentration across the active contact patch."
+          />
+        </div>
       </WideBand>
     </MonographChapter>
   );

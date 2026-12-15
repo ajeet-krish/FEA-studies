@@ -1,19 +1,8 @@
 import React from 'react';
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
-  InteractivePlotFrame,
   MonographChapter,
   ReportSection,
   StaticFigure,
@@ -24,8 +13,6 @@ import { useBenchmarksData } from '../lib/useFeaData';
 export const NozzleThermoelasticPage: React.FC = () => {
   const { data: benchmarks } = useBenchmarksData();
   const meta = benchmarks?.nozzle_meta;
-  const tempData = benchmarks?.nozzle_temp_profile ?? [];
-  const stressData = benchmarks?.nozzle_stress_profile ?? [];
 
   const maxTempErr = meta?.max_temp_error_pct ? `${Number(meta.max_temp_error_pct).toFixed(3)}%` : '0.037%';
   const hoopErr = meta?.hoop_l2_error_pct ? `${Number(meta.hoop_l2_error_pct).toFixed(2)}%` : '0.58%';
@@ -126,66 +113,25 @@ export const NozzleThermoelasticPage: React.FC = () => {
       />
 
       <WideBand>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <StaticFigure
+          src="./assets/images/pub/nozzle_validation_3panel.png"
+          alt="Three-panel radial temperature, stress, and residual error validation"
+          figureNumber="Figure 2.2"
+          caption="Three-panel analytical validation: (a) radial temperature T(r) vs. exact log profile, (b) radial and hoop stress vs. Lame + Timoshenko-Goodier, and (c) signed pointwise residual error."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
           <StaticFigure
-            src="./assets/images/nozzle_thermoelastic/simulations/nozzle_temperature.png"
-            alt="Static radial temperature plot for rocket chamber wall"
-            figureNumber="Figure 2.2a"
-            caption="Static Matplotlib thermal contour and radial temperature verification."
+            src="./assets/images/pub/nozzle_stress_linearization.png"
+            alt="ASME through-wall stress linearization"
+            figureNumber="Figure 2.3"
+            caption="ASME through-wall hoop stress linearization decomposing total stress into Membrane (Pm), Bending (Pm + Pb), and nonlinear thermal Peak (F)."
           />
-          {tempData.length > 0 && (
-            <InteractivePlotFrame
-              figureNumber="Figure 2.2b"
-              caption="Interactive radial temperature profile comparing CrucibleFEA T10 nodal values against the exact logarithmic solution."
-            >
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={tempData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                    <XAxis dataKey="r_mm" type="number" domain={['dataMin', 'dataMax']} tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" mm" />
-                    <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" K" domain={[300, 950]} />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Line type="monotone" dataKey="analytical_c" name="Analytical T(r)" stroke="#1B4965" strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="fea_c" name="CrucibleFEA T10" stroke="#B83A2D" strokeWidth={2} strokeDasharray="4 3" dot={false} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </InteractivePlotFrame>
-          )}
-        </div>
-      </WideBand>
-
-      <WideBand>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <StaticFigure
             src="./assets/images/nozzle_thermoelastic/simulations/nozzle_stress_validation.png"
             alt="Static Matplotlib radial and hoop stress validation plot"
-            figureNumber="Figure 2.3a"
-            caption="Static Matplotlib radial and hoop stress comparison against Lame and Timoshenko-Goodier."
+            figureNumber="Figure 2.4"
+            caption="Full-wall stress contour and radial distribution exported directly from the solver postprocessor."
           />
-          {stressData.length > 0 && (
-            <InteractivePlotFrame
-              figureNumber="Figure 2.3b"
-              caption="Interactive radial and hoop stress profiles (MPa) across the 50 mm to 62 mm chamber wall."
-            >
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={stressData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                    <XAxis dataKey="r_mm" type="number" domain={['dataMin', 'dataMax']} tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" mm" />
-                    <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" MPa" />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Line type="monotone" dataKey="hoop_ana" name="Hoop (Analytical)" stroke="#1B4965" strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="hoop_fea" name="Hoop (CrucibleFEA)" stroke="#6EA8C8" strokeWidth={2} strokeDasharray="4 3" dot={false} />
-                    <Line type="monotone" dataKey="radial_ana" name="Radial (Analytical)" stroke="#141413" strokeWidth={1.5} dot={false} />
-                    <Line type="monotone" dataKey="radial_fea" name="Radial (CrucibleFEA)" stroke="#B83A2D" strokeWidth={2} strokeDasharray="4 3" dot={false} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </InteractivePlotFrame>
-          )}
         </div>
       </WideBand>
     </MonographChapter>

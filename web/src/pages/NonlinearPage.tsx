@@ -1,29 +1,15 @@
 import React from 'react';
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
-  InteractivePlotFrame,
   MonographChapter,
   ReportSection,
   StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
-import { useBenchmarksData } from '../lib/useFeaData';
 
 export const NonlinearPage: React.FC = () => {
-  const { data: benchmarks } = useBenchmarksData();
-  const ldData = benchmarks?.nonlinear_load_disp ?? [];
 
   return (
     <MonographChapter
@@ -88,34 +74,19 @@ export const NonlinearPage: React.FC = () => {
       />
 
       <WideBand>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <StaticFigure
+          src="./assets/images/pub/nonlinear_validation.png"
+          alt="Total Lagrangian load-deflection and true deformed centerline"
+          figureNumber="Figure 8.2"
+          caption="(a) Vertical deflection and axial foreshortening versus load fraction, and (b) true 1:1 deformed beam centerline demonstrating arc-length contraction."
+        />
+        <div className="pt-4">
           <StaticFigure
             src="./assets/images/nonlinear/simulations/nonlinear_deformed.png"
             alt="Static Matplotlib deformed configuration of nonlinear cantilever"
-            figureNumber="Figure 4.2a"
-            caption="Static Matplotlib deformed mesh comparison showing axial foreshortening."
+            figureNumber="Figure 8.3"
+            caption="Static Matplotlib deformed mesh comparison showing axial foreshortening against the linear prediction."
           />
-          {ldData.length > 0 && (
-            <InteractivePlotFrame
-              figureNumber="Figure 4.2b"
-              caption="Interactive load-fraction curves for linear |uy|, nonlinear |uy|, and axial foreshortening ux."
-            >
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={ldData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                    <XAxis dataKey="load_pct" tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit="%" />
-                    <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" m" />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Line type="monotone" dataKey="linear_uy" name="Linear |uy|" stroke="#837E75" strokeWidth={2} strokeDasharray="4 3" />
-                    <Line type="monotone" dataKey="nonlinear_uy" name="Nonlinear |uy|" stroke="#1B4965" strokeWidth={2} />
-                    <Line type="monotone" dataKey="nonlinear_ux" name="Nonlinear ux" stroke="#B83A2D" strokeWidth={2} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </InteractivePlotFrame>
-          )}
         </div>
       </WideBand>
     </MonographChapter>

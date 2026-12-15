@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -121,6 +122,29 @@ export const RegenChamberPage: React.FC = () => {
           { metric: 'Inconel Jacket Peak Von Mises', value: jacketVm, notes: `Structural FoS = ${fosJacket} (Sy = 1,035 MPa)` },
         ]}
       />
+
+      <WideBand>
+        <StaticFigure
+          src="./assets/images/pub/regen_cross_section.png"
+          alt="2D axial cross-section slice of temperature and Von Mises stress"
+          figureNumber="Figure 3.2"
+          caption="Mid-plane axial cross-section extracted from the 3D T10 mesh showing (a) cooling channel thermal gradients and (b) localized hot-wall rib stress."
+        />
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-2">
+          <StaticFigure
+            src="./assets/images/pub/regen_radial_paths.png"
+            alt="Radial path plots through cooling rib and channel wall"
+            figureNumber="Figure 3.3"
+            caption="Through-wall radial temperature and Von Mises stress profiles along the cooling rib centerline versus the channel floor."
+          />
+          <StaticFigure
+            src="./assets/images/pub/regen_margin_balance.png"
+            alt="CuCrZr liner vs Inconel jacket margin and thermal power balance"
+            figureNumber="Figure 3.4"
+            caption="Material yield comparison (CuCrZr liner vs. Inconel 718 closeout jacket) and steady-state convective power balance."
+          />
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

@@ -5,6 +5,7 @@ import {
   BooktabsTable,
   MonographChapter,
   ReportSection,
+  StaticFigure,
   WideBand,
 } from '../components/ReportPrimitives';
 import { useBenchmarksData } from '../lib/useFeaData';
@@ -112,6 +113,27 @@ export const ActuatorHousingPage: React.FC = () => {
           { metric: 'Bearing-Bore Ovalization', value: ovalUm, notes: 'Peak-to-valley diametral distortion at r = 26 mm' },
         ]}
       />
+
+      <WideBand>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <StaticFigure
+              src="./assets/images/pub/actuator_bore_ovalization.png"
+              alt="Bearing bore radial ovalization polar plot"
+              figureNumber="Figure 5.2"
+              caption="Polar radial deflection around the bearing bore showing 88.07 um peak-to-peak ovalization."
+            />
+          </div>
+          <div className="lg:col-span-7">
+            <StaticFigure
+              src="./assets/images/pub/actuator_cross_section.png"
+              alt="Mid-plane thermal and Von Mises stress cross-section"
+              figureNumber="Figure 5.3"
+              caption="Mid-plane cross-section slice showing (a) 85 W stator heat distribution and (b) combined radial + torque Von Mises stress."
+            />
+          </div>
+        </div>
+      </WideBand>
     </MonographChapter>
   );
 };

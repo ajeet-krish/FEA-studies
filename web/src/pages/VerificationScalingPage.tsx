@@ -1,20 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { Eye, X } from 'lucide-react';
 import { FeaViewport } from '../components/FeaViewport';
 import { MathBlock } from '../components/MathBlock';
 import {
   BooktabsTable,
-  InteractivePlotFrame,
   MonographChapter,
   ReportSection,
   StaticFigure,
@@ -87,31 +76,17 @@ export const VerificationScalingPage: React.FC = () => {
       <WideBand>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <StaticFigure
-            src="./assets/images/scaling/scaling_benchmark.png"
-            alt="Static Matplotlib 3D solver scaling benchmark"
-            figureNumber="Figure 8.1a"
-            caption="Static Matplotlib scaling curve comparing Eigen SimplicialLDLT and OpenMP Jacobi-PCG."
+            src="./assets/images/pub/scaling_loglog_speedup.png"
+            alt="Log-log solver complexity scaling and OpenMP PCG speedup"
+            figureNumber="Figure 12.1a"
+            caption="(a) Log-log solve time scaling with empirical complexity exponents and (b) OpenMP PCG speedup ratio over direct LDLT."
           />
-          {scalingCases.length > 0 && (
-            <InteractivePlotFrame
-              figureNumber="Figure 8.1b"
-              caption="Interactive solve time (ms) vs degree-of-freedom count for 3D H8 meshes."
-            >
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={scalingCases} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--rule-hairline)" />
-                    <XAxis dataKey="dofs" tick={{ fontSize: 11 }} stroke="var(--ink-muted)" />
-                    <YAxis tick={{ fontSize: 11 }} stroke="var(--ink-muted)" unit=" ms" />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--bg-plate)', borderColor: 'var(--rule-hairline)', fontSize: 11 }} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Line type="monotone" dataKey="ldlt_solve_ms" name="Eigen SimplicialLDLT (ms)" stroke="#B83A2D" strokeWidth={2} />
-                    <Line type="monotone" dataKey="cg_solve_ms" name="OpenMP Jacobi-PCG (ms)" stroke="#1B4965" strokeWidth={2} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </InteractivePlotFrame>
-          )}
+          <StaticFigure
+            src="./assets/images/pub/vv_master_scorecard.png"
+            alt="CrucibleFEA master verification accuracy scorecard"
+            figureNumber="Figure 12.1b"
+            caption="Master verification error summary (log scale) across analytical, conservation, and modal benchmarks against 5% engineering tolerance."
+          />
         </div>
       </WideBand>
 
