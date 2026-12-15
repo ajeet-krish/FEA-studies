@@ -114,6 +114,7 @@ set(BENCHMARK_TARGETS
   FEA_BipodFlexure:src/main_bipod_flexure.cpp
   FEA_ActuatorHousing:src/main_actuator_housing.cpp
   FEA_CubeSatRadiator:src/main_cubesat_radiator.cpp
+  FEA_GridFin:src/main_grid_fin.cpp
   FEA_Scaling:src/main_scaling.cpp
 )
 

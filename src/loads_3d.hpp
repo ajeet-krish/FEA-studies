@@ -210,10 +210,10 @@ inline void apply_surface_traction(
     }
 }
 
-// Consistent volumetric body force f_b = integral(rho * N_i * accel * dV)
+// Consistent volumetric body force f_b = integral(rho * N_i * accel(pos) * dV)
 inline void apply_body_force(
     Mesh& m,
-    const std::array<double, 3>& accel)
+    const std::function<std::array<double, 3>(const Node&)>& accel_fn)
 {
     // T10 elements (4-point Hammer/Keast rule)
     const double alpha = (5.0 + 3.0 * std::sqrt(5.0)) / 20.0;
@@ -232,22 +232,32 @@ inline void apply_body_force(
         for (int i = 0; i < 10; ++i) elem_nodes[i] = m.nodes[elem[i]];
         double rho = m.material_for_element(e).rho;
 
-        std::array<double, 10> lump_w{};
+        std::array<std::array<double, 3>, 10> nodal_f{};
         for (int g = 0; g < 4; ++g) {
             auto J = elements::T10Element::jacobian(elem_nodes, gp[g][0], gp[g][1], gp[g][2]);
             double detJ = std::abs(elements::T10Element::det3(J));
             std::array<double, 10> N{};
             elements::T10Element::shape_funcs(gp[g][0], gp[g][1], gp[g][2], N);
+
+            Node pos{0.0, 0.0, 0.0};
             for (int i = 0; i < 10; ++i) {
-                lump_w[i] += N[i] * detJ * gw;
+                pos.x += N[i] * elem_nodes[i].x;
+                pos.y += N[i] * elem_nodes[i].y;
+                pos.z += N[i] * elem_nodes[i].z;
+            }
+            auto accel = accel_fn(pos);
+            double w = rho * detJ * gw;
+            for (int i = 0; i < 10; ++i) {
+                for (int d = 0; d < 3; ++d) {
+                    nodal_f[i][d] += N[i] * accel[d] * w;
+                }
             }
         }
 
         for (int i = 0; i < 10; ++i) {
             for (int d = 0; d < 3; ++d) {
-                double fval = rho * accel[d] * lump_w[i];
-                if (std::abs(fval) > 0.0) {
-                    m.neumann.push_back({ elem[i], d, fval });
+                if (std::abs(nodal_f[i][d]) > 0.0) {
+                    m.neumann.push_back({ elem[i], d, nodal_f[i][d] });
                 }
             }
         }
@@ -257,9 +267,16 @@ inline void apply_body_force(
     for (int e = 0; e < m.num_tets(); ++e) {
         const auto& elem = m.tet_elements[e];
         std::array<Node, 4> elem_nodes;
-        for (int i = 0; i < 4; ++i) elem_nodes[i] = m.nodes[elem[i]];
+        Node centroid{0.0, 0.0, 0.0};
+        for (int i = 0; i < 4; ++i) {
+            elem_nodes[i] = m.nodes[elem[i]];
+            centroid.x += 0.25 * elem_nodes[i].x;
+            centroid.y += 0.25 * elem_nodes[i].y;
+            centroid.z += 0.25 * elem_nodes[i].z;
+        }
         double vol = elements::T4Element::volume(elem_nodes);
-        double rho = m.mat.rho;
+        double rho = m.material_for_element(e).rho;
+        auto accel = accel_fn(centroid);
         for (int i = 0; i < 4; ++i) {
             for (int d = 0; d < 3; ++d) {
                 double fval = 0.25 * rho * vol * accel[d];
@@ -269,6 +286,14 @@ inline void apply_body_force(
             }
         }
     }
+}
+
+// Constant-acceleration volumetric body force overload
+inline void apply_body_force(
+    Mesh& m,
+    const std::array<double, 3>& accel)
+{
+    apply_body_force(m, [accel](const Node&) { return accel; });
 }
 
 }  // namespace loads_3d
