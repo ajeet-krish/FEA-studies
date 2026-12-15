@@ -7,7 +7,7 @@ import { CommandPalette } from './CommandPalette';
 
 const GROUPS: NavEntry['group'][] = [
   'Introduction',
-  '3D Aerospace Studies',
+  'Case Studies',
   'Nonlinear & Modal Mechanics',
   'Benchmarks & Verification',
 ];

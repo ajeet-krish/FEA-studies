@@ -2,7 +2,7 @@ export interface NavEntry {
   chapter: string;
   path: string;
   label: string;
-  group: 'Introduction' | '3D Aerospace Studies' | 'Nonlinear & Modal Mechanics' | 'Benchmarks & Verification';
+  group: 'Introduction' | 'Case Studies' | 'Nonlinear & Modal Mechanics' | 'Benchmarks & Verification';
   keywords: string;
   summary: string;
 }
@@ -19,24 +19,24 @@ export const NAV_ITEMS: NavEntry[] = [
   {
     chapter: '01',
     path: '/lug-bracket',
-    label: '3D Aerospace Clevis Lug Bracket',
-    group: '3D Aerospace Studies',
+    label: 'Aerospace Clevis Lug Bracket',
+    group: 'Case Studies',
     keywords: '7075-t6 bearing cosine pressure t10 gmsh opencascade fos',
     summary: 'Quadratic T10 tetrahedra under 15 kN cosine bearing pressure',
   },
   {
     chapter: '02',
     path: '/nozzle-thermoelastic',
-    label: '3D Rocket Chamber Thermoelasticity',
-    group: '3D Aerospace Studies',
+    label: 'Rocket Chamber Thermoelasticity',
+    group: 'Case Studies',
     keywords: 'inconel 718 nozzle thermal lame timoshenko goodier hoop stress',
     summary: 'Coupled 3D conduction and pressure vs Lame and Timoshenko-Goodier',
   },
   {
     chapter: '03',
     path: '/regen-chamber',
-    label: '3D Regen-Cooled Rocket Chamber Sector',
-    group: '3D Aerospace Studies',
+    label: 'Regen-Cooled Rocket Chamber Sector',
+    group: 'Case Studies',
     keywords: 'regen cucrzr inconel bimetallic cooling channels robin thermoelastic',
     summary: 'Bimetallic CuCrZr/Inconel 718 chamber sector with cryogenic coolant channels',
   },
@@ -44,7 +44,7 @@ export const NAV_ITEMS: NavEntry[] = [
     chapter: '04',
     path: '/bipod-flexure',
     label: 'Spacecraft Bipod Flexure Mount',
-    group: '3D Aerospace Studies',
+    group: 'Case Studies',
     keywords: 'star tracker titanium ti6al4v bipod flexure 3d modal launch thermal isolation',
     summary: 'Ti-6Al-4V optical payload mount: 15g launch, 3D modal, and thermal isolation',
   },
@@ -52,7 +52,7 @@ export const NAV_ITEMS: NavEntry[] = [
     chapter: '05',
     path: '/actuator-housing',
     label: 'Robotics Actuator Output Housing',
-    group: '3D Aerospace Studies',
+    group: 'Case Studies',
     keywords: 'humanoid quadruped 7075-t6 stator torque bearing ovalization thermo-mechanical',
     summary: '7075-T6 joint housing under 85 W stator heat, 4.5 kN radial load, and 120 Nm torque',
   },
@@ -60,7 +60,7 @@ export const NAV_ITEMS: NavEntry[] = [
     chapter: '06',
     path: '/cubesat-radiator',
     label: 'CubeSat Avionics Vacuum Radiator',
-    group: '3D Aerospace Studies',
+    group: 'Case Studies',
     keywords: 'cubesat smallsat bimetallic aluminum copper radiation stefan boltzmann vacuum',
     summary: 'Bimetallic Al/Cu cold-plate with nonlinear deep-space radiative cooling',
   },
