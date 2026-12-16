@@ -115,6 +115,7 @@ set(BENCHMARK_TARGETS
   FEA_ActuatorHousing:src/main_actuator_housing.cpp
   FEA_CubeSatRadiator:src/main_cubesat_radiator.cpp
   FEA_GridFin:src/main_grid_fin.cpp
+  FEA_GtWingFSI:src/main_gt_wing_fsi.cpp
   FEA_BrakeRotor:src/main_brake_rotor.cpp
   FEA_CompliantGripper:src/main_compliant_gripper.cpp
   FEA_RoverWheel:src/main_rover_wheel.cpp
