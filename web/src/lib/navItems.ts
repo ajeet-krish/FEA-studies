@@ -106,6 +106,14 @@ export const NAV_ITEMS: NavEntry[] = [
   },
   {
     chapter: '12',
+    path: '/gt-wing-fsi',
+    label: 'GT Swan-Neck Rear Wing (One-Way FSI)',
+    group: 'Case Studies',
+    keywords: 'motorsport rear wing swan neck fsi ak-vortex cfrp 6061-t6 tet10 gurney',
+    summary: '4-variant GT rear wing under coupled 200 km/h AK-Vortex CFD pressure loads',
+  },
+  {
+    chapter: '13',
     path: '/modal',
     label: 'Natural Vibration & Resonance',
     group: 'Nonlinear & Modal Mechanics',
@@ -113,7 +121,7 @@ export const NAV_ITEMS: NavEntry[] = [
     summary: 'Finding the natural frequencies where a part shakes like a tuning fork',
   },
   {
-    chapter: '13',
+    chapter: '14',
     path: '/nonlinear',
     label: 'Large Bending & Stiffening',
     group: 'Nonlinear & Modal Mechanics',
@@ -121,7 +129,7 @@ export const NAV_ITEMS: NavEntry[] = [
     summary: 'Why simple straight-line math fails when flexible parts bend dramatically',
   },
   {
-    chapter: '14',
+    chapter: '15',
     path: '/contact',
     label: 'Touching Parts & Contact',
     group: 'Nonlinear & Modal Mechanics',
@@ -129,7 +137,7 @@ export const NAV_ITEMS: NavEntry[] = [
     summary: 'Preventing virtual 3D parts from passing through each other under pressure',
   },
   {
-    chapter: '15',
+    chapter: '16',
     path: '/bending-adaptivity',
     label: 'Accuracy & Auto-Zooming Meshes',
     group: 'Benchmarks & Verification',
@@ -137,7 +145,7 @@ export const NAV_ITEMS: NavEntry[] = [
     summary: 'Comparing building-block accuracy and automatically refining around holes',
   },
   {
-    chapter: '16',
+    chapter: '17',
     path: '/thermal-suite',
     label: 'Heat Flow Accuracy Checks',
     group: 'Benchmarks & Verification',
@@ -145,7 +153,7 @@ export const NAV_ITEMS: NavEntry[] = [
     summary: 'Six textbook heat-transfer tests verifying conduction, cooling, and thermal bending',
   },
   {
-    chapter: '17',
+    chapter: '18',
     path: '/verification',
     label: 'Full Report Card, Speed & Math',
     group: 'Benchmarks & Verification',

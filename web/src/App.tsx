@@ -34,6 +34,9 @@ const RoverWheelPage = lazy(() =>
 const SuspensionUprightPage = lazy(() =>
   import('./pages/SuspensionUprightPage').then((m) => ({ default: m.SuspensionUprightPage }))
 );
+const GtWingFsiPage = lazy(() =>
+  import('./pages/GtWingFsiPage').then((m) => ({ default: m.GtWingFsiPage }))
+);
 const ModalPage = lazy(() => import('./pages/ModalPage').then((m) => ({ default: m.ModalPage })));
 const NonlinearPage = lazy(() => import('./pages/NonlinearPage').then((m) => ({ default: m.NonlinearPage })));
 const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
@@ -71,6 +74,7 @@ export const App: React.FC = () => {
             <Route path="/compliant-gripper" element={<CompliantGripperPage />} />
             <Route path="/rover-wheel" element={<RoverWheelPage />} />
             <Route path="/suspension-upright" element={<SuspensionUprightPage />} />
+            <Route path="/gt-wing-fsi" element={<GtWingFsiPage />} />
             <Route path="/modal" element={<ModalPage />} />
             <Route path="/nonlinear" element={<NonlinearPage />} />
             <Route path="/contact" element={<ContactPage />} />
