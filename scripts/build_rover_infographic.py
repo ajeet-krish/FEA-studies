@@ -63,9 +63,6 @@ CONFIG = {
         "card_border": "#D0D5DD",
         "hairline": "#CBD5E1",
         "column_hairline": "#E5E7EB",
-        "strip_fill": "#F8FAFC",
-        "strip_border": "#E5E7EB",
-        "strip_text": "#475467",
         "label": "#0F172A",
         "mode_subtitle": "#667085",
         "pill_fill": "#D85A28",
@@ -122,10 +119,6 @@ CONFIG = {
     "copy": {
         "title": "Mars Rover Titanium C-Spring Wheel",
         "subtitle": "2.5 kN rock-strike impact stress, rim flex, and 3D natural vibration modes",
-        "spec_strip": (
-            "Ti-6Al-4V Grade 5 (880 MPa yield)  |  320 mm OD, 12 cleats, 6 C-spring spokes  |  "
-            "2,500 N radial + 600 N lateral  |  25,485 nodes / 76,455 DOFs"
-        ),
         "captions": [
             (
                 "Figure 1. ",
@@ -146,27 +139,21 @@ CONFIG = {
         "rock_label": "Live 3D Von Mises Stress (2.5 kN Rock Impact)",
     },
     "layout": {
-        "title_y": 22,
+        "title_y": 26,
         "title_size": 40,
-        "subtitle_y": 73,
+        "subtitle_y": 77,
         "subtitle_size": 21,
-        "strip_y": 103,
-        "strip_h": 25,
-        "strip_text_size": 16,
-        "strip_min_size": 10.0,
-        "strip_pad_x": 12,
-        "strip_radius": 4,
-        "rule_y": 139,
+        "rule_y": 116,
         "rule_width": 1.0,
         "caption_size": 21,
-        "fig1_caption_y": 146,
-        "fig1_top": 175,
+        "fig1_caption_y": 123,
+        "fig1_top": 152,
         "fig1_height": 532,
-        "fig2_caption_y": 720,
-        "fig2_top": 749,
+        "fig2_caption_y": 706,
+        "fig2_top": 735,
         "fig2_height": 380,
-        "fig3_caption_y": 1142,
-        "fig3_top": 1171,
+        "fig3_caption_y": 1137,
+        "fig3_top": 1166,
         "fig3_height": 570,
         "card_radius": 5,
         "card_border": 1.5,
@@ -816,7 +803,6 @@ def compute_layout(config: Dict) -> Dict[str, object]:
         "content_x": m,
         "content_w": cw,
         "rule_y": int(L["rule_y"]),
-        "strip_rect": (m, int(L["strip_y"]), cw, int(L["strip_h"])),
         "fig1_card": (m, int(L["fig1_top"]), cw, int(L["fig1_height"])),
         "fig2_card": (m, int(L["fig2_top"]), cw, int(L["fig2_height"])),
         "fig3_card": (m, int(L["fig3_top"]), cw, int(L["fig3_height"])),
@@ -1097,41 +1083,6 @@ def render_poster(
     if width_1x(copy["subtitle"], f_subtitle) > cw:
         problems.append("Subtitle is wider than the {} px content width".format(cw))
 
-    strip_x, strip_y, strip_w, strip_h = lay["strip_rect"]
-    strip_size = float(L["strip_text_size"])
-    strip_font = load_font("sans_regular", strip_size)
-    max_strip_text = strip_w - 2.0 * float(L["strip_pad_x"])
-    while width_1x(
-        copy["spec_strip"], strip_font
-    ) > max_strip_text and strip_size > float(L["strip_min_size"]):
-        strip_size -= 0.25
-        strip_font = load_font("sans_regular", strip_size)
-    strip_text_w = width_1x(copy["spec_strip"], strip_font)
-    if strip_text_w > max_strip_text + 0.01:
-        problems.append(
-            "Spec strip text is wider than available space ({:.1f} > {:.1f} px)".format(
-                strip_text_w, max_strip_text
-            )
-        )
-    notes.append(
-        "spec strip font size {:.2f} px (text {:.1f} px of {:.1f} px)".format(
-            strip_size, strip_text_w, max_strip_text
-        )
-    )
-    draw.rounded_rectangle(
-        (r2(strip_x), r2(strip_y), r2(strip_x + strip_w), r2(strip_y + strip_h)),
-        radius=r2(float(L["strip_radius"])),
-        fill=colors["strip_fill"],
-        outline=colors["strip_border"],
-        width=stroke(1.0),
-    )
-    draw.text(
-        (r2(strip_x + float(L["strip_pad_x"])), r2(strip_y + strip_h / 2.0)),
-        copy["spec_strip"],
-        font=strip_font,
-        fill=colors["strip_text"],
-        anchor="lm",
-    )
     draw.line(
         (r2(m), r2(L["rule_y"]), r2(m + cw), r2(L["rule_y"])),
         fill=colors["hairline"],
