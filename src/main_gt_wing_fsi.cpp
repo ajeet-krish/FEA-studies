@@ -19,7 +19,7 @@ struct MappedFaceLoad {
     double cx, cy, cz, p_pa;
 };
 
-static std::vector<MappedFaceLoad> load_fsi_csv(const std::string& path) {
+static std::vector<MappedFaceLoad> load_fsi_csv(const std::string& path, double load_factor) {
     std::vector<MappedFaceLoad> out;
     std::ifstream in(path);
     if (!in) {
@@ -36,27 +36,41 @@ static std::vector<MappedFaceLoad> load_fsi_csv(const std::string& path) {
             vals.push_back(std::stod(tok));
         }
         if (vals.size() >= 10) {
-            out.push_back({vals[7], vals[8], vals[9], vals[6]});
+            out.push_back({vals[7], vals[8], vals[9], vals[6] * load_factor});
         }
     }
     return out;
 }
 
+struct BondlineStats {
+    int faces = 0;
+    double area_m2 = 0.0;
+    double mean_peel_mpa = 0.0;
+    double peak_tensile_peel_mpa = 0.0;
+    double peak_compressive_peel_mpa = 0.0;
+    double mean_shear_mpa = 0.0;
+    double peak_shear_mpa = 0.0;
+};
+
 int main(int argc, char* argv[]) {
     if (argc < 4) {
-        std::cerr << "Usage: FEA_GtWingFSI <msh_path> <fsi_loads_csv> <out_prefix> [pylon_y_m]\n";
+        std::cerr << "Usage: FEA_GtWingFSI <msh_path> <fsi_loads_csv> <out_prefix> [pylon_y_m] [load_factor]\n";
         return 1;
     }
     std::string msh_path = argv[1];
     std::string csv_path = argv[2];
     std::string out_prefix = argv[3];
     double pylon_y = (argc >= 5) ? std::stod(argv[4]) : 0.340;
+    double load_factor = (argc >= 6) ? std::stod(argv[5]) : 1.0;
 
     std::cout << "=== CrucibleFEA: GT Swan-Neck Rear Wing One-Way FSI ===" << std::endl;
+    std::cout << "Load factor: " << load_factor << " (gravity remains 1g)" << std::endl;
     Mesh m_base = gmsh_io::load_msh(msh_path);
 
+    // Rev B materials: quasi-isotropic solid CFRP and 7075-T6 aluminum
     const Material mat_cfrp{70.0e9, 0.30, 1550.0, 0.01, 0.0, 0.0, 0.0};
-    const Material mat_al{69.0e9, 0.33, 2700.0, 0.01, 0.0, 0.0, 0.0};
+    const Material mat_al{71.7e9, 0.33, 2810.0, 0.01, 0.0, 0.0, 0.0};
+    const double sigma_yield_al_pa = 503.0e6;
     m_base.mat = mat_cfrp;
     m_base.materials = {mat_cfrp, mat_al};
     m_base.element_material_ids.assign(m_base.num_tet10s(), 0);
@@ -64,7 +78,7 @@ int main(int argc, char* argv[]) {
     std::cout << "Loaded Gmsh T10 mesh: " << m_base.num_nodes() << " nodes, "
               << m_base.num_tet10s() << " T10 elements, " << m_base.num_dofs() << " DOFs\n";
 
-    // Compute exact half-span & full-wing mass from Tet10 volumes
+    // Compute exact half-span and full-wing mass from Tet10 volumes
     double half_mass_cfrp = 0.0;
     double half_mass_al = 0.0;
     std::vector<Node> elem_centroids(m_base.num_tet10s());
@@ -90,9 +104,10 @@ int main(int argc, char* argv[]) {
         double cx = p3.x - p0.x, cy = p3.y - p0.y, cz = p3.z - p0.z;
         double vol = std::abs(ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6.0;
 
-        bool is_al = (std::abs(c.y - pylon_y) <= 0.030) &&
+        double y_rel = std::abs(std::abs(c.y) - pylon_y);
+        bool is_al = (y_rel <= 0.030) &&
                      ((c.z < 0.218) || (c.x < 0.002) ||
-                      (c.x >= 0.002 && c.x <= 0.160 && c.z > 0.258 && std::abs(c.y - pylon_y) <= 0.018));
+                      (c.x >= 0.002 && c.x <= 0.160 && c.z > 0.258 && y_rel <= 0.018));
         if (is_al) {
             m_base.element_material_ids[e] = 1;
             half_mass_al += vol * mat_al.rho;
@@ -105,12 +120,14 @@ int main(int argc, char* argv[]) {
     double full_mass_kg = 2.0 * (half_mass_cfrp + half_mass_al);
 
     // Load mapped CFD pressures
-    auto mapped_loads = load_fsi_csv(csv_path);
+    auto mapped_loads = load_fsi_csv(csv_path, load_factor);
     std::cout << "Loaded " << mapped_loads.size() << " mapped FSI face pressures\n";
 
     // Extract exterior T6 faces oriented outward
     std::map<std::array<int, 3>, int> face_tet_count;
     std::map<std::array<int, 3>, int> face_owner_tet;
+    std::vector<std::array<int, 4>> face_adjacent_elems;
+    std::map<std::array<int, 3>, std::array<int, 2>> face_elem_pair;
     const int tet_face_corners[4][3] = {
         {0, 2, 1}, {0, 1, 3}, {1, 2, 3}, {2, 0, 3}
     };
@@ -123,13 +140,22 @@ int main(int argc, char* argv[]) {
                 elem[tet_face_corners[f][2]]
             };
             std::sort(key.begin(), key.end());
+            int cnt = face_tet_count[key];
+            if (cnt == 0) {
+                face_owner_tet[key] = e;
+                face_elem_pair[key] = {e, -1};
+            } else if (cnt == 1) {
+                face_elem_pair[key][1] = e;
+            }
             face_tet_count[key] += 1;
-            face_owner_tet[key] = e;
         }
     }
 
     Mesh m_struct = m_base;
     int wetted_count = 0;
+    double aero_fx_half = 0.0, aero_fy_half = 0.0, aero_fz_half = 0.0;
+    double qgu[6], qgv[6], qgw[6];
+    loads_3d::TriGauss6::points(qgu, qgv, qgw);
     for (auto face : m_base.surface_sets.at("boundary_faces")) {
         if (face.size() < 6) continue;
         std::array<int, 3> key = {face[0], face[1], face[2]};
@@ -172,11 +198,25 @@ int main(int argc, char* argv[]) {
             }
         }
         loads_3d::apply_surface_pressure(m_struct, {face}, p_pa, true);
+        double face_area = 0.0;
+        for (int g = 0; g < loads_3d::TriGauss6::NGP; ++g) {
+            Node gpos;
+            std::array<double, 3> gn;
+            double gj = 0.0;
+            std::vector<double> gN;
+            loads_3d::eval_face_geometry(m_base, face, qgu[g], qgv[g], gN, gpos, gn, gj);
+            face_area += gj * qgw[g];
+        }
+        aero_fx_half += -p_pa * n_hat[0] * face_area;
+        aero_fy_half += -p_pa * n_hat[1] * face_area;
+        aero_fz_half += -p_pa * n_hat[2] * face_area;
         wetted_count++;
     }
     std::cout << "Applied mapped CFD pressure to " << wetted_count << " wetted T6 faces\n";
+    std::cout << "Mapped half-span aero force: Fx=" << aero_fx_half
+              << " N, Fy=" << aero_fy_half << " N, Fz=" << aero_fz_half << " N\n";
 
-    // Gravity (-9.81 m/s^2 in -Z)
+    // Gravity (-9.81 m/s^2 in -Z), held at 1g for all load cases
     loads_3d::apply_body_force(m_struct, [](const Node&) -> std::array<double, 3> {
         return {0.0, 0.0, -9.81};
     });
@@ -206,10 +246,11 @@ int main(int argc, char* argv[]) {
     cfg.verbose = true;
     auto sres = fea::solve(m_struct, cfg);
 
-    // Post-process deflections, wingtip twist, and material-separated stresses
+    // Post-process deflections, twists, and material-separated stresses
     double tip_uz_min = 1e9, tip_uz_max = -1e9, tip_abs_uz = 0.0;
     double mid_abs_uz = 0.0, mid_uz_signed = 0.0;
     double tip_le_x = 1e9, tip_te_x = -1e9, tip_le_uz = 0.0, tip_te_uz = 0.0;
+    double mid_le_x = 1e9, mid_te_x = -1e9, mid_le_uz = 0.0, mid_te_uz = 0.0;
 
     for (int i = 0; i < m_struct.num_nodes(); ++i) {
         const auto& nd = m_struct.nodes[i];
@@ -221,7 +262,7 @@ int main(int argc, char* argv[]) {
             tip_uz_min = std::min(tip_uz_min, uz);
             tip_uz_max = std::max(tip_uz_max, uz);
         }
-        if (nd.y > 0.685 && nd.z > 0.20 && nd.z < 0.28) {
+        if (nd.y > 0.685 && nd.z > 0.20 && nd.z < 0.32) {
             if (nd.x < tip_le_x) { tip_le_x = nd.x; tip_le_uz = uz; }
             if (nd.x > tip_te_x) { tip_te_x = nd.x; tip_te_uz = uz; }
         }
@@ -230,23 +271,56 @@ int main(int argc, char* argv[]) {
                 mid_abs_uz = std::abs(uz);
                 mid_uz_signed = uz;
             }
+            if (nd.z > 0.20 && nd.z < 0.32) {
+                if (nd.x < mid_le_x) { mid_le_x = nd.x; mid_le_uz = uz; }
+                if (nd.x > mid_te_x) { mid_te_x = nd.x; mid_te_uz = uz; }
+            }
         }
     }
     double tip_twist_deg = 0.0;
     if (tip_te_x - tip_le_x > 0.05) {
         tip_twist_deg = std::atan2(tip_te_uz - tip_le_uz, tip_te_x - tip_le_x) * 180.0 / M_PI;
     }
+    double mid_twist_deg = 0.0;
+    if (mid_te_x - mid_le_x > 0.05) {
+        mid_twist_deg = std::atan2(mid_te_uz - mid_le_uz, mid_te_x - mid_le_x) * 180.0 / M_PI;
+    }
 
     double al_max_vm = 0.0, al_nom_vm = 0.0;
     double cfrp_max_vm = 0.0, cfrp_nom_vm = 0.0;
+    double root_fillet_max_vm = 0.0;
+    double pocket_corner_max_vm = 0.0;
+    Node root_fillet_peak_loc{0.0, 0.0, 0.0};
+    Node pocket_corner_peak_loc{0.0, 0.0, 0.0};
+    Node al_global_peak_loc{0.0, 0.0, 0.0};
     for (int e = 0; e < m_struct.num_tet10s(); ++e) {
         double vm = sres.stresses[e].von_mises;
         const Node& c = elem_centroids[e];
         if (elem_is_al[e]) {
-            al_max_vm = std::max(al_max_vm, vm);
+            if (vm > al_max_vm) {
+                al_max_vm = vm;
+                al_global_peak_loc = c;
+            }
             // Exclude 3 mm around Z=0 fixed base and Z=0.014 foot-pylon bonded seam
             if (c.z > 0.017 && c.z < 0.245) {
                 al_nom_vm = std::max(al_nom_vm, vm);
+            }
+            // R2.0 root fillet blend just above footplate top at Z = 14 mm
+            if (c.z >= 0.014 && c.z <= 0.018) {
+                if (vm > root_fillet_max_vm) {
+                    root_fillet_max_vm = vm;
+                    root_fillet_peak_loc = c;
+                }
+            }
+            // Pocket corner zones in upright blade (XZ pockets, blade near pylon centerplane)
+            double y_rel = std::abs(std::abs(c.y) - pylon_y);
+            bool in_pocket1 = (c.x >= -0.125 && c.x <= -0.025 && c.z >= 0.042 && c.z <= 0.130);
+            bool in_pocket2 = (c.x >= -0.095 && c.x <= -0.025 && c.z >= 0.138 && c.z <= 0.198);
+            if (y_rel <= 0.014 && (in_pocket1 || in_pocket2)) {
+                if (vm > pocket_corner_max_vm) {
+                    pocket_corner_max_vm = vm;
+                    pocket_corner_peak_loc = c;
+                }
             }
         } else {
             cfrp_max_vm = std::max(cfrp_max_vm, vm);
@@ -256,11 +330,78 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // Bondline traction extraction: internal faces between aluminum and CFRP
+    BondlineStats bond;
+    double bond_peel_weighted = 0.0, bond_shear_weighted = 0.0;
+    for (const auto& kv : face_elem_pair) {
+        const auto& pair = kv.second;
+        if (pair[0] < 0 || pair[1] < 0) continue;
+        int ea = pair[0], eb = pair[1];
+        bool mat_a = elem_is_al[ea], mat_b = elem_is_al[eb];
+        if (mat_a == mat_b) continue;
+        int e_al = mat_a ? ea : eb;
+        const Node& cal = elem_centroids[e_al];
+        if (!(cal.x >= 0.040 && cal.x <= 0.150 && cal.z >= 0.235 && cal.z <= 0.300 &&
+              std::abs(std::abs(cal.y) - pylon_y) <= 0.022)) {
+            continue;
+        }
+        const auto& elem = m_base.tet10_elements[e_al];
+        // Recover face node ids from key (corner nodes sorted)
+        int n0 = kv.first[0], n1 = kv.first[1], n2 = kv.first[2];
+        const Node& p0 = m_base.nodes[n0];
+        const Node& p1 = m_base.nodes[n1];
+        const Node& p2 = m_base.nodes[n2];
+        double ux = p1.x - p0.x, uy = p1.y - p0.y, uz = p1.z - p0.z;
+        double vx = p2.x - p0.x, vy = p2.y - p0.y, vz = p2.z - p0.z;
+        double nx = uy * vz - uz * vy;
+        double ny = uz * vx - ux * vz;
+        double nz = ux * vy - uy * vx;
+        double norm = std::sqrt(nx * nx + ny * ny + nz * nz);
+        if (norm < 1e-16) continue;
+        nx /= norm; ny /= norm; nz /= norm;
+        double area = 0.5 * norm;
+        double fx = (p0.x + p1.x + p2.x) / 3.0;
+        double fy = (p0.y + p1.y + p2.y) / 3.0;
+        double fz = (p0.z + p1.z + p2.z) / 3.0;
+        // Orient normal outward from aluminum element
+        if ((fx - cal.x) * nx + (fy - cal.y) * ny + (fz - cal.z) * nz < 0.0) {
+            nx = -nx; ny = -ny; nz = -nz;
+        }
+        const auto& s = sres.stresses[e_al];
+        double tx = s.sigma_xx * nx + s.sigma_xy * ny + s.sigma_xz * nz;
+        double ty = s.sigma_xy * nx + s.sigma_yy * ny + s.sigma_yz * nz;
+        double tz = s.sigma_xz * nx + s.sigma_yz * ny + s.sigma_zz * nz;
+        double peel = tx * nx + ty * ny + tz * nz;
+        double t2 = tx * tx + ty * ty + tz * tz;
+        double shear = std::sqrt(std::max(0.0, t2 - peel * peel));
+        bond.faces++;
+        bond.area_m2 += area;
+        bond_peel_weighted += peel * area;
+        bond_shear_weighted += shear * area;
+        bond.peak_tensile_peel_mpa = std::max(bond.peak_tensile_peel_mpa, peel / 1e6);
+        bond.peak_compressive_peel_mpa = std::min(bond.peak_compressive_peel_mpa, peel / 1e6);
+        bond.peak_shear_mpa = std::max(bond.peak_shear_mpa, shear / 1e6);
+    }
+    if (bond.area_m2 > 0.0) {
+        bond.mean_peel_mpa = bond_peel_weighted / bond.area_m2 / 1e6;
+        bond.mean_shear_mpa = bond_shear_weighted / bond.area_m2 / 1e6;
+    }
+
+    // Clevis shear-bolt bearing stress: per upright, 2 bolts, equal shear sharing
+    double bolt_force_N = 0.5 * std::sqrt(aero_fx_half * aero_fx_half +
+                                          aero_fy_half * aero_fy_half +
+                                          aero_fz_half * aero_fz_half);
+    double bolt_d_m = 0.008;
+    double tongue_t_m = 0.012;
+    double cheek_t_m = 0.01075;
+    double bearing_tongue_mpa = bolt_force_N / (bolt_d_m * tongue_t_m) / 1e6;
+    double bearing_cheek_mpa = (0.5 * bolt_force_N) / (bolt_d_m * cheek_t_m) / 1e6;
+
     double al_nom_mpa = al_nom_vm / 1e6;
     double al_max_mpa = al_max_vm / 1e6;
     double cfrp_max_mpa = cfrp_max_vm / 1e6;
-    double sf_al_nom = 276.0 / std::max(1e-6, al_nom_mpa);
-    double sf_al_global = 276.0 / std::max(1e-6, al_max_mpa);
+    double sf_al_nom = sigma_yield_al_pa / 1e6 / std::max(1e-6, al_nom_mpa);
+    double sf_al_global = sigma_yield_al_pa / 1e6 / std::max(1e-6, al_max_mpa);
     double tip_mm = tip_abs_uz * 1e3;
     double mid_mm = mid_abs_uz * 1e3;
     bool fsi_valid = (tip_mm < 14.0) && (std::abs(tip_twist_deg) < 0.5);
@@ -269,6 +410,22 @@ int main(int argc, char* argv[]) {
     std::filesystem::create_directories(out_p.parent_path());
     vtk_export::write_vtu(out_prefix + ".vtu", m_struct, sres.displacement, sres.stresses);
 
+    // Detailed element stress table for offline post-processing
+    {
+        std::ofstream ef(out_prefix + "_elements.csv");
+        ef << "elem,x,y,z,material,sigma_xx,sigma_yy,sigma_zz,sigma_xy,sigma_yz,sigma_xz,von_mises\n";
+        ef << std::setprecision(6);
+        for (int e = 0; e < m_struct.num_tet10s(); ++e) {
+            const auto& s = sres.stresses[e];
+            const Node& c = elem_centroids[e];
+            ef << e << "," << c.x << "," << c.y << "," << c.z << ","
+               << (elem_is_al[e] ? "al" : "cfrp") << ","
+               << s.sigma_xx << "," << s.sigma_yy << "," << s.sigma_zz << ","
+               << s.sigma_xy << "," << s.sigma_yz << "," << s.sigma_xz << ","
+               << s.von_mises << "\n";
+        }
+    }
+
     std::ofstream jf(out_prefix + "_summary.json");
     jf << std::setprecision(6)
        << "{\n"
@@ -276,6 +433,10 @@ int main(int argc, char* argv[]) {
        << "  \"nodes\": " << m_struct.num_nodes() << ",\n"
        << "  \"tet10_elements\": " << m_struct.num_tet10s() << ",\n"
        << "  \"dofs\": " << m_struct.num_dofs() << ",\n"
+       << "  \"load_factor\": " << load_factor << ",\n"
+       << "  \"pylon_y_m\": " << pylon_y << ",\n"
+       << "  \"material_al\": \"7075-T6 E=71.7GPa nu=0.33 rho=2810 yield=503MPa\",\n"
+       << "  \"material_cfrp\": \"quasi-isotropic E=70GPa nu=0.30 rho=1550\",\n"
        << "  \"full_mass_kg\": " << full_mass_kg << ",\n"
        << "  \"half_mass_cfrp_kg\": " << half_mass_cfrp << ",\n"
        << "  \"half_mass_al_kg\": " << half_mass_al << ",\n"
@@ -283,18 +444,45 @@ int main(int argc, char* argv[]) {
        << "  \"midspan_deflection_mm\": " << mid_mm << ",\n"
        << "  \"midspan_uz_signed_mm\": " << mid_uz_signed * 1e3 << ",\n"
        << "  \"tip_twist_deg\": " << tip_twist_deg << ",\n"
+       << "  \"midspan_twist_deg\": " << mid_twist_deg << ",\n"
        << "  \"al_max_von_mises_mpa\": " << al_max_mpa << ",\n"
        << "  \"al_nominal_von_mises_mpa\": " << al_nom_mpa << ",\n"
        << "  \"cfrp_max_von_mises_mpa\": " << cfrp_max_mpa << ",\n"
        << "  \"safety_factor_al_nominal\": " << sf_al_nom << ",\n"
        << "  \"safety_factor_al_global\": " << sf_al_global << ",\n"
+       << "  \"root_fillet_peak_von_mises_mpa\": " << root_fillet_max_vm / 1e6 << ",\n"
+       << "  \"root_fillet_peak_loc_m\": [" << root_fillet_peak_loc.x << ", "
+       << root_fillet_peak_loc.y << ", " << root_fillet_peak_loc.z << "],\n"
+       << "  \"pocket_corner_peak_von_mises_mpa\": " << pocket_corner_max_vm / 1e6 << ",\n"
+       << "  \"pocket_corner_peak_loc_m\": [" << pocket_corner_peak_loc.x << ", "
+       << pocket_corner_peak_loc.y << ", " << pocket_corner_peak_loc.z << "],\n"
+       << "  \"al_global_peak_loc_m\": [" << al_global_peak_loc.x << ", "
+       << al_global_peak_loc.y << ", " << al_global_peak_loc.z << "],\n"
+       << "  \"mapped_half_aero_fx_N\": " << aero_fx_half << ",\n"
+       << "  \"mapped_half_aero_fy_N\": " << aero_fy_half << ",\n"
+       << "  \"mapped_half_aero_fz_N\": " << aero_fz_half << ",\n"
+       << "  \"clevis_bolt_shear_force_N\": " << bolt_force_N << ",\n"
+       << "  \"clevis_bolt_bearing_tongue_mpa\": " << bearing_tongue_mpa << ",\n"
+       << "  \"clevis_bolt_bearing_cheek_mpa\": " << bearing_cheek_mpa << ",\n"
+       << "  \"bondline_faces\": " << bond.faces << ",\n"
+       << "  \"bondline_area_m2\": " << bond.area_m2 << ",\n"
+       << "  \"bondline_mean_peel_mpa\": " << bond.mean_peel_mpa << ",\n"
+       << "  \"bondline_peak_tensile_peel_mpa\": " << bond.peak_tensile_peel_mpa << ",\n"
+       << "  \"bondline_peak_compressive_peel_mpa\": " << bond.peak_compressive_peel_mpa << ",\n"
+       << "  \"bondline_mean_shear_mpa\": " << bond.mean_shear_mpa << ",\n"
+       << "  \"bondline_peak_shear_mpa\": " << bond.peak_shear_mpa << ",\n"
+       << "  \"bondline_allowable_shear_mpa\": 20.0,\n"
+       << "  \"bondline_allowable_peel_mpa\": 15.0,\n"
        << "  \"one_way_fsi_valid\": " << (fsi_valid ? "true" : "false") << ",\n"
        << "  \"solve_time_ms\": " << sres.solve_time_ms << "\n"
        << "}\n";
 
     std::cout << "Summary: mass=" << full_mass_kg << " kg, tip=" << tip_mm << " mm, mid="
-              << mid_mm << " mm, twist=" << tip_twist_deg << " deg, Al_nom="
-              << al_nom_mpa << " MPa (SF=" << sf_al_nom << "), FSI_valid="
-              << (fsi_valid ? "true" : "false") << "\n";
+              << mid_mm << " mm, tip_twist=" << tip_twist_deg << " deg, mid_twist="
+              << mid_twist_deg << " deg, Al_max=" << al_max_mpa << " MPa, root_fillet="
+              << root_fillet_max_vm / 1e6 << " MPa, pocket=" << pocket_corner_max_vm / 1e6
+              << " MPa, bond_peel_mean=" << bond.mean_peel_mpa << " MPa, bond_shear_peak="
+              << bond.peak_shear_mpa << " MPa, bearing_tongue=" << bearing_tongue_mpa
+              << " MPa, FSI_valid=" << (fsi_valid ? "true" : "false") << "\n";
     return 0;
 }
