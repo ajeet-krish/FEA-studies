@@ -466,6 +466,7 @@ Mesh load_msh(const std::string& filepath) {
                             conn[0], conn[1], conn[2], conn[3], conn[4],
                             conn[5], conn[6], conn[7], conn[8], conn[9]
                         });
+                        m.element_entity_tags.push_back(etag);
                         for (const auto& gname : group_names) {
                             m.volume_sets[gname].push_back(idx);
                         }

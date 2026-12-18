@@ -315,6 +315,15 @@ inline CSRMatrix assemble_mass(
         }
     }
 
+    // Lumped point masses added to the translational diagonal DOFs
+    for (const auto& pm : m.point_masses) {
+        if (pm.node < 0 || pm.node >= m.num_nodes() || pm.mass == 0.0) continue;
+        for (int d = 0; d < m.effective_dim(); ++d) {
+            int dof = m.dof_index(pm.node, d);
+            M_coo.add(dof, dof, pm.mass);
+        }
+    }
+
     return M_coo.to_csr();
 }
 

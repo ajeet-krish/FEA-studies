@@ -121,6 +121,7 @@ set(BENCHMARK_TARGETS
   FEA_RoverWheel:src/main_rover_wheel.cpp
   FEA_SuspensionUpright:src/main_suspension_upright.cpp
   FEA_Scaling:src/main_scaling.cpp
+  FEA_ColdPlate:src/main_coldplate.cpp
   FEA_QDDThermal:src/main_qdd_thermal.cpp
   FEA_QDDHousing:src/main_qdd_housing.cpp
   FEA_QDDCarrier:src/main_qdd_carrier.cpp

@@ -167,6 +167,57 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
         }
     }
 
+    // Penalty tie / contact springs
+    for (const auto& sp : m.springs) {
+        if (sp.node_a < 0 || sp.node_a >= m.num_nodes() ||
+            sp.node_b < 0 || sp.node_b >= m.num_nodes() || sp.k == 0.0) {
+            continue;
+        }
+        if (sp.comp < 0) {
+            for (int d = 0; d < m.effective_dim(); ++d) {
+                int da = m.dof_index(sp.node_a, d);
+                int db = m.dof_index(sp.node_b, d);
+                K.add(da, da, sp.k);
+                K.add(db, db, sp.k);
+                K.add(da, db, -sp.k);
+                K.add(db, da, -sp.k);
+            }
+        } else {
+            int da = m.dof_index(sp.node_a, sp.comp);
+            int db = m.dof_index(sp.node_b, sp.comp);
+            K.add(da, da, sp.k);
+            K.add(db, db, sp.k);
+            K.add(da, db, -sp.k);
+            K.add(db, da, -sp.k);
+        }
+    }
+
+    // Multi-node tie constraints: 0.5 k (u_s - sum_i w_i u_mi)^2
+    for (const auto& tc : m.tie_constraints) {
+        if (tc.slave_node < 0 || tc.slave_node >= m.num_nodes() || tc.k == 0.0) continue;
+        int c0 = 0, c1 = m.effective_dim();
+        if (tc.comp >= 0) { c0 = tc.comp; c1 = tc.comp + 1; }
+        for (int comp = c0; comp < c1; ++comp) {
+            int ds = m.dof_index(tc.slave_node, comp);
+            K.add(ds, ds, tc.k);
+            for (size_t i = 0; i < tc.master_nodes.size(); ++i) {
+                int mi = tc.master_nodes[i];
+                if (mi < 0 || mi >= m.num_nodes()) continue;
+                double wi = tc.weights[i];
+                int dm = m.dof_index(mi, comp);
+                K.add(ds, dm, -tc.k * wi);
+                K.add(dm, ds, -tc.k * wi);
+                for (size_t j = 0; j < tc.master_nodes.size(); ++j) {
+                    int mj = tc.master_nodes[j];
+                    if (mj < 0 || mj >= m.num_nodes()) continue;
+                    double wj = tc.weights[j];
+                    int dmj = m.dof_index(mj, comp);
+                    K.add(dm, dmj, tc.k * wi * wj);
+                }
+            }
+        }
+    }
+
     return K;
 }
 

@@ -184,6 +184,26 @@ struct NeumannBC {
 // ------------------------------------------------------------------
 // Mesh structure (holds all data for the finite element model)
 // ------------------------------------------------------------------
+struct TieSpring {
+    int node_a = -1;
+    int node_b = -1;
+    int comp = -1;   // 0=x, 1=y, 2=z, -1 = all translational components
+    double k = 0.0;  // penalty stiffness (N/m)
+};
+
+struct PointMass {
+    int node = -1;
+    double mass = 0.0; // kg
+};
+
+struct TieConstraint {
+    int slave_node = -1;
+    std::vector<int> master_nodes;
+    std::vector<double> weights;
+    int comp = -1;   // -1 = all translational components, else 0/1/2
+    double k = 0.0;  // penalty stiffness (N/m)
+};
+
 struct Mesh {
     std::vector<Node> nodes;
     std::vector<std::array<int, 4>> quad_elements;    // Q4 connectivity (CCW)
@@ -206,6 +226,10 @@ struct Mesh {
     std::unordered_map<std::string, std::vector<int>> node_sets;
     std::unordered_map<std::string, std::vector<std::vector<int>>> surface_sets;
     std::unordered_map<std::string, std::vector<int>> volume_sets;
+    std::vector<TieSpring> springs;
+    std::vector<TieConstraint> tie_constraints;
+    std::vector<PointMass> point_masses;
+    std::vector<int> element_entity_tags;  // T10 element source entity tag
 
     int num_nodes() const { return static_cast<int>(nodes.size()); }
     int num_quads() const { return static_cast<int>(quad_elements.size()); }

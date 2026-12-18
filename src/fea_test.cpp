@@ -2317,6 +2317,60 @@ TEST(Modal3D, T10CantileverFirstMode) {
     EXPECT_LT(sym_diff, 0.01);
 }
 
+TEST(Modal3D, PointMassLowersFrequency) {
+    const double L = 1.0, b = 0.1, h = 0.1;
+    Mesh m = build_structured_t10_box(L, b, h, 8, 2, 2);
+    m.mat = Material::steel();
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+            m.dirichlet.push_back({i, 2, 0.0});
+        }
+    }
+    auto K = fea::assemble(m, IntegrationType::FULL).to_csr();
+    auto base = dynamics::modal_analysis(m, K, 2, 80, 1e-8);
+    int tip_node = -1;
+    double best_x = -1.0;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (m.nodes[i].x > best_x) { best_x = m.nodes[i].x; tip_node = i; }
+    }
+    ASSERT_GE(tip_node, 0);
+    Mesh m2 = m;
+    m2.point_masses.push_back({tip_node, 20.0});
+    auto K2 = fea::assemble(m2, IntegrationType::FULL).to_csr();
+    auto loaded = dynamics::modal_analysis(m2, K2, 2, 80, 1e-8);
+    EXPECT_LT(loaded.frequencies_hz[0], 0.98 * base.frequencies_hz[0]);
+}
+
+TEST(Modal3D, TieSpringStiffensStructure) {
+    const double L = 0.5, b = 0.1, h = 0.1;
+    Mesh m = build_structured_t10_box(L, b, h, 4, 1, 1);
+    m.mat = Material::steel();
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+            m.dirichlet.push_back({i, 2, 0.0});
+        }
+    }
+    auto K = fea::assemble(m, IntegrationType::FULL).to_csr();
+    auto base = dynamics::modal_analysis(m, K, 2, 60, 1e-8);
+    int tip_node = -1;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (m.nodes[i].x > L - 1e-9) { tip_node = i; break; }
+    }
+    ASSERT_GE(tip_node, 0);
+    Mesh m2 = m;
+    int anchor = static_cast<int>(m2.nodes.size());
+    m2.nodes.push_back(m2.nodes[tip_node]);
+    for (int d = 0; d < 3; ++d) m2.dirichlet.push_back({anchor, d, 0.0});
+    m2.springs.push_back({tip_node, anchor, 2, 1.0e7});
+    auto K2 = fea::assemble(m2, IntegrationType::FULL).to_csr();
+    auto stiff = dynamics::modal_analysis(m2, K2, 2, 80, 1e-8);
+    EXPECT_GT(stiff.frequencies_hz[0], base.frequencies_hz[0]);
+}
+
 TEST(Thermal3D, RadiationGrayBodyEquilibrium) {
     const double L = 0.2, W = 0.05, H = 0.05;
     Mesh m = build_structured_t10_box(L, W, H, 4, 1, 1);
