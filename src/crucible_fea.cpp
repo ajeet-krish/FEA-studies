@@ -290,6 +290,7 @@ Mesh load_msh(const std::string& filepath) {
 
     Mesh m;
     m.dim = 3;
+    std::vector<std::array<int, 3>> all_tris;
 
     // (dim, physicalTag) -> physicalName
     std::map<std::pair<int, int>, std::string> phys_names;
@@ -444,13 +445,16 @@ Mesh load_msh(const std::string& filepath) {
                         conn[k] = node_map.at(ntag);
                     }
 
-                    if (etype == 2 || etype == 9) {
+                    if (etype == 1) {
+                        for (const auto& gname : group_names) {
+                            m.node_sets[gname].push_back(conn[0]);
+                            m.node_sets[gname].push_back(conn[1]);
+                        }
+                    } else if (etype == 2 || etype == 9) {
+                        if (etype == 2) all_tris.push_back({conn[0], conn[1], conn[2]});
                         for (const auto& gname : group_names) {
                             m.surface_sets[gname].push_back(conn);
                             for (int nid : conn) m.node_sets[gname].push_back(nid);
-                            if (gname == "gear_solid" || gname == "solid_2d") {
-                                m.tri_elements.push_back({conn[0], conn[1], conn[2]});
-                            }
                         }
                     } else if (etype == 4) {
                         int idx = static_cast<int>(m.tet_elements.size());
@@ -493,7 +497,13 @@ Mesh load_msh(const std::string& filepath) {
         vec.erase(std::unique(vec.begin(), vec.end()), vec.end());
     }
 
-    if (!m.tet_elements.empty() || !m.tet10_elements.empty() || !m.hex_elements.empty()) {
+    const bool has_volume = !m.tet_elements.empty() || !m.tet10_elements.empty() ||
+                            !m.hex_elements.empty();
+    if (!has_volume && !all_tris.empty()) {
+        // A 2D triangular Gmsh mesh: triangles are bulk elements, not just faces.
+        m.tri_elements = all_tris;
+        m.dim = 2;
+    } else if (has_volume) {
         m.dim = 3;
     }
 

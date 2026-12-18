@@ -1,5 +1,6 @@
 #pragma once
 #include "fea_types.hpp"
+#include "json.hpp"
 #include <vector>
 #include <array>
 #include <cmath>
@@ -704,129 +705,163 @@ inline Mesh generate_lbracket(
 //           "plane": "stress" | "strain" }
 // ------------------------------------------------------------------
 inline Mesh load_json(const std::string& filepath) {
-    std::string content = json::read_file(filepath);
+    // Accepts both the mesh JSON written by postprocess::write_mesh_json
+    // (objects for nodes and quad_elements) and the legacy compact arrays.
+    json::Value root = json::Value::parse_file(filepath);
+    if (!root.is_object()) {
+        throw std::runtime_error("mesh::load_json: expected a JSON object in " + filepath);
+    }
+
     Mesh m;
-    size_t i = 0;
-
-    // Skip to "nodes" key
-    while (i < content.size()) {
-        json::skip_ws(content, i);
-        if (i < content.size() && content[i] == '"') {
-            size_t key_start = ++i;
-            while (i < content.size() && content[i] != '"') ++i;
-            std::string key = content.substr(key_start, i - key_start);
-            ++i;  // skip closing quote
-            json::skip_ws(content, i);
-            if (i < content.size() && content[i] == ':') ++i;
-
-            if (key == "nodes") {
-                // Parse array of [x, y] pairs
-                json::skip_ws(content, i);
-                if (i < content.size() && content[i] == '[') ++i;
-                while (i < content.size() && content[i] != ']') {
-                    json::skip_ws(content, i);
-                    if (content[i] == ',') { ++i; continue; }
-                    if (content[i] == '[') {
-                        ++i;
-                        double x = json::parse_number(content, i);
-                        json::skip_ws(content, i);
-                        if (content[i] == ',') ++i;
-                        double y = json::parse_number(content, i);
-                        json::skip_ws(content, i);
-                        if (content[i] == ']') ++i;
-                        m.nodes.push_back({x, y});
-                    }
-                }
-                if (i < content.size() && content[i] == ']') ++i;
-            } else if (key == "elements") {
-                // Parse array of [n0, n1, n2, n3] arrays
-                json::skip_ws(content, i);
-                if (i < content.size() && content[i] == '[') ++i;
-                while (i < content.size() && content[i] != ']') {
-                    json::skip_ws(content, i);
-                    if (content[i] == ',') { ++i; continue; }
-                    if (content[i] == '[') {
-                        ++i;
-                        std::array<int, 4> elem{};
-                        for (int k = 0; k < 4; ++k) {
-                            json::skip_ws(content, i);
-                            elem[k] = json::parse_int(content, i);
-                            json::skip_ws(content, i);
-                            if (k < 3 && content[i] == ',') ++i;
-                        }
-                        if (content[i] == ']') ++i;
-                        m.quad_elements.push_back(elem);
-                    }
-                }
-                if (i < content.size() && content[i] == ']') ++i;
-            } else if (key == "dirichlet") {
-                json::skip_ws(content, i);
-                if (i < content.size() && content[i] == '[') ++i;
-                while (i < content.size() && content[i] != ']') {
-                    json::skip_ws(content, i);
-                    if (content[i] == ',') { ++i; continue; }
-                    if (content[i] == '[') {
-                        ++i;
-                        DirichletBC bc;
-                        bc.node = json::parse_int(content, i);
-                        json::skip_ws(content, i); if (content[i] == ',') ++i;
-                        bc.dof = json::parse_int(content, i);
-                        json::skip_ws(content, i); if (content[i] == ',') ++i;
-                        bc.value = json::parse_number(content, i);
-                        json::skip_ws(content, i);
-                        if (content[i] == ']') ++i;
-                        m.dirichlet.push_back(bc);
-                    }
-                }
-                if (i < content.size() && content[i] == ']') ++i;
-            } else if (key == "neumann") {
-                json::skip_ws(content, i);
-                if (i < content.size() && content[i] == '[') ++i;
-                while (i < content.size() && content[i] != ']') {
-                    json::skip_ws(content, i);
-                    if (content[i] == ',') { ++i; continue; }
-                    if (content[i] == '[') {
-                        ++i;
-                        NeumannBC bc;
-                        bc.node = json::parse_int(content, i);
-                        json::skip_ws(content, i); if (content[i] == ',') ++i;
-                        bc.dof = json::parse_int(content, i);
-                        json::skip_ws(content, i); if (content[i] == ',') ++i;
-                        bc.value = json::parse_number(content, i);
-                        json::skip_ws(content, i);
-                        if (content[i] == ']') ++i;
-                        m.neumann.push_back(bc);
-                    }
-                }
-                if (i < content.size() && content[i] == ']') ++i;
-            } else if (key == "material") {
-                json::skip_ws(content, i);
-                if (i < content.size() && content[i] == '{') ++i;
-                while (i < content.size() && content[i] != '}') {
-                    json::skip_ws(content, i);
-                    if (content[i] == ',') { ++i; continue; }
-                    // Parse "key": value
-                    json::skip_ws(content, i);
-                    size_t mk_start = ++i;
-                    while (i < content.size() && content[i] != '"') ++i;
-                    std::string mk = content.substr(mk_start, i - mk_start);
-                    ++i;
-                    json::skip_ws(content, i); if (content[i] == ':') ++i;
-                    double mv = json::parse_number(content, i);
-                    if (mk == "E") m.mat.E = mv;
-                    else if (mk == "nu") m.mat.nu = mv;
-                    else if (mk == "rho") m.mat.rho = mv;
-                    else if (mk == "t") m.mat.t = mv;
-                }
-                if (i < content.size() && content[i] == '}') ++i;
-            } else {
-                json::skip_value(content, i);
-            }
+    const json::Value* nodes = root.find("nodes");
+    if (!nodes || !nodes->is_array()) {
+        throw std::runtime_error("mesh::load_json: missing \"nodes\" array in " + filepath);
+    }
+    for (const auto& nv : nodes->items()) {
+        if (nv.is_object()) {
+            auto coord = [&](const char* k) {
+                const json::Value* v = nv.find(k);
+                return (v && v->is_number()) ? v->as_double() : 0.0;
+            };
+            m.nodes.push_back({coord("x"), coord("y"), coord("z")});
+        } else if (nv.is_array() && nv.items().size() >= 2) {
+            const auto& a = nv.items();
+            double x = a[0].is_number() ? a[0].as_double() : 0.0;
+            double y = a[1].is_number() ? a[1].as_double() : 0.0;
+            double z = (a.size() >= 3 && a[2].is_number()) ? a[2].as_double() : 0.0;
+            m.nodes.push_back({x, y, z});
         } else {
-            ++i;
+            throw std::runtime_error("mesh::load_json: invalid node entry");
         }
     }
 
+    auto int_field = [](const json::Value& obj, const char* k, int def = -1) -> int {
+        const json::Value* v = obj.find(k);
+        if (!v || !v->is_number()) return def;
+        return static_cast<int>(v->as_double());
+    };
+
+    auto read_quads = [&](const json::Value* arr) {
+        if (!arr || !arr->is_array()) return;
+        for (const auto& ev : arr->items()) {
+            if (ev.is_object()) {
+                m.quad_elements.push_back({int_field(ev, "n0"), int_field(ev, "n1"),
+                                           int_field(ev, "n2"), int_field(ev, "n3")});
+            } else if (ev.is_array() && ev.items().size() >= 4) {
+                const auto& a = ev.items();
+                m.quad_elements.push_back({
+                    static_cast<int>(a[0].as_double()), static_cast<int>(a[1].as_double()),
+                    static_cast<int>(a[2].as_double()), static_cast<int>(a[3].as_double())});
+            }
+        }
+    };
+
+    if (const json::Value* q = root.find("quad_elements")) {
+        read_quads(q);
+    } else if (const json::Value* q8 = root.find("quad8_elements")) {
+        (void)q8;
+    } else if (const json::Value* els = root.find("elements")) {
+        if (els->is_array()) {
+            for (const auto& ev : els->items()) {
+                if (ev.is_array()) {
+                    const auto& a = ev.items();
+                    if (a.size() == 4) {
+                        m.quad_elements.push_back({
+                            static_cast<int>(a[0].as_double()), static_cast<int>(a[1].as_double()),
+                            static_cast<int>(a[2].as_double()), static_cast<int>(a[3].as_double())});
+                    } else if (a.size() == 3) {
+                        m.tri_elements.push_back({
+                            static_cast<int>(a[0].as_double()), static_cast<int>(a[1].as_double()),
+                            static_cast<int>(a[2].as_double())});
+                    } else if (a.size() >= 8) {
+                        std::array<int, 8> e{};
+                        for (int k = 0; k < 8; ++k) e[k] = static_cast<int>(a[k].as_double());
+                        m.quad8_elements.push_back(e);
+                    }
+                } else if (ev.is_object()) {
+                    if (ev.find("n4")) {
+                        std::array<int, 8> e{};
+                        const char* keys[8] = {"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7"};
+                        for (int k = 0; k < 8; ++k) e[k] = int_field(ev, keys[k]);
+                        m.quad8_elements.push_back(e);
+                    } else if (ev.find("n0") && ev.find("n3")) {
+                        m.quad_elements.push_back({int_field(ev, "n0"), int_field(ev, "n1"),
+                                                   int_field(ev, "n2"), int_field(ev, "n3")});
+                    } else if (ev.find("n0") && ev.find("n2")) {
+                        m.tri_elements.push_back({int_field(ev, "n0"), int_field(ev, "n1"),
+                                                  int_field(ev, "n2")});
+                    }
+                }
+            }
+        }
+    }
+
+    if (const json::Value* q8 = root.find("quad8_elements")) {
+        if (q8->is_array()) {
+            for (const auto& ev : q8->items()) {
+                if (!ev.is_object()) continue;
+                std::array<int, 8> e{};
+                const char* keys[8] = {"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7"};
+                for (int k = 0; k < 8; ++k) e[k] = int_field(ev, keys[k]);
+                m.quad8_elements.push_back(e);
+            }
+        }
+    }
+
+    auto read_dof_list = [&](const char* key, std::vector<DirichletBC>& out) {
+        const json::Value* arr = root.find(key);
+        if (!arr || !arr->is_array()) return;
+        for (const auto& bv : arr->items()) {
+            DirichletBC bc{};
+            if (bv.is_object()) {
+                bc.node = int_field(bv, "node");
+                bc.dof = int_field(bv, "dof");
+                const json::Value* val = bv.find("value");
+                bc.value = (val && val->is_number()) ? val->as_double() : 0.0;
+            } else if (bv.is_array() && bv.items().size() >= 3) {
+                bc.node = static_cast<int>(bv.items()[0].as_double());
+                bc.dof = static_cast<int>(bv.items()[1].as_double());
+                bc.value = bv.items()[2].as_double();
+            }
+            if (bc.node >= 0 && bc.dof >= 0) out.push_back(bc);
+        }
+    };
+    read_dof_list("dirichlet", m.dirichlet);
+
+    if (const json::Value* arr = root.find("neumann")) {
+        if (arr->is_array()) {
+            for (const auto& bv : arr->items()) {
+                NeumannBC bc{};
+                if (bv.is_object()) {
+                    bc.node = int_field(bv, "node");
+                    bc.dof = int_field(bv, "dof");
+                    const json::Value* val = bv.find("value");
+                    bc.value = (val && val->is_number()) ? val->as_double() : 0.0;
+                } else if (bv.is_array() && bv.items().size() >= 3) {
+                    bc.node = static_cast<int>(bv.items()[0].as_double());
+                    bc.dof = static_cast<int>(bv.items()[1].as_double());
+                    bc.value = bv.items()[2].as_double();
+                }
+                if (bc.node >= 0 && bc.dof >= 0) m.neumann.push_back(bc);
+            }
+        }
+    }
+
+    if (const json::Value* mat = root.find("material")) {
+        if (mat->is_object()) {
+            if (const json::Value* v = mat->find("E")) if (v->is_number()) m.mat.E = v->as_double();
+            if (const json::Value* v = mat->find("nu")) if (v->is_number()) m.mat.nu = v->as_double();
+            if (const json::Value* v = mat->find("rho")) if (v->is_number()) m.mat.rho = v->as_double();
+            if (const json::Value* v = mat->find("t")) if (v->is_number()) m.mat.t = v->as_double();
+            if (const json::Value* v = mat->find("thickness")) if (v->is_number()) m.mat.t = v->as_double();
+        }
+    }
+
+    if (const json::Value* dim = root.find("dim")) {
+        if (dim->is_number()) m.dim = static_cast<int>(dim->as_double());
+    } else if (!m.quad8_elements.empty() || !m.quad_elements.empty() || !m.tri_elements.empty()) {
+        m.dim = 2;
+    }
     return m;
 }
 

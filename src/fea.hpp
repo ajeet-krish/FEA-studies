@@ -1,5 +1,7 @@
 #pragma once
 #include "fea_types.hpp"
+#include "runtime.hpp"
+#include "resource_estimate.hpp"
 #include "elements.hpp"
 #include "elements_3d.hpp"
 #include "locking_mitigation.hpp"
@@ -23,14 +25,42 @@ namespace fea {
 // Assemble global stiffness matrix (COO format)
 // ------------------------------------------------------------------
 inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
-    int ndof = m.num_dofs();
+    const int ndof = m.num_dofs();
     COOMatrix K(ndof, ndof);
 
-    // Assemble Q4 elements
+    struct Triplet {
+        int row;
+        int col;
+        double val;
+    };
+
+    // Estimate total appended entries so per-thread buffers allocate once.
+    auto elem_entries = [](long long count, long long n) { return count * n * n; };
+    const long long total_est =
+        elem_entries(m.num_quads(), 8) + elem_entries(m.num_quad8s(), 16) +
+        elem_entries(m.num_tris(), 6) + elem_entries(m.num_bars(), 4) +
+        elem_entries(m.num_hexes(), 24) + elem_entries(m.num_tets(), 12) +
+        elem_entries(m.num_tet10s(), 30) + 1024;
+
+#ifdef _OPENMP
+    const int nt = std::max(1, omp_get_max_threads());
+#else
+    const int nt = 1;
+#endif
+    std::vector<std::vector<Triplet>> bufs(static_cast<size_t>(nt));
+    const size_t per_thread = static_cast<size_t>(total_est / nt + 1024);
+    for (auto& b : bufs) b.reserve(per_thread);
+
     #pragma omp parallel
     {
-        COOMatrix K_local(ndof, ndof);
+#ifdef _OPENMP
+        const int tid = omp_get_thread_num();
+#else
+        const int tid = 0;
+#endif
+        auto& buf = bufs[static_cast<size_t>(tid)];
 
+        // Assemble Q4 elements
         #pragma omp for nowait
         for (int e = 0; e < m.num_quads(); ++e) {
             const auto& elem = m.quad_elements[e];
@@ -52,7 +82,7 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
 
             for (int i = 0; i < 8; ++i) {
                 for (int j = 0; j < 8; ++j) {
-                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+                    buf.push_back({dof_idx[i], dof_idx[j], Ke[i][j]});
                 }
             }
         }
@@ -71,7 +101,7 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
 
             for (int i = 0; i < 16; ++i) {
                 for (int j = 0; j < 16; ++j) {
-                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+                    buf.push_back({dof_idx[i], dof_idx[j], Ke[i][j]});
                 }
             }
         }
@@ -90,7 +120,7 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
 
             for (int i = 0; i < 6; ++i) {
                 for (int j = 0; j < 6; ++j) {
-                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+                    buf.push_back({dof_idx[i], dof_idx[j], Ke[i][j]});
                 }
             }
         }
@@ -108,7 +138,7 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
 
             for (int i = 0; i < 4; ++i) {
                 for (int j = 0; j < 4; ++j) {
-                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+                    buf.push_back({dof_idx[i], dof_idx[j], Ke[i][j]});
                 }
             }
         }
@@ -125,7 +155,7 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
 
             for (int i = 0; i < 24; ++i)
                 for (int j = 0; j < 24; ++j)
-                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+                    buf.push_back({dof_idx[i], dof_idx[j], Ke[i][j]});
         }
 
         // Assemble T4 (tetrahedron) elements
@@ -140,7 +170,7 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
 
             for (int i = 0; i < 12; ++i)
                 for (int j = 0; j < 12; ++j)
-                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+                    buf.push_back({dof_idx[i], dof_idx[j], Ke[i][j]});
         }
 
         // Assemble T10 (quadratic tetrahedron) elements
@@ -156,14 +186,22 @@ inline COOMatrix assemble(const Mesh& m, IntegrationType integration) {
 
             for (int i = 0; i < 30; ++i)
                 for (int j = 0; j < 30; ++j)
-                    K_local.add(dof_idx[i], dof_idx[j], Ke[i][j]);
+                    buf.push_back({dof_idx[i], dof_idx[j], Ke[i][j]});
         }
+    }
 
-        #pragma omp critical
-        {
-            for (size_t k = 0; k < K_local.val.size(); ++k) {
-                K.add(K_local.row[k], K_local.col[k], K_local.val[k]);
-            }
+    // Merge per-thread buffers once. No critical section, no full per-thread
+    // matrix metadata, and deterministic order by thread id.
+    size_t total_entries = 0;
+    for (const auto& b : bufs) total_entries += b.size();
+    K.row.reserve(K.row.size() + total_entries);
+    K.col.reserve(K.col.size() + total_entries);
+    K.val.reserve(K.val.size() + total_entries);
+    for (const auto& b : bufs) {
+        for (const auto& t : b) {
+            K.row.push_back(t.row);
+            K.col.push_back(t.col);
+            K.val.push_back(t.val);
         }
     }
 
@@ -381,7 +419,26 @@ struct SolverConfig {
     int cg_max_iter = 10000;
     double cg_tol = 1e-10;
     bool verbose = true;
+
+    // Resource safety controls (0 = take value from profile)
+    runtime::Profile profile = runtime::Profile::BALANCED;
+    int threads = 0;
+    int memory_budget_mb = 0;
+    double wall_timeout_s = 0.0;
+    bool force_budget = false;
+    const runtime::CancellationToken* cancel_token = nullptr;
 };
+
+inline runtime::Budget resolve_budget(const SolverConfig& config) {
+    runtime::Budget b = runtime::profile_budget(config.profile);
+    if (config.threads > 0) b.threads = config.threads;
+    if (config.memory_budget_mb > 0) b.memory_mb = config.memory_budget_mb;
+    if (config.wall_timeout_s > 0.0) b.wall_timeout_s = config.wall_timeout_s;
+    const int hw = runtime::hardware_threads();
+    b.threads = std::max(1, std::min(b.threads, hw));
+    b.memory_mb = std::max(64, b.memory_mb);
+    return b;
+}
 
 // ------------------------------------------------------------------
 // Full solve: assemble, apply BCs, solve
@@ -396,6 +453,9 @@ struct SolveResult {
     bool cg_converged = false;
     preconditioners::PreconditionerType prec_used =
         preconditioners::PreconditionerType::JACOBI;
+    LinearSolverType solver_used = LinearSolverType::AUTO;
+    long long estimated_peak_mb = 0;
+    long long estimated_dofs = 0;
 };
 
 // Auto-select preconditioner based on matrix properties
@@ -421,9 +481,42 @@ inline preconditioners::PreconditionerType auto_select_preconditioner(
 inline SolveResult solve(Mesh& m, const SolverConfig& config) {
     auto t_start = std::chrono::high_resolution_clock::now();
 
+    // 0. Resolve resource budget and apply it for the duration of the solve.
+    const runtime::Budget budget = resolve_budget(config);
+    runtime::ScopedThreads thread_scope(budget.threads);
+    const runtime::Deadline deadline(budget.wall_timeout_s);
+    const long long budget_bytes = static_cast<long long>(budget.memory_mb) * 1024LL * 1024LL;
+    const long long watch_bytes = config.force_budget ? 0LL : budget_bytes;
+    runtime::ScopedControl control(config.cancel_token, &deadline, watch_bytes);
+
+    // Preflight: estimate memory before any large allocation.
+    const resources::Estimate est = resources::estimate_mesh(m);
+    LinearSolverType planned = config.solver;
+    if (planned == LinearSolverType::AUTO) {
+        planned = resources::recommend_solver(est, has_eigen_backend(), budget_bytes);
+    }
+    const long long peak_bytes = est.peak_bytes(planned, budget.threads);
+    if (!config.force_budget && peak_bytes > budget_bytes) {
+        throw runtime::Interrupted(
+            runtime::InterruptReason::MEMORY_BUDGET,
+            "estimated peak memory " + std::to_string(peak_bytes / (1024LL * 1024LL)) +
+            " MB (DOFs=" + std::to_string(est.dofs) +
+            ", solver=" + resources::solver_name(planned) +
+            ") exceeds memory budget " + std::to_string(budget.memory_mb) +
+            " MB; lower the mesh size or raise the budget explicitly");
+    }
+    if (config.verbose) {
+        std::cout << "Resource budget: threads=" << budget.threads
+                  << ", memory=" << budget.memory_mb << " MB"
+                  << ", timeout=" << budget.wall_timeout_s << " s"
+                  << " (estimated peak " << (peak_bytes / (1024LL * 1024LL)) << " MB)" << std::endl;
+    }
+    runtime::check_interrupt_now();
+
     // 1. Assemble
     if (config.verbose) std::cout << "Assembling global stiffness matrix..." << std::endl;
     auto K_coo = assemble(m, config.integration);
+    runtime::check_interrupt_now();
     if (config.verbose) std::cout << "  COO entries: " << K_coo.val.size() << std::endl;
 
     // 2. Build RHS
@@ -442,17 +535,8 @@ inline SolveResult solve(Mesh& m, const SolverConfig& config) {
     }
     if (config.verbose) std::cout << "  CSR non-zeros: " << K_csr.values.size() << std::endl;
 
-    // 4. Select linear solver
-    LinearSolverType chosen = config.solver;
-    if (chosen == LinearSolverType::AUTO) {
-        if (has_eigen_backend() && m.num_dofs() > 400) {
-            chosen = LinearSolverType::EIGEN_LDLT;
-        } else if (m.num_dofs() <= 2000) {
-            chosen = LinearSolverType::CHOLESKY_DENSE;
-        } else {
-            chosen = LinearSolverType::CG;
-        }
-    }
+    // 4. Solver chosen during preflight
+    LinearSolverType chosen = planned;
 
     // 5. Solve
     std::vector<double> u;
@@ -482,7 +566,7 @@ inline SolveResult solve(Mesh& m, const SolverConfig& config) {
             u = result.x;
             cg_iters = result.iterations;
             cg_conv = result.converged;
-            final_prec = result.prec_type;
+            final_prec = prec_type;
         } else if (prec_type == preconditioners::PreconditionerType::SSOR) {
             preconditioners::SSOR M(1.0);
             M.setup(K_csr);
@@ -552,7 +636,8 @@ inline SolveResult solve(Mesh& m, const SolverConfig& config) {
                   << solve_time << " ms" << std::endl;
     }
 
-    return { u, stresses, K_csr, f, cg_iters, solve_time, cg_conv, final_prec };
+    return { u, stresses, K_csr, f, cg_iters, solve_time, cg_conv, final_prec,
+             chosen, peak_bytes / (1024LL * 1024LL), est.dofs };
 }
 
 inline SolveResult solve(Mesh& m, bool use_cg = false,

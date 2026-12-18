@@ -178,156 +178,144 @@ struct IncompleteCholesky {
     std::vector<double> L_vals;
     std::vector<int> L_cols;
     std::vector<int> L_row_ptr;
+    std::vector<int> diag_pos;          // index of diagonal entry in L_vals per row
+    mutable std::vector<double> work_;  // reusable solve buffer (apply is serial)
 
     void setup(const CSRMatrix& A) {
         n = A.nrows;
+        L_vals.clear();
+        L_cols.clear();
+        L_row_ptr.assign(n + 1, 0);
+        diag_pos.assign(n, -1);
         if (n == 0) return;
 
-        // Build CSR lower-triangular part of A (including diagonal)
-        // This is the sparsity pattern we keep
-        std::vector<double> a_vals;
-        std::vector<int> a_cols;
-        std::vector<int> a_row_ptr(n + 1, 0);
-
+        // Build the lower-triangular part of A with each row sorted by column,
+        // diagonal last. This is the IC(0) sparsity pattern.
+        std::vector<std::pair<int, double>> row_entries;
+        L_row_ptr[0] = 0;
         for (int i = 0; i < n; ++i) {
+            row_entries.clear();
             for (int k = A.row_ptr[i]; k < A.row_ptr[i + 1]; ++k) {
-                if (A.col_ind[k] <= i) {
-                    a_vals.push_back(A.values[k]);
-                    a_cols.push_back(A.col_ind[k]);
-                }
+                int j = A.col_ind[k];
+                if (j <= i) row_entries.emplace_back(j, A.values[k]);
             }
-            a_row_ptr[i + 1] = static_cast<int>(a_vals.size());
+            if (row_entries.empty()) {
+                throw std::runtime_error(
+                    "IncompleteCholesky::setup: row " + std::to_string(i) + " has no entries");
+            }
+            std::sort(row_entries.begin(), row_entries.end(),
+                      [](const auto& a, const auto& b) { return a.first < b.first; });
+
+            // Keep the first diagonal entry (CSR should be unique, but be safe).
+            int prev_col = -1;
+            int diag_index = -1;
+            for (const auto& e : row_entries) {
+                if (e.first == prev_col) continue;
+                prev_col = e.first;
+                L_cols.push_back(e.first);
+                L_vals.push_back(e.second);
+                if (e.first == i) diag_index = static_cast<int>(L_vals.size()) - 1;
+            }
+            if (diag_index < 0) {
+                // No diagonal stored: append a unit diagonal placeholder.
+                L_cols.push_back(i);
+                L_vals.push_back(1.0);
+                diag_index = static_cast<int>(L_vals.size()) - 1;
+            }
+            diag_pos[i] = diag_index;
+            L_row_ptr[i + 1] = static_cast<int>(L_vals.size());
         }
 
-        // IC(0) factorization
-        L_vals.resize(a_vals.size());
-        L_cols.resize(a_cols.size());
-        L_row_ptr = a_row_ptr;
-
-        std::copy(a_vals.begin(), a_vals.end(), L_vals.begin());
-        std::copy(a_cols.begin(), a_cols.end(), L_cols.begin());
-
+        // IC(0) factorization, left-looking row by row.
+        // For each lower entry (i,j): L_ij = (A_ij - sum_{k<j} L_ik L_jk) / L_jj.
         for (int i = 0; i < n; ++i) {
-            // For each j < i in row i
-            for (int ii = L_row_ptr[i]; ii < L_row_ptr[i + 1]; ++ii) {
-                int j = L_cols[ii];
-                if (j >= i) break;  // only lower triangular
+            const int row_begin = L_row_ptr[i];
+            const int diag_i = diag_pos[i];
 
-                double sum = 0.0;
-                // Compute dot product of L[i] and L[j] over common columns
-                // Both rows are sorted by column index
-                int jj = L_row_ptr[j];
-                for (int ik = L_row_ptr[i]; ik < ii; ++ik) {
-                    int col = L_cols[ik];
-                    // Advance jj to find matching column
-                    while (jj < L_row_ptr[j + 1] && L_cols[jj] < col) ++jj;
-                    if (jj < L_row_ptr[j + 1] && L_cols[jj] == col) {
-                        sum += L_vals[ik] * L_vals[jj];
+            for (int p = row_begin; p < diag_i; ++p) {
+                const int j = L_cols[p];
+                const int row_j_begin = L_row_ptr[j];
+                const int diag_j = diag_pos[j];
+
+                double sum = L_vals[p];
+                int jj = row_j_begin;
+                for (int k = row_begin; k < p; ++k) {
+                    const int col = L_cols[k];
+                    while (jj < diag_j && L_cols[jj] < col) ++jj;
+                    if (jj < diag_j && L_cols[jj] == col) {
+                        sum -= L_vals[k] * L_vals[jj];
+                        ++jj;
                     }
                 }
-
-                // Find diagonal of row j
-                double diag_j = 0.0;
-                for (int k = L_row_ptr[j]; k < L_row_ptr[j + 1]; ++k) {
-                    if (L_cols[k] == j) { diag_j = L_vals[k]; break; }
-                }
-
-                if (std::abs(diag_j) > 1e-30) {
-                    L_vals[ii] = (L_vals[ii] - sum) / diag_j;
-                } else {
-                    L_vals[ii] = 0.0;
-                }
+                const double diag_val = L_vals[diag_j];
+                L_vals[p] = (std::abs(diag_val) > 1e-30) ? (sum / diag_val) : 0.0;
             }
 
-            // Compute diagonal: L[i][i] = sqrt(A[i][i] - sum_k L[i][k]^2)
+            // Diagonal: L_ii = sqrt(A_ii - sum_{k<i} L_ik^2)
             double sum_sq = 0.0;
-            for (int k = L_row_ptr[i]; k < L_row_ptr[i + 1]; ++k) {
-                if (L_cols[k] < i) {
-                    sum_sq += L_vals[k] * L_vals[k];
-                }
+            for (int k = row_begin; k < diag_i; ++k) {
+                sum_sq += L_vals[k] * L_vals[k];
             }
-
-            double diag_val = a_vals[a_row_ptr[i]]; // diagonal is first entry (sorted, j<=i)
-            // Find diagonal explicitly
-            for (int k = a_row_ptr[i]; k < a_row_ptr[i + 1]; ++k) {
-                if (a_cols[k] == i) { diag_val = a_vals[k]; break; }
-            }
-
-            double diag_ii = diag_val - sum_sq;
+            double diag_ii = L_vals[diag_i] - sum_sq;
             if (diag_ii <= 0.0) {
-                // Fallback: use original diagonal (incomplete factorization may not exist)
-                diag_ii = std::abs(diag_val);
+                // Fallback: keep a positive diagonal for indefinite/incomplete cases.
+                diag_ii = std::abs(L_vals[diag_i]);
                 if (diag_ii < 1e-15) diag_ii = 1e-10;
             }
-
-            // Set diagonal in L
-            for (int k = L_row_ptr[i]; k < L_row_ptr[i + 1]; ++k) {
-                if (L_cols[k] == i) {
-                    L_vals[k] = std::sqrt(diag_ii);
-                    break;
-                }
-            }
+            L_vals[diag_i] = std::sqrt(diag_ii);
         }
     }
 
-    // Forward solve: L * y = r
+    // Forward solve: L * y = r, O(nnz)
     std::vector<double> forward(const std::vector<double>& r) const {
         std::vector<double> y(n, 0.0);
         for (int i = 0; i < n; ++i) {
             double sum = r[i];
-            for (int k = L_row_ptr[i]; k < L_row_ptr[i + 1]; ++k) {
-                if (L_cols[k] < i) {
-                    sum -= L_vals[k] * y[L_cols[k]];
-                } else {
-                    break;
-                }
+            const int row_begin = L_row_ptr[i];
+            const int diag_i = diag_pos[i];
+            for (int k = row_begin; k < diag_i; ++k) {
+                sum -= L_vals[k] * y[L_cols[k]];
             }
-            // Find diagonal
-            for (int k = L_row_ptr[i]; k < L_row_ptr[i + 1]; ++k) {
-                if (L_cols[k] == i) {
-                    y[i] = sum / L_vals[k];
-                    break;
-                }
-            }
+            y[i] = sum / L_vals[diag_i];
         }
         return y;
     }
 
-    // Backward solve: L^T * z = y
+    // Backward solve: L^T * z = y, O(nnz).
+    // Row j of L scatters its strictly-lower entries into earlier unknowns.
     std::vector<double> backward(const std::vector<double>& y) const {
-        std::vector<double> z(n, 0.0);
-        // Copy y to z initially
-        z = y;
-
-        // Back-substitution: z[i] = (y[i] - sum_j L[j][i]*z[j]) / L[i][i]
-        // Since we store L in CSR, L[j][i] means column i in row j
-        // We need to traverse rows in reverse
-        for (int i = n - 1; i >= 0; --i) {
-            // Find diagonal
-            double diag_val = 1.0;
-            for (int k = L_row_ptr[i]; k < L_row_ptr[i + 1]; ++k) {
-                if (L_cols[k] == i) { diag_val = L_vals[k]; break; }
+        std::vector<double> z = y;
+        for (int j = n - 1; j >= 0; --j) {
+            const double zj = z[j] / L_vals[diag_pos[j]];
+            z[j] = zj;
+            for (int k = L_row_ptr[j]; k < diag_pos[j]; ++k) {
+                z[L_cols[k]] -= L_vals[k] * zj;
             }
-
-            // Subtract contribution from rows below that have column i
-            // For each row j > i that has L[j][i] nonzero:
-            for (int j = i + 1; j < n; ++j) {
-                for (int k = L_row_ptr[j]; k < L_row_ptr[j + 1]; ++k) {
-                    if (L_cols[k] == i) {
-                        z[i] -= L_vals[k] * z[j];
-                        break;
-                    }
-                }
-            }
-
-            z[i] /= diag_val;
         }
         return z;
     }
 
+    // Allocation-free across CG iterations: work_ and z are resized in place.
     void apply(const std::vector<double>& r, std::vector<double>& z) const {
-        auto y = forward(r);
-        z = backward(y);
+        if (static_cast<int>(work_.size()) != n) work_.resize(n);
+        if (static_cast<int>(z.size()) != n) z.assign(n, 0.0);
+        for (int i = 0; i < n; ++i) {
+            double sum = r[i];
+            const int row_begin = L_row_ptr[i];
+            const int diag_i = diag_pos[i];
+            for (int k = row_begin; k < diag_i; ++k) {
+                sum -= L_vals[k] * work_[L_cols[k]];
+            }
+            work_[i] = sum / L_vals[diag_i];
+        }
+        for (int i = 0; i < n; ++i) z[i] = work_[i];
+        for (int j = n - 1; j >= 0; --j) {
+            const double zj = z[j] / L_vals[diag_pos[j]];
+            z[j] = zj;
+            for (int k = L_row_ptr[j]; k < diag_pos[j]; ++k) {
+                z[L_cols[k]] -= L_vals[k] * zj;
+            }
+        }
     }
 };
 
@@ -459,24 +447,44 @@ struct BlockJacobi {
         return x;
     }
 
+    mutable std::vector<double> x_buf;  // reusable solve buffer, max block_n
+
+    // Allocation-free per apply after the first call.
     void apply(const std::vector<double>& r, std::vector<double>& z) const {
-        for (size_t i = 0; i < z.size(); ++i) z[i] = 0.0;
+        const int total = static_cast<int>(z.size());
+        if (static_cast<int>(r.size()) < total) return;
+        if (total == 0) return;
+        std::fill(z.begin(), z.end(), 0.0);
+
+        size_t max_block = 0;
+        for (const auto& blk : blocks) max_block = std::max(max_block, blk.global_dofs.size());
+        if (x_buf.size() < max_block) x_buf.resize(max_block);
 
         for (const auto& blk : blocks) {
-            int block_n = static_cast<int>(blk.global_dofs.size());
+            const int block_n = static_cast<int>(blk.global_dofs.size());
+            if (block_n == 0) continue;
+            const double* LU = blk.K_dense.data();
+            const int* pivot = blk.pivot.data();
 
-            // Extract block RHS
-            std::vector<double> r_block(block_n);
+            // Permuted right-hand side: x[i] = r[global[pivot[i]]]
             for (int i = 0; i < block_n; ++i) {
-                r_block[i] = r[blk.global_dofs[i]];
+                x_buf[i] = r[blk.global_dofs[pivot[i]]];
             }
-
-            // Solve block
-            auto z_block = lu_solve(blk.K_dense.data(), blk.pivot.data(), block_n, r_block);
-
+            // Forward substitution (unit lower triangular L)
+            for (int i = 1; i < block_n; ++i) {
+                double sum = x_buf[i];
+                for (int j = 0; j < i; ++j) sum -= LU[i * block_n + j] * x_buf[j];
+                x_buf[i] = sum;
+            }
+            // Back substitution (U)
+            for (int i = block_n - 1; i >= 0; --i) {
+                double sum = x_buf[i];
+                for (int j = i + 1; j < block_n; ++j) sum -= LU[i * block_n + j] * x_buf[j];
+                x_buf[i] = sum / LU[i * block_n + i];
+            }
             // Scatter back
             for (int i = 0; i < block_n; ++i) {
-                z[blk.global_dofs[i]] = z_block[i];
+                z[blk.global_dofs[i]] = x_buf[i];
             }
         }
     }

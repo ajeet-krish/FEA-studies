@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "lug_thermal",
+  "mesh": "../../cad/lug_bracket.msh",
+  "units": "SI",
+  "analysis": "thermal",
+  "material": {
+    "k": 130.0,
+    "rho": 2810.0,
+    "thickness": 0.016
+  },
+  "boundary_conditions": [
+    { "type": "temperature", "set": "fixed_base", "value": 300.0 },
+    { "type": "temperature", "set": "pin_bore", "value": 500.0 }
+  ],
+  "resources": {
+    "profile": "balanced"
+  },
+  "vtk": false
+}

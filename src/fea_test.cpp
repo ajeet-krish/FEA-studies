@@ -17,9 +17,17 @@
 #include "plasticity.hpp"
 #include "gmsh_io.hpp"
 #include "vtk_export.hpp"
+#include "runtime.hpp"
+#include "resource_estimate.hpp"
+#include "json.hpp"
+#include "job.hpp"
 #include <filesystem>
 #include "thermal.hpp"
 #include <cmath>
+#include <thread>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 // ==========================================================================
 // ELEMENT TESTS
@@ -2678,6 +2686,320 @@ TEST(Thermal3DTest, TransientLumpedCooling) {
     T_avg /= static_cast<double>(tres.final_temperature.size());
 
     EXPECT_NEAR(T_avg, T_exact, 0.02 * (T0 - T_inf));
+}
+
+// ==========================================================================
+// RUNTIME SAFETY, ESTIMATOR, JSON, JOB CONTRACT TESTS
+// ==========================================================================
+TEST(RuntimeTest, ThreadCapIsApplied) {
+    runtime::ScopedThreads scope(2);
+    EXPECT_EQ(runtime::active_threads(), 2);
+    int observed = 0;
+#ifdef _OPENMP
+    #pragma omp parallel
+    {
+        #pragma omp single
+        observed = runtime::current_team_size();
+    }
+#endif
+    EXPECT_GE(observed, 1);
+    EXPECT_LE(observed, 2);
+    EXPECT_LE(runtime::active_threads(), runtime::hardware_threads());
+}
+
+TEST(RuntimeTest, CGCancellationThrows) {
+    const int n = 50;
+    COOMatrix K_coo(n, n);
+    for (int i = 0; i < n; ++i) {
+        K_coo.add(i, i, 4.0);
+        if (i > 0) K_coo.add(i, i - 1, -1.0);
+        if (i < n - 1) K_coo.add(i, i + 1, -1.0);
+    }
+    auto K = K_coo.to_csr();
+    std::vector<double> b(n, 1.0);
+    runtime::CancellationToken token;
+    token.cancel();
+    runtime::ScopedControl control(&token, nullptr, 0);
+    preconditioners::Jacobi M;
+    M.setup(K);
+    CGSolver cg(1000, 1e-10);
+    try {
+        cg.solve(K, b, M);
+        FAIL() << "expected cancellation";
+    } catch (const runtime::Interrupted& e) {
+        EXPECT_EQ(e.reason, runtime::InterruptReason::CANCELLED);
+    }
+}
+
+TEST(RuntimeTest, DeadlineAndMemoryBudgetInterrupt) {
+    runtime::Deadline deadline(1e-9);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    {
+        runtime::ScopedControl control(nullptr, &deadline, 0);
+        try {
+            runtime::check_interrupt_now();
+            FAIL() << "expected timeout";
+        } catch (const runtime::Interrupted& e) {
+            EXPECT_EQ(e.reason, runtime::InterruptReason::TIMED_OUT);
+        }
+    }
+    if (runtime::current_rss_bytes() > 0) {
+        runtime::ScopedControl control(nullptr, nullptr, 1);
+        try {
+            runtime::check_interrupt_now();
+            FAIL() << "expected memory budget interrupt";
+        } catch (const runtime::Interrupted& e) {
+            EXPECT_EQ(e.reason, runtime::InterruptReason::MEMORY_BUDGET);
+        }
+    }
+}
+
+TEST(PreconditionerFixesTest, IC0MatchesDenseCholeskyOnTridiagonal) {
+    const int n = 20;
+    COOMatrix K_coo(n, n);
+    for (int i = 0; i < n; ++i) {
+        K_coo.add(i, i, 4.0);
+        if (i > 0) K_coo.add(i, i - 1, -1.0);
+        if (i < n - 1) K_coo.add(i, i + 1, -1.0);
+    }
+    auto K = K_coo.to_csr();
+    std::vector<double> r(n);
+    for (int i = 0; i < n; ++i) r[i] = 1.0 + 0.1 * i;
+
+    preconditioners::IncompleteCholesky ic;
+    ic.setup(K);
+    std::vector<double> z(n, 0.0);
+    ic.apply(r, z);
+
+    // IC(0) is exact for a tridiagonal SPD matrix.
+    DenseMatrix D = DenseMatrix::from_csr(K);
+    CholeskySolver chol;
+    chol.factor(D);
+    auto z_ref = chol.solve(r);
+    for (int i = 0; i < n; ++i) {
+        EXPECT_NEAR(z[i], z_ref[i], 1e-10 * (1.0 + std::abs(z_ref[i])));
+    }
+
+    // apply() must agree with the public forward/backward pair.
+    auto z_pair = ic.backward(ic.forward(r));
+    for (int i = 0; i < n; ++i) EXPECT_NEAR(z[i], z_pair[i], 1e-12);
+}
+
+TEST(PreconditionerFixesTest, BlockJacobiMatchesDenseBlocks) {
+    const int n = 20;
+    COOMatrix K_coo(n, n);
+    for (int i = 0; i < n; ++i) {
+        K_coo.add(i, i, 4.0);
+        if (i > 0) K_coo.add(i, i - 1, -1.0);
+        if (i < n - 1) K_coo.add(i, i + 1, -1.0);
+    }
+    auto K = K_coo.to_csr();
+    std::vector<double> r(n);
+    for (int i = 0; i < n; ++i) r[i] = 1.0 - 0.05 * i;
+
+    preconditioners::BlockJacobi bj(2);
+    bj.setup(K);
+    std::vector<double> z(n, 0.0);
+    bj.apply(r, z);
+
+    auto val = [&](int i, int j) {
+        for (int k = K.row_ptr[i]; k < K.row_ptr[i + 1]; ++k)
+            if (K.col_ind[k] == j) return K.values[k];
+        return 0.0;
+    };
+    std::vector<double> z_ref(n, 0.0);
+    for (int start = 0; start < n; start += 2) {
+        int bn = std::min(2, n - start);
+        DenseMatrix D(bn);
+        for (int i = 0; i < bn; ++i)
+            for (int j = 0; j < bn; ++j)
+                D.at(i, j) = val(start + i, start + j);
+        CholeskySolver chol;
+        chol.factor(D);
+        std::vector<double> b(bn);
+        for (int i = 0; i < bn; ++i) b[i] = r[start + i];
+        auto x = chol.solve(b);
+        for (int i = 0; i < bn; ++i) z_ref[start + i] = x[i];
+    }
+    for (int i = 0; i < n; ++i) EXPECT_NEAR(z[i], z_ref[i], 1e-9 * (1.0 + std::abs(z_ref[i])));
+
+    // A second apply must reuse workspace and produce the same answer.
+    std::vector<double> z2(n, 0.0);
+    bj.apply(r, z2);
+    for (int i = 0; i < n; ++i) EXPECT_NEAR(z[i], z2[i], 1e-14);
+}
+
+TEST(PreconditionerFixesTest, IC0ApplyIsLinearComplexity) {
+    const int n = 8000;
+    COOMatrix K_coo(n, n);
+    for (int i = 0; i < n; ++i) {
+        K_coo.add(i, i, 4.0);
+        if (i > 0) K_coo.add(i, i - 1, -1.0);
+        if (i < n - 1) K_coo.add(i, i + 1, -1.0);
+    }
+    auto K = K_coo.to_csr();
+    preconditioners::IncompleteCholesky ic;
+    ic.setup(K);
+    std::vector<double> r(n, 1.0), z(n, 0.0);
+    ic.apply(r, z);  // warm-up allocation
+    auto t0 = std::chrono::steady_clock::now();
+    for (int it = 0; it < 100; ++it) ic.apply(r, z);
+    auto t1 = std::chrono::steady_clock::now();
+    double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    // O(n^2) backward solve would take tens of seconds at n=8000; O(nnz) is ~milliseconds.
+    EXPECT_LT(ms, 1500.0) << "IC(0) apply took " << ms << " ms for 100 applies at n=" << n;
+}
+
+TEST(ResourceEstimateTest, CountsDofsTripletsAndRanksSolvers) {
+    Mesh m = mesh::generate_structured_quad(1.0, 0.25, 16, 4);
+    m.mat = Material::steel();
+    m.plane = PlaneType::STRESS;
+    auto est = resources::estimate_mesh(m);
+    EXPECT_EQ(est.dofs, static_cast<long long>(m.num_dofs()));
+    EXPECT_EQ(est.elements, static_cast<long long>(m.num_quads()));
+    EXPECT_EQ(est.triplets, static_cast<long long>(m.num_quads()) * 64);
+    EXPECT_GT(est.peak_bytes(LinearSolverType::CG), resources::BASE_PROCESS_BYTES);
+    EXPECT_GT(est.peak_bytes(LinearSolverType::EIGEN_LDLT),
+              est.peak_bytes(LinearSolverType::CG));
+
+    // Tiny budget must fall back to CG; a generous budget picks dense Cholesky
+    // for this small mesh.
+    const long long tiny = 2LL * 1024 * 1024;
+    const long long big = 2LL * 1024 * 1024 * 1024;
+    EXPECT_EQ(resources::recommend_solver(est, true, tiny), LinearSolverType::CG);
+    EXPECT_EQ(resources::recommend_solver(est, true, big), LinearSolverType::CHOLESKY_DENSE);
+
+    Mesh h = mesh::generate_structured_hex(1.0, 0.25, 0.1, 10, 3, 2);
+    h.mat = Material::steel();
+    auto hest = resources::estimate_mesh(h);
+    EXPECT_EQ(hest.dofs, static_cast<long long>(h.num_dofs()));
+    EXPECT_EQ(hest.triplets, static_cast<long long>(h.num_hexes()) * 24 * 24);
+    EXPECT_GT(hest.peak_bytes(LinearSolverType::CG), 0);
+}
+
+TEST(JsonTest, RoundTripAndErrors) {
+    const std::string text =
+        "{\"a\":1,\"b\":[true,false,null],\"c\":{\"s\":\"x\\n\\u0041\",\"f\":1.5e2}}";
+    auto v = json::Value::parse(text);
+    ASSERT_TRUE(v.is_object());
+    EXPECT_EQ(v.at("a").as_int(), 1);
+    EXPECT_EQ(v.at("b").items().size(), 3u);
+    EXPECT_EQ(v.at("c").at("s").as_string(), "x\nA");
+    EXPECT_DOUBLE_EQ(v.at("c").at("f").as_double(), 150.0);
+
+    auto v2 = json::Value::parse(v.dump(false));
+    EXPECT_EQ(v.dump(false), v2.dump(false));
+    EXPECT_EQ(v2.at("b").items()[0].as_bool(), true);
+
+    EXPECT_THROW(json::Value::parse("{\"a\":1} trailing"), json::ParseError);
+    EXPECT_THROW(json::Value::parse("[1,2,]"), json::ParseError);
+    EXPECT_THROW(v.at("missing"), json::TypeError);
+}
+
+TEST(JobContractTest, LoadsResolvesPathsAndValidates) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() /
+                         ("crucible_job_test_" + std::to_string(static_cast<long long>(::getpid())));
+    fs::create_directories(dir);
+
+    auto write_file = [&](const std::string& name, const std::string& content) {
+        std::ofstream f(dir / name);
+        f << content;
+    };
+
+    write_file("ok.json",
+        "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"SI\","
+        "\"analysis\":\"static\",\"material\":{\"E\":200000000000.0,\"nu\":0.3},"
+        "\"boundary_conditions\":[{\"type\":\"constraint\",\"nodes\":[0]}]}");
+    auto j = job::load_job((dir / "ok.json").string());
+    EXPECT_EQ(j.name, "t");
+    EXPECT_EQ(j.mesh_path, (dir / "mesh.msh").lexically_normal());
+    EXPECT_EQ(j.output_dir, (dir / "runs" / "t").lexically_normal());
+    EXPECT_EQ(j.analysis, "static");
+
+    // Valid against a tiny mesh; unknown node set fails with code 4.
+    Mesh m = mesh::generate_structured_quad(1.0, 1.0, 2, 2);
+    job::validate_job(j, m);
+    job::apply_to_mesh(j, m);
+    EXPECT_FALSE(m.dirichlet.empty());
+
+    m.node_sets["fixed"] = {0};
+    j.bcs[0].nodes.clear();
+    j.bcs[0].set_name = "nope";
+    try {
+        job::validate_job(j, m);
+        FAIL() << "expected unknown set failure";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 4);
+        EXPECT_NE(e.failure.hint.find("available"), std::string::npos);
+        EXPECT_NE(e.failure.hint.find("fixed"), std::string::npos);
+    }
+
+    write_file("badkey.json",
+        "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"SI\","
+        "\"analysis\":\"static\",\"typo\":1,"
+        "\"material\":{\"E\":1.0,\"nu\":0.3}}");
+    try {
+        job::load_job((dir / "badkey.json").string());
+        FAIL() << "expected schema error";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 3);
+        EXPECT_EQ(e.failure.code, "schema_error");
+    }
+
+    write_file("mm.json",
+        "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"mm\","
+        "\"analysis\":\"static\",\"material\":{\"E\":1.0,\"nu\":0.3}}");
+    try {
+        job::load_job((dir / "mm.json").string());
+        FAIL() << "expected units error";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 3);
+        EXPECT_NE(e.failure.hint.find("SI"), std::string::npos);
+    }
+
+    write_file("fatigue.json",
+        "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"SI\","
+        "\"analysis\":\"fatigue\",\"material\":{\"E\":1.0,\"nu\":0.3}}");
+    try {
+        job::load_job((dir / "fatigue.json").string());
+        FAIL() << "expected unsupported analysis";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 4);
+    }
+
+    fs::remove_all(dir);
+}
+
+TEST(MeshJsonTest, LoadsObjectFormatFromWriteMeshJson) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() /
+                         ("crucible_mesh_json_test_" + std::to_string(static_cast<long long>(::getpid())));
+    fs::create_directories(dir);
+    const fs::path path = dir / "mesh.json";
+    {
+        std::ofstream f(path);
+        f << "{\n"
+          << "  \"num_nodes\": 4,\n"
+          << "  \"dim\": 2,\n"
+          << "  \"nodes\": [\n"
+          << "    {\"x\": 0.0, \"y\": 0.0, \"z\": 0.0},\n"
+          << "    {\"x\": 1.0, \"y\": 0.0, \"z\": 0.0},\n"
+          << "    {\"x\": 1.0, \"y\": 1.0, \"z\": 0.0},\n"
+          << "    {\"x\": 0.0, \"y\": 1.0, \"z\": 0.0}\n"
+          << "  ],\n"
+          << "  \"quad_elements\": [\n"
+          << "    {\"n0\": 0, \"n1\": 1, \"n2\": 2, \"n3\": 3, \"area\": 1.0}\n"
+          << "  ]\n"
+          << "}\n";
+    }
+    Mesh m = mesh::load_json(path.string());
+    EXPECT_EQ(m.num_nodes(), 4);
+    EXPECT_EQ(m.num_quads(), 1);
+    EXPECT_EQ(m.effective_dim(), 2);
+    EXPECT_DOUBLE_EQ(m.nodes[2].x, 1.0);
+    EXPECT_EQ(m.quad_elements[0][2], 2);
+    fs::remove_all(dir);
 }
 
 // ==========================================================================

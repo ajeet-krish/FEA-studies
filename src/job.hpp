@@ -1,0 +1,1148 @@
+#pragma once
+#include "fea.hpp"
+#include "gmsh_io.hpp"
+#include "loads_3d.hpp"
+#include "dynamics.hpp"
+#include "thermal.hpp"
+#include "thermal_3d.hpp"
+#include "vtk_export.hpp"
+#include "json.hpp"
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+// ==========================================================================
+// JOB CONTRACT -- schema v1, validation, inspection, planning, execution
+// ==========================================================================
+
+namespace job {
+
+inline constexpr int SCHEMA_VERSION = 1;
+inline constexpr const char* CLI_VERSION = "1.0.0";
+
+struct JobFailure {
+    std::string code;      // schema_error, validation_error, resource_error, io_error, solver_error
+    std::string message;
+    std::string field;
+    std::string hint;
+    int exit_code = 4;
+};
+
+struct JobException : std::runtime_error {
+    JobFailure failure;
+    explicit JobException(JobFailure f)
+        : std::runtime_error(f.message), failure(std::move(f)) {}
+};
+
+[[noreturn]] inline void fail(int exit_code, const std::string& code,
+                              const std::string& field, const std::string& message,
+                              const std::string& hint = "") {
+    JobFailure f;
+    f.code = code;
+    f.message = message;
+    f.field = field;
+    f.hint = hint;
+    f.exit_code = exit_code;
+    throw JobException(f);
+}
+
+inline json::Value error_json(const JobFailure& f) {
+    json::Value out = json::Value::object();
+    out.set("status", json::Value::string("error"));
+    json::Value err = json::Value::object();
+    err.set("code", json::Value::string(f.code));
+    err.set("message", json::Value::string(f.message));
+    if (!f.field.empty()) err.set("field", json::Value::string(f.field));
+    if (!f.hint.empty()) err.set("hint", json::Value::string(f.hint));
+    out.set("error", std::move(err));
+    return out;
+}
+
+inline std::string list_keys(const std::vector<std::string>& keys, size_t limit = 12) {
+    std::vector<std::string> sorted = keys;
+    std::sort(sorted.begin(), sorted.end());
+    std::string s;
+    for (size_t i = 0; i < sorted.size() && i < limit; ++i) {
+        if (i > 0) s += ", ";
+        s += sorted[i];
+    }
+    if (sorted.size() > limit) s += ", ...";
+    return s;
+}
+
+inline std::string allowed_hint(std::initializer_list<const char*> allowed) {
+    return "allowed values: " + list_keys(std::vector<std::string>(allowed.begin(), allowed.end()));
+}
+
+template <typename Map>
+inline std::string map_keys_hint(const Map& m) {
+    std::vector<std::string> keys;
+    for (const auto& kv : m) keys.push_back(kv.first);
+    if (keys.empty()) return "mesh has no physical groups of that kind";
+    return "available: " + list_keys(keys, 20);
+}
+
+inline void check_object(const json::Value& v, const std::string& field) {
+    if (!v.is_object())
+        fail(3, "schema_error", field, "'" + field + "' must be a JSON object");
+}
+
+inline void check_allowed(const json::Value& obj, const std::string& field,
+                          std::initializer_list<const char*> allowed) {
+    for (const auto& kv : obj.obj_val) {
+        bool ok = false;
+        for (const char* a : allowed) {
+            if (kv.first == a) { ok = true; break; }
+        }
+        if (!ok) {
+            fail(3, "schema_error", field + "." + kv.first,
+                 "unknown property '" + kv.first + "' in '" + field + "'",
+                 "allowed properties: " +
+                     list_keys(std::vector<std::string>(allowed.begin(), allowed.end())));
+        }
+    }
+}
+
+inline std::string req_string(const json::Value& obj, const std::string& key,
+                              const std::string& field) {
+    const json::Value* v = obj.find(key);
+    if (!v) fail(3, "schema_error", field + "." + key, "missing required property '" + key + "'");
+    if (!v->is_string())
+        fail(3, "schema_error", field + "." + key, "'" + key + "' must be a string");
+    return v->as_string();
+}
+
+inline std::string opt_string(const json::Value& obj, const std::string& key,
+                              const std::string& field, const std::string& def = "") {
+    const json::Value* v = obj.find(key);
+    if (!v) return def;
+    if (!v->is_string())
+        fail(3, "schema_error", field + "." + key, "'" + key + "' must be a string");
+    return v->as_string();
+}
+
+inline double opt_number(const json::Value& obj, const std::string& key,
+                         const std::string& field, double def, bool required = false) {
+    const json::Value* v = obj.find(key);
+    if (!v) {
+        if (required)
+            fail(3, "schema_error", field + "." + key, "missing required number '" + key + "'");
+        return def;
+    }
+    if (!v->is_number())
+        fail(3, "schema_error", field + "." + key, "'" + key + "' must be a number");
+    return v->as_double();
+}
+
+inline long long opt_int(const json::Value& obj, const std::string& key,
+                         const std::string& field, long long def, bool required = false) {
+    const json::Value* v = obj.find(key);
+    if (!v) {
+        if (required)
+            fail(3, "schema_error", field + "." + key, "missing required integer '" + key + "'");
+        return def;
+    }
+    if (!v->is_number() || std::floor(v->as_double()) != v->as_double())
+        fail(3, "schema_error", field + "." + key, "'" + key + "' must be an integer");
+    return static_cast<long long>(v->as_double());
+}
+
+inline bool opt_bool(const json::Value& obj, const std::string& key,
+                     const std::string& field, bool def) {
+    const json::Value* v = obj.find(key);
+    if (!v) return def;
+    if (!v->is_bool())
+        fail(3, "schema_error", field + "." + key, "'" + key + "' must be true or false");
+    return v->as_bool();
+}
+
+inline std::vector<double> number_array(const json::Value& v, const std::string& field) {
+    if (!v.is_array())
+        fail(3, "schema_error", field, "'" + field + "' must be an array of numbers");
+    std::vector<double> out;
+    for (size_t i = 0; i < v.arr_val.size(); ++i) {
+        if (!v.arr_val[i].is_number())
+            fail(3, "schema_error", field + "[" + std::to_string(i) + "]",
+                 "array entries must be numbers");
+        out.push_back(v.arr_val[i].as_double());
+    }
+    return out;
+}
+
+inline std::vector<int> int_array(const json::Value& v, const std::string& field) {
+    if (!v.is_array())
+        fail(3, "schema_error", field, "'" + field + "' must be an array of integers");
+    std::vector<int> out;
+    for (size_t i = 0; i < v.arr_val.size(); ++i) {
+        const auto& e = v.arr_val[i];
+        if (!e.is_number() || std::floor(e.as_double()) != e.as_double())
+            fail(3, "schema_error", field + "[" + std::to_string(i) + "]",
+                 "array entries must be integers");
+        out.push_back(static_cast<int>(e.as_double()));
+    }
+    return out;
+}
+
+struct BCSpec {
+    std::string type;
+    std::string set_name;
+    std::vector<int> nodes;
+    bool all = false;
+    std::vector<int> dofs;
+    bool has_dofs = false;
+    double value = 0.0;
+    bool has_value = false;
+    std::vector<double> components;
+    double h = 0.0;
+    double T_inf = 0.0;
+    std::string field;
+};
+
+struct Job {
+    std::filesystem::path path;
+    std::filesystem::path dir;
+    std::filesystem::path mesh_path;
+    std::filesystem::path output_dir;
+    std::string name;
+    int schema_version = SCHEMA_VERSION;
+    std::string analysis;
+    std::string mesh_format;
+    std::string mesh_arg;
+
+    Material material;
+    std::vector<std::pair<std::string, Material>> volume_materials;
+    PlaneType plane = PlaneType::STRESS;
+    IntegrationType integration = IntegrationType::FULL;
+    BCEnforcement bc_mode = BCEnforcement::ELIMINATION;
+    LinearSolverType solver = LinearSolverType::AUTO;
+    preconditioners::PreconditionerType prec = preconditioners::PreconditionerType::JACOBI;
+    int cg_max_iter = 10000;
+    double cg_tol = 1e-10;
+    int modal_modes = 10;
+    double heat_source = 0.0;
+    bool vtk = true;
+    bool overwrite = false;
+
+    runtime::Profile profile = runtime::Profile::BALANCED;
+    int threads = 0;
+    int memory_budget_mb = 0;
+    double wall_timeout_s = 0.0;
+    bool force_budget = false;
+
+    std::vector<BCSpec> bcs;
+    std::vector<std::string> warnings;
+};
+
+inline Material parse_material(const json::Value& obj, const std::string& field,
+                               const Material& base) {
+    check_object(obj, field);
+    check_allowed(obj, field, {"E", "nu", "rho", "thickness", "alpha", "k", "cp"});
+    Material m = base;
+    if (obj.contains("E")) m.E = opt_number(obj, "E", field, m.E, true);
+    if (obj.contains("nu")) m.nu = opt_number(obj, "nu", field, m.nu, true);
+    if (obj.contains("rho")) m.rho = opt_number(obj, "rho", field, m.rho);
+    if (obj.contains("thickness")) m.t = opt_number(obj, "thickness", field, m.t);
+    if (obj.contains("alpha")) m.alpha = opt_number(obj, "alpha", field, m.alpha);
+    if (obj.contains("k")) m.k = opt_number(obj, "k", field, m.k);
+    if (obj.contains("cp")) m.cp = opt_number(obj, "cp", field, m.cp);
+    return m;
+}
+
+inline std::string file_extension_lower(const std::filesystem::path& p) {
+    std::string e = p.extension().string();
+    std::transform(e.begin(), e.end(), e.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return e;
+}
+
+inline Job load_job(const std::string& job_path) {
+    namespace fs = std::filesystem;
+    Job j;
+    std::error_code ec;
+    fs::path raw(job_path);
+    fs::path abs = fs::absolute(raw, ec);
+    if (ec) abs = raw;
+    j.path = abs.lexically_normal();
+    j.dir = j.path.parent_path();
+
+    if (!fs::exists(j.path)) {
+        fail(7, "io_error", "job", "job file not found: " + j.path.string(),
+             "pass a path to a schema v1 job JSON file");
+    }
+
+    json::Value root;
+    try {
+        root = json::Value::parse_file(j.path.string());
+    } catch (const json::ParseError& e) {
+        fail(3, "schema_error", "job", std::string("invalid JSON: ") + e.what(),
+             "fix the JSON syntax at the reported line and column");
+    } catch (const std::exception& e) {
+        fail(7, "io_error", "job", e.what());
+    }
+    if (!root.is_object()) {
+        fail(3, "schema_error", "job", "job JSON must be an object",
+             "see schema/job-v1.schema.json");
+    }
+    check_allowed(root, "job",
+                  {"schema_version", "name", "description", "mesh", "units", "analysis",
+                   "material", "volume_materials", "plane", "integration", "bc", "solver",
+                   "preconditioner", "cg_max_iter", "cg_tol", "modal_modes", "heat_source",
+                   "boundary_conditions", "resources", "output_dir", "overwrite", "vtk"});
+
+    const long long sv = opt_int(root, "schema_version", "job", 0, true);
+    if (sv != SCHEMA_VERSION) {
+        fail(3, "schema_error", "job.schema_version",
+             "unsupported schema_version " + std::to_string(sv),
+             "this CLI supports schema_version " + std::to_string(SCHEMA_VERSION));
+    }
+
+    j.name = req_string(root, "name", "job");
+    if (j.name.empty() || j.name.find('/') != std::string::npos ||
+        j.name.find('\\') != std::string::npos || j.name == "." || j.name == "..") {
+        fail(3, "schema_error", "job.name",
+             "name must be a non-empty file-name-safe string (no path separators)",
+             "use letters, digits, dots, underscores or hyphens");
+    }
+
+    j.mesh_arg = req_string(root, "mesh", "job");
+    if (j.mesh_arg.empty())
+        fail(3, "schema_error", "job.mesh", "mesh path must not be empty");
+    fs::path mesh_raw(j.mesh_arg);
+    j.mesh_path = (mesh_raw.is_absolute() ? mesh_raw : (j.dir / mesh_raw)).lexically_normal();
+    j.mesh_format = file_extension_lower(j.mesh_path);
+
+    const std::string units = req_string(root, "units", "job");
+    std::string units_l = units;
+    std::transform(units_l.begin(), units_l.end(), units_l.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (units_l != "si") {
+        fail(3, "schema_error", "job.units",
+             "unsupported units '" + units + "'",
+             "convert mesh, geometry and material values to SI units "
+             "(m, kg, s, N, Pa, K) and set \"units\": \"SI\"");
+    }
+
+    j.analysis = req_string(root, "analysis", "job");
+    if (j.analysis != "static" && j.analysis != "modal" && j.analysis != "thermal") {
+        fail(4, "validation_error", "job.analysis",
+             "unsupported analysis '" + j.analysis + "'",
+             "supported analyses: static, modal, thermal");
+    }
+
+    const json::Value* mat = root.find("material");
+    if (!mat) {
+        fail(3, "schema_error", "job.material", "missing required property 'material'",
+             "provide at least E and nu for structural analyses, or k/thickness for thermal");
+    }
+    j.material = parse_material(*mat, "job.material", Material::steel());
+    if (j.analysis == "static" || j.analysis == "modal") {
+        if (!mat->contains("E") || !mat->contains("nu")) {
+            fail(3, "schema_error", "job.material",
+                 "structural analyses require 'E' (Pa) and 'nu'",
+                 "add \"E\" and \"nu\" to material");
+        }
+        if (j.material.E <= 0.0)
+            fail(4, "validation_error", "job.material.E", "E must be positive (Pa)");
+        if (!(j.material.nu > -1.0 && j.material.nu < 0.5))
+            fail(4, "validation_error", "job.material.nu", "nu must be between -1 and 0.5");
+        if (j.material.rho <= 0.0)
+            fail(4, "validation_error", "job.material.rho", "rho must be positive (kg/m3)");
+    } else if (j.analysis == "thermal") {
+        if (!mat->contains("k"))
+            fail(3, "schema_error", "job.material", "thermal analysis requires 'k' (W/mK)");
+        if (!mat->contains("thickness"))
+            fail(3, "schema_error", "job.material",
+                 "thermal analysis requires 'thickness' (m, 2D) or a positive placeholder for 3D");
+        if (j.material.k <= 0.0)
+            fail(4, "validation_error", "job.material.k", "k must be positive (W/mK)");
+        if (j.material.t <= 0.0)
+            fail(4, "validation_error", "job.material.thickness", "thickness must be positive (m)");
+    }
+
+    const json::Value* vm = root.find("volume_materials");
+    if (vm) {
+        check_object(*vm, "job.volume_materials");
+        for (const auto& kv : vm->obj_val) {
+            const std::string f = "job.volume_materials." + kv.first;
+            Material m = parse_material(kv.second, f, Material::steel());
+            const json::Value& mo = kv.second;
+            if ((j.analysis == "static" || j.analysis == "modal") &&
+                (!mo.contains("E") || !mo.contains("nu")))
+                fail(3, "schema_error", f, "material override requires 'E' and 'nu'");
+            if (j.analysis == "thermal" && !mo.contains("k"))
+                fail(3, "schema_error", f, "thermal material override requires 'k'");
+            j.volume_materials.emplace_back(kv.first, m);
+        }
+    }
+
+    const std::string plane_s = opt_string(root, "plane", "job", "stress");
+    if (plane_s == "stress") j.plane = PlaneType::STRESS;
+    else if (plane_s == "strain") j.plane = PlaneType::STRAIN;
+    else fail(3, "schema_error", "job.plane", "unknown plane '" + plane_s + "'",
+              allowed_hint({"stress", "strain"}));
+
+    const std::string integ_s = opt_string(root, "integration", "job", "full");
+    if (integ_s == "full") j.integration = IntegrationType::FULL;
+    else if (integ_s == "sri") j.integration = IntegrationType::SRI;
+    else if (integ_s == "bbar") j.integration = IntegrationType::BBAR;
+    else fail(3, "schema_error", "job.integration", "unknown integration '" + integ_s + "'",
+              allowed_hint({"full", "sri", "bbar"}));
+
+    const std::string bc_s = opt_string(root, "bc", "job", "elim");
+    if (bc_s == "elim") j.bc_mode = BCEnforcement::ELIMINATION;
+    else if (bc_s == "penalty") j.bc_mode = BCEnforcement::PENALTY;
+    else fail(3, "schema_error", "job.bc", "unknown bc '" + bc_s + "'",
+              allowed_hint({"elim", "penalty"}));
+
+    const std::string solver_s = opt_string(root, "solver", "job", "auto");
+    if (solver_s == "auto") j.solver = LinearSolverType::AUTO;
+    else if (solver_s == "cholesky") j.solver = LinearSolverType::CHOLESKY_DENSE;
+    else if (solver_s == "eigen") j.solver = LinearSolverType::EIGEN_LDLT;
+    else if (solver_s == "cg") j.solver = LinearSolverType::CG;
+    else fail(3, "schema_error", "job.solver", "unknown solver '" + solver_s + "'",
+              allowed_hint({"auto", "cholesky", "eigen", "cg"}));
+
+    const std::string prec_s = opt_string(root, "preconditioner", "job", "jacobi");
+    if (prec_s == "jacobi") j.prec = preconditioners::PreconditionerType::JACOBI;
+    else if (prec_s == "ssor") j.prec = preconditioners::PreconditionerType::SSOR;
+    else if (prec_s == "ic0") j.prec = preconditioners::PreconditionerType::IC0;
+    else if (prec_s == "block") j.prec = preconditioners::PreconditionerType::BLOCK_JACOBI;
+    else fail(3, "schema_error", "job.preconditioner", "unknown preconditioner '" + prec_s + "'",
+              allowed_hint({"jacobi", "ssor", "ic0", "block"}));
+
+    j.cg_max_iter = static_cast<int>(opt_int(root, "cg_max_iter", "job", 10000));
+    if (j.cg_max_iter <= 0)
+        fail(3, "schema_error", "job.cg_max_iter", "cg_max_iter must be positive");
+    j.cg_tol = opt_number(root, "cg_tol", "job", 1e-10);
+    if (j.cg_tol <= 0.0)
+        fail(3, "schema_error", "job.cg_tol", "cg_tol must be positive");
+    j.modal_modes = static_cast<int>(opt_int(root, "modal_modes", "job", 10));
+    if (j.modal_modes <= 0 || j.modal_modes > 1000)
+        fail(3, "schema_error", "job.modal_modes", "modal_modes must be in 1..1000");
+    j.heat_source = opt_number(root, "heat_source", "job", 0.0);
+
+    j.vtk = opt_bool(root, "vtk", "job", true);
+    j.overwrite = opt_bool(root, "overwrite", "job", false);
+
+    std::string out_arg = opt_string(root, "output_dir", "job", "");
+    if (out_arg.empty()) out_arg = "runs/" + j.name;
+    fs::path out_raw(out_arg);
+    j.output_dir = (out_raw.is_absolute() ? out_raw : (j.dir / out_raw)).lexically_normal();
+
+    const json::Value* res = root.find("resources");
+    if (res) {
+        check_object(*res, "job.resources");
+        check_allowed(*res, "job.resources",
+                      {"profile", "threads", "memory_mb", "timeout_s", "force"});
+        const std::string p = opt_string(*res, "profile", "job.resources", "balanced");
+        if (!runtime::parse_profile(p, j.profile))
+            fail(3, "schema_error", "job.resources.profile", "unknown profile '" + p + "'",
+                 allowed_hint({"eco", "balanced", "max"}));
+        j.threads = static_cast<int>(opt_int(*res, "threads", "job.resources", 0));
+        if (j.threads < 0 || j.threads > 1024)
+            fail(3, "schema_error", "job.resources.threads", "threads must be 0 (profile default) or 1..1024");
+        j.memory_budget_mb = static_cast<int>(opt_int(*res, "memory_mb", "job.resources", 0));
+        if (j.memory_budget_mb != 0 && j.memory_budget_mb < 64)
+            fail(3, "schema_error", "job.resources.memory_mb", "memory_mb must be 0 or at least 64");
+        j.wall_timeout_s = opt_number(*res, "timeout_s", "job.resources", 0.0);
+        if (j.wall_timeout_s < 0.0)
+            fail(3, "schema_error", "job.resources.timeout_s", "timeout_s must be > 0");
+        j.force_budget = opt_bool(*res, "force", "job.resources", false);
+    }
+
+    const json::Value* bcs = root.find("boundary_conditions");
+    if (bcs) {
+        if (!bcs->is_array())
+            fail(3, "schema_error", "job.boundary_conditions",
+                 "boundary_conditions must be an array");
+        for (size_t i = 0; i < bcs->arr_val.size(); ++i) {
+            const std::string field = "job.boundary_conditions[" + std::to_string(i) + "]";
+            const json::Value& b = bcs->arr_val[i];
+            check_object(b, field);
+            check_allowed(b, field,
+                          {"type", "set", "nodes", "all", "dofs", "value", "components",
+                           "h", "T_inf"});
+            BCSpec spec;
+            spec.field = field;
+            spec.type = req_string(b, "type", field);
+            const int type_count = (spec.type == "constraint") + (spec.type == "force") +
+                                   (spec.type == "pressure") + (spec.type == "traction") +
+                                   (spec.type == "temperature") + (spec.type == "heat_flux") +
+                                   (spec.type == "surface_flux") + (spec.type == "convection");
+            if (type_count == 0) {
+                fail(3, "schema_error", field + ".type",
+                     "unknown boundary condition type '" + spec.type + "'",
+                     allowed_hint({"constraint", "force", "pressure", "traction", "temperature",
+                                   "heat_flux", "surface_flux", "convection"}));
+            }
+            spec.set_name = opt_string(b, "set", field, "");
+            spec.all = opt_bool(b, "all", field, false);
+            const json::Value* nv = b.find("nodes");
+            if (nv) spec.nodes = int_array(*nv, field + ".nodes");
+            int selectors = (!spec.set_name.empty()) + (!spec.nodes.empty()) + (spec.all ? 1 : 0);
+            if (selectors == 0) {
+                fail(3, "schema_error", field,
+                     "boundary condition needs a selector: \"set\", \"nodes\", or \"all\": true");
+            }
+            if (selectors > 1) {
+                fail(3, "schema_error", field,
+                     "use exactly one selector: \"set\", \"nodes\", or \"all\": true");
+            }
+            if (b.find("dofs")) {
+                spec.dofs = int_array(b.at("dofs"), field + ".dofs");
+                spec.has_dofs = true;
+            }
+            if (b.find("value")) {
+                const json::Value& vv = b.at("value");
+                if (vv.is_number()) {
+                    spec.value = vv.as_double();
+                    spec.has_value = true;
+                } else if (vv.is_array()) {
+                    spec.components = number_array(vv, field + ".value");
+                } else {
+                    fail(3, "schema_error", field + ".value",
+                         "'value' must be a number or an array of numbers");
+                }
+            }
+            if (b.find("components")) {
+                if (!spec.components.empty())
+                    fail(3, "schema_error", field,
+                         "use either 'value' as an array or 'components', not both");
+                spec.components = number_array(b.at("components"), field + ".components");
+            }
+            spec.h = opt_number(b, "h", field, 0.0);
+            spec.T_inf = opt_number(b, "T_inf", field, 0.0);
+            j.bcs.push_back(std::move(spec));
+        }
+    }
+
+    return j;
+}
+
+// ------------------------------------------------------------------
+// Mesh loading
+// ------------------------------------------------------------------
+inline Mesh load_mesh(const Job& j) {
+    namespace fs = std::filesystem;
+    if (!fs::exists(j.mesh_path)) {
+        fail(7, "io_error", "job.mesh", "mesh file not found: " + j.mesh_path.string(),
+             "mesh paths in job JSON are resolved relative to the job file directory");
+    }
+    try {
+        if (j.mesh_format == ".msh") return gmsh_io::load_msh(j.mesh_path.string());
+        if (j.mesh_format == ".json") return mesh::load_json(j.mesh_path.string());
+    } catch (const std::exception& e) {
+        fail(4, "mesh_error", "job.mesh",
+             "failed to load mesh '" + j.mesh_path.string() + "': " + e.what(),
+             "supported formats: Gmsh ASCII v4.1 .msh (T3, T4, H8, T10) and 2D quad .json");
+    }
+    fail(4, "validation_error", "job.mesh",
+         "unsupported mesh format '" + j.mesh_format + "'",
+         "supported extensions: .msh (Gmsh ASCII v4.x) and .json (2D quad mesh)");
+}
+
+inline std::string element_summary(const Mesh& m) {
+    std::vector<std::string> parts;
+    auto add = [&](const char* name, int n) {
+        if (n > 0) parts.push_back(std::string(name) + "=" + std::to_string(n));
+    };
+    add("Q4", m.num_quads());
+    add("Q8", m.num_quad8s());
+    add("T3", m.num_tris());
+    add("Bar", m.num_bars());
+    add("T4", m.num_tets());
+    add("H8", m.num_hexes());
+    add("T10", m.num_tet10s());
+    if (parts.empty()) return "none (no supported elements found)";
+    std::string s;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (i) s += ", ";
+        s += parts[i];
+    }
+    return s;
+}
+
+inline json::Value mesh_info_json(const Mesh& m, const Job* j = nullptr) {
+    json::Value info = json::Value::object();
+    if (j) {
+        info.set("path", json::Value::string(j->mesh_path.string()));
+        info.set("format", json::Value::string(j->mesh_format.empty() ? "unknown" : j->mesh_format));
+    }
+    info.set("dimension", json::Value::number(m.effective_dim()));
+    info.set("nodes", json::Value::number(m.num_nodes()));
+
+    long long elems = static_cast<long long>(m.num_quads()) + m.num_quad8s() +
+                      m.num_tris() + m.num_bars() + m.num_hexes() +
+                      m.num_tets() + m.num_tet10s();
+    info.set("elements", json::Value::number(static_cast<double>(elems)));
+    info.set("dofs", json::Value::number(m.num_dofs()));
+
+    json::Value by_type = json::Value::object();
+    if (m.num_quads() > 0) by_type.set("Q4", json::Value::number(m.num_quads()));
+    if (m.num_quad8s() > 0) by_type.set("Q8", json::Value::number(m.num_quad8s()));
+    if (m.num_tris() > 0) by_type.set("T3", json::Value::number(m.num_tris()));
+    if (m.num_bars() > 0) by_type.set("Bar", json::Value::number(m.num_bars()));
+    if (m.num_tets() > 0) by_type.set("T4", json::Value::number(m.num_tets()));
+    if (m.num_hexes() > 0) by_type.set("H8", json::Value::number(m.num_hexes()));
+    if (m.num_tet10s() > 0) by_type.set("T10", json::Value::number(m.num_tet10s()));
+    info.set("elements_by_type", std::move(by_type));
+
+    if (m.num_nodes() > 0) {
+        double xmin = m.nodes[0].x, xmax = m.nodes[0].x;
+        double ymin = m.nodes[0].y, ymax = m.nodes[0].y;
+        double zmin = m.nodes[0].z, zmax = m.nodes[0].z;
+        for (const auto& n : m.nodes) {
+            xmin = std::min(xmin, n.x); xmax = std::max(xmax, n.x);
+            ymin = std::min(ymin, n.y); ymax = std::max(ymax, n.y);
+            zmin = std::min(zmin, n.z); zmax = std::max(zmax, n.z);
+        }
+        json::Value bmin = json::Value::array();
+        bmin.push(json::Value::number(xmin));
+        bmin.push(json::Value::number(ymin));
+        bmin.push(json::Value::number(zmin));
+        json::Value bmax = json::Value::array();
+        bmax.push(json::Value::number(xmax));
+        bmax.push(json::Value::number(ymax));
+        bmax.push(json::Value::number(zmax));
+        json::Value box = json::Value::object();
+        box.set("min", std::move(bmin));
+        box.set("max", std::move(bmax));
+        info.set("bounding_box", std::move(box));
+    }
+
+    auto set_counts = [](const auto& map) {
+        json::Value out = json::Value::object();
+        for (const auto& kv : map) {
+            out.set(kv.first, json::Value::number(static_cast<double>(kv.second.size())));
+        }
+        return out;
+    };
+    json::Value sets = json::Value::object();
+    sets.set("node_sets", set_counts(m.node_sets));
+    sets.set("surface_sets", set_counts(m.surface_sets));
+    sets.set("volume_sets", set_counts(m.volume_sets));
+    info.set("physical_sets", std::move(sets));
+    return info;
+}
+
+inline json::Value inspect(const std::string& mesh_path) {
+    namespace fs = std::filesystem;
+    fs::path raw(mesh_path);
+    fs::path abs = fs::absolute(raw).lexically_normal();
+    if (!fs::exists(abs)) {
+        fail(7, "io_error", "mesh", "mesh file not found: " + abs.string());
+    }
+    const std::string ext = file_extension_lower(abs);
+    Mesh m;
+    try {
+        if (ext == ".msh") m = gmsh_io::load_msh(abs.string());
+        else if (ext == ".json") m = mesh::load_json(abs.string());
+        else fail(4, "validation_error", "mesh", "unsupported mesh format '" + ext + "'",
+                  "supported extensions: .msh and .json");
+    } catch (const JobException&) {
+        throw;
+    } catch (const std::exception& e) {
+        fail(4, "mesh_error", "mesh", std::string("failed to load mesh: ") + e.what());
+    }
+    json::Value out = json::Value::object();
+    out.set("status", json::Value::string("ok"));
+    out.set("schema_version", json::Value::number(SCHEMA_VERSION));
+    Job fake;
+    fake.mesh_path = abs;
+    fake.mesh_format = ext;
+    out.set("mesh", mesh_info_json(m, &fake));
+    json::Value warnings = json::Value::array();
+    if (static_cast<long long>(m.num_quads()) + m.num_quad8s() + m.num_tris() +
+            m.num_bars() + m.num_hexes() + m.num_tets() + m.num_tet10s() == 0) {
+        warnings.push(json::Value::string(
+            "no supported elements found; supported .msh elements: T3 (2D), T4, H8, T10"));
+    }
+    if (m.node_sets.empty() && m.surface_sets.empty() && m.volume_sets.empty()) {
+        warnings.push(json::Value::string(
+            "mesh has no physical group names; use explicit nodes arrays or add physical groups in Gmsh"));
+    }
+    out.set("warnings", std::move(warnings));
+    return out;
+}
+
+// ------------------------------------------------------------------
+// Selector resolution and BC validation
+// ------------------------------------------------------------------
+inline std::vector<int> node_ids_for(const Job& j, const Mesh& m, const BCSpec& bc) {
+    const int n = m.num_nodes();
+    if (bc.all) {
+        std::vector<int> ids(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) ids[static_cast<size_t>(i)] = i;
+        return ids;
+    }
+    if (!bc.nodes.empty()) {
+        for (int id : bc.nodes) {
+            if (id < 0 || id >= n) {
+                fail(4, "validation_error", bc.field + ".nodes",
+                     "node id " + std::to_string(id) + " is out of range",
+                     "mesh has nodes 0.." + std::to_string(std::max(0, n - 1)));
+            }
+        }
+        return bc.nodes;
+    }
+    auto it = m.node_sets.find(bc.set_name);
+    if (it == m.node_sets.end()) {
+        fail(4, "validation_error", bc.field + ".set",
+             "unknown node set '" + bc.set_name + "' in " + bc.type + " boundary condition",
+             map_keys_hint(m.node_sets));
+    }
+    if (it->second.empty()) {
+        fail(4, "validation_error", bc.field + ".set",
+             "node set '" + bc.set_name + "' is empty");
+    }
+    return it->second;
+}
+
+inline const std::vector<std::vector<int>>& faces_for(const Mesh& m, const BCSpec& bc) {
+    auto it = m.surface_sets.find(bc.set_name);
+    if (it == m.surface_sets.end()) {
+        fail(4, "validation_error", bc.field + ".set",
+             "unknown surface set '" + bc.set_name + "' in " + bc.type + " boundary condition",
+             map_keys_hint(m.surface_sets));
+    }
+    if (it->second.empty()) {
+        fail(4, "validation_error", bc.field + ".set",
+             "surface set '" + bc.set_name + "' is empty");
+    }
+    for (size_t k = 0; k < it->second.size(); ++k) {
+        const size_t nf = it->second[k].size();
+        if (nf != 3 && nf != 6) {
+            fail(4, "validation_error", bc.field + ".set",
+                 "surface '" + bc.set_name + "' has faces with " + std::to_string(nf) +
+                     " nodes; only triangular faces (3 or 6 nodes) are supported",
+                 "use a T4/T10 mesh with triangular boundary faces");
+        }
+        for (int id : it->second[k]) {
+            if (id < 0 || id >= m.num_nodes()) {
+                fail(4, "validation_error", bc.field + ".set",
+                     "surface set references an out-of-range node");
+            }
+        }
+    }
+    return it->second;
+}
+
+inline void validate_job(const Job& j, const Mesh& m) {
+    const int dim = m.effective_dim();
+    const long long total_elems =
+        static_cast<long long>(m.num_quads()) + m.num_quad8s() + m.num_tris() +
+        m.num_bars() + m.num_hexes() + m.num_tets() + m.num_tet10s();
+    if (m.num_nodes() == 0 || total_elems == 0) {
+        fail(4, "validation_error", "job.mesh",
+             "mesh has no supported elements (" + element_summary(m) + ")",
+             "supported .msh elements: T3 (2D, no volume), T4, H8, T10; "
+             "supported .json: 2D quads");
+    }
+
+    if (!j.volume_materials.empty()) {
+        if (m.num_tet10s() == 0) {
+            fail(4, "validation_error", "job.volume_materials",
+                 "volume_materials requires a T10 mesh in schema v1");
+        }
+        for (const auto& kv : j.volume_materials) {
+            if (m.volume_sets.find(kv.first) == m.volume_sets.end()) {
+                fail(4, "validation_error", "job.volume_materials." + kv.first,
+                     "unknown volume set '" + kv.first + "'",
+                     map_keys_hint(m.volume_sets));
+            }
+        }
+    }
+
+    if (j.analysis == "static") {
+        if (dim != 2 && dim != 3) {
+            fail(4, "validation_error", "job.analysis", "static analysis requires a 2D or 3D mesh");
+        }
+    } else if (j.analysis == "modal") {
+        const bool has_supported_mass = m.num_quads() > 0 || m.num_tets() > 0 || m.num_tet10s() > 0;
+        const bool has_unsupported = m.num_quad8s() > 0 || m.num_tris() > 0 ||
+                                     m.num_bars() > 0 || m.num_hexes() > 0;
+        if (!has_supported_mass || has_unsupported) {
+            fail(4, "validation_error", "job.analysis",
+                 "modal analysis supports Q4, T4 and T10 elements only; found " +
+                     element_summary(m),
+                 "remesh with Q4/T4/T10 or use a static job");
+        }
+    } else if (j.analysis == "thermal") {
+        if (dim == 2) {
+            const long long other = static_cast<long long>(m.num_quad8s()) + m.num_tris() +
+                                    m.num_bars() + m.num_hexes() + m.num_tets() + m.num_tet10s();
+            if (m.num_quads() == 0 || other != 0) {
+                fail(4, "validation_error", "job.analysis",
+                     "2D thermal analysis supports Q4 meshes only; found " + element_summary(m),
+                     "use a 2D quad mesh or a 3D T10 mesh");
+            }
+        } else {
+            const long long other = static_cast<long long>(m.num_quads()) + m.num_quad8s() +
+                                    m.num_tris() + m.num_bars() + m.num_hexes() + m.num_tets();
+            if (m.num_tet10s() == 0 || other != 0) {
+                fail(4, "validation_error", "job.analysis",
+                     "3D thermal analysis supports T10 meshes only; found " + element_summary(m),
+                     "use a T10 tetrahedral mesh");
+            }
+        }
+    }
+
+    int constraint_count = 0;
+    int dirichlet_or_robin_count = 0;
+    for (const auto& bc : j.bcs) {
+        const std::string& t = bc.type;
+        const bool structural_ok = (t == "constraint" || t == "force" || t == "pressure" ||
+                                    t == "traction");
+        const bool thermal_ok = (t == "temperature" || t == "heat_flux" ||
+                                 t == "surface_flux" || t == "convection");
+        if (j.analysis == "thermal" && !thermal_ok) {
+            fail(4, "validation_error", bc.field + ".type",
+                 "boundary condition '" + t + "' is not valid for thermal analysis",
+                 allowed_hint({"temperature", "heat_flux", "surface_flux", "convection"}));
+        }
+        if (j.analysis != "thermal" && !structural_ok) {
+            fail(4, "validation_error", bc.field + ".type",
+                 "boundary condition '" + t + "' is not valid for " + j.analysis + " analysis",
+                 allowed_hint({"constraint", "force", "pressure", "traction"}));
+        }
+        if (j.analysis == "modal" && t != "constraint") {
+            fail(4, "validation_error", bc.field + ".type",
+                 "modal analysis supports constraint boundary conditions only",
+                 "remove loads or run a static job");
+        }
+
+        if (t == "pressure" || t == "traction" || t == "surface_flux" || t == "convection") {
+            if (dim != 3) {
+                fail(4, "validation_error", bc.field,
+                     "'" + t + "' requires a 3D mesh with triangular surface faces",
+                     "for 2D use force (static) or temperature/heat_flux (thermal)");
+            }
+            if (bc.set_name.empty()) {
+                fail(3, "schema_error", bc.field + ".set",
+                     "'" + t + "' requires a \"set\" naming a surface physical group",
+                     map_keys_hint(m.surface_sets));
+            }
+            (void)faces_for(m, bc);
+        } else {
+            (void)node_ids_for(j, m, bc);
+        }
+
+        if (t == "constraint") {
+            ++constraint_count;
+            if (bc.has_dofs) {
+                if (bc.dofs.empty()) {
+                    fail(3, "schema_error", bc.field + ".dofs", "dofs must not be empty");
+                }
+                for (int d : bc.dofs) {
+                    if (d < 0 || d >= dim) {
+                        fail(4, "validation_error", bc.field + ".dofs",
+                             "dof index " + std::to_string(d) + " is invalid for a " +
+                                 std::to_string(dim) + "D mesh",
+                             "use indices 0.." + std::to_string(dim - 1));
+                    }
+                }
+            }
+            if (bc.components.size() || bc.h != 0.0 || bc.T_inf != 0.0) {
+                fail(3, "schema_error", bc.field,
+                     "constraint accepts only set/nodes/all, dofs and value");
+            }
+        } else if (t == "force") {
+            if (bc.components.empty()) {
+                fail(3, "schema_error", bc.field + ".components",
+                     "force requires 'components' with one entry per dimension");
+            }
+            if (bc.components.size() != static_cast<size_t>(dim)) {
+                fail(4, "validation_error", bc.field + ".components",
+                     "a " + std::to_string(dim) + "D mesh needs " + std::to_string(dim) +
+                         " force components; got " + std::to_string(bc.components.size()),
+                     "components are per-node nodal forces in N");
+            }
+            if (bc.has_dofs) {
+                fail(3, "schema_error", bc.field,
+                     "force uses 'components', not 'dofs' plus 'value'");
+            }
+        } else if (t == "pressure") {
+            if (!bc.has_value) {
+                fail(3, "schema_error", bc.field + ".value",
+                     "pressure requires a numeric 'value' (Pa)");
+            }
+        } else if (t == "traction") {
+            if (bc.components.size() != 3) {
+                fail(3, "schema_error", bc.field + ".value",
+                     "traction requires a 3-entry vector (Pa)");
+            }
+        } else if (t == "temperature") {
+            ++dirichlet_or_robin_count;
+            if (!bc.has_value) {
+                fail(3, "schema_error", bc.field + ".value",
+                     "temperature requires a numeric 'value' (K)");
+            }
+        } else if (t == "heat_flux") {
+            if (!bc.has_value) {
+                fail(3, "schema_error", bc.field + ".value",
+                     "heat_flux requires a numeric 'value' (W, nodal)");
+            }
+            if (dim != 2) {
+                fail(4, "validation_error", bc.field,
+                     "heat_flux is a 2D nodal boundary condition",
+                     "use surface_flux (W/m2) on a 3D surface set");
+            }
+        } else if (t == "surface_flux") {
+            if (!bc.has_value) {
+                fail(3, "schema_error", bc.field + ".value",
+                     "surface_flux requires a numeric 'value' (W/m2, positive = into domain)");
+            }
+        } else if (t == "convection") {
+            ++dirichlet_or_robin_count;
+            if (bc.h <= 0.0) {
+                fail(3, "schema_error", bc.field + ".h",
+                     "convection requires 'h' > 0 (W/m2K)");
+            }
+            if (!j.bcs.empty() && bc.T_inf == 0.0) {
+                // T_inf is explicitly allowed to be 0 K; no error.
+            }
+        }
+    }
+
+    if (j.analysis == "static" || j.analysis == "modal") {
+        if (constraint_count == 0) {
+            fail(4, "validation_error", "job.boundary_conditions",
+                 j.analysis + " analysis requires at least one constraint",
+                 "add {\"type\":\"constraint\",\"set\":\"...\"} or explicit nodes");
+        }
+        if (j.analysis == "modal") return;
+    } else if (j.analysis == "thermal") {
+        if (dirichlet_or_robin_count == 0) {
+            fail(4, "validation_error", "job.boundary_conditions",
+                 "thermal analysis requires at least one temperature or convection boundary condition",
+                 "add a temperature constraint on a node set");
+        }
+    }
+}
+
+// Apply material and mechanical BCs to mesh (static/modal).
+inline void apply_to_mesh(const Job& j, Mesh& m) {
+    set_dimension(m.effective_dim());
+    m.mat = j.material;
+    m.plane = j.plane;
+    if (!j.volume_materials.empty()) {
+        for (const auto& kv : j.volume_materials) {
+            if (kv.first == "__all__" || kv.first.empty()) continue;
+            m.assign_volume_material(kv.first, kv.second);
+        }
+    }
+    if (j.analysis != "static" && j.analysis != "modal") return;
+
+    for (const auto& bc : j.bcs) {
+        if (bc.type == "constraint") {
+            std::vector<int> ids = node_ids_for(j, m, bc);
+            int dim = m.effective_dim();
+            std::vector<int> dofs = bc.has_dofs ? bc.dofs : std::vector<int>();
+            if (!bc.has_dofs) {
+                for (int d = 0; d < dim; ++d) dofs.push_back(d);
+            }
+            for (int nid : ids) {
+                for (int d : dofs) {
+                    m.dirichlet.push_back({nid, d, bc.value});
+                }
+            }
+        } else if (bc.type == "force") {
+            if (j.analysis != "static") continue;
+            std::vector<int> ids = node_ids_for(j, m, bc);
+            const int dim = m.effective_dim();
+            for (int nid : ids) {
+                for (int d = 0; d < dim; ++d) {
+                    if (bc.components[static_cast<size_t>(d)] != 0.0) {
+                        m.neumann.push_back({nid, d, bc.components[static_cast<size_t>(d)]});
+                    }
+                }
+            }
+        } else if (bc.type == "pressure") {
+            const auto& faces = faces_for(m, bc);
+            loads_3d::apply_surface_pressure(m, faces, bc.value, true);
+        } else if (bc.type == "traction") {
+            const auto& faces = faces_for(m, bc);
+            std::array<double, 3> tr = {bc.components[0], bc.components[1], bc.components[2]};
+            loads_3d::apply_surface_traction(m, faces, tr);
+        }
+    }
+}
+
+struct ThermalBCs {
+    std::vector<thermal::ThermalDirichletBC> dirichlet;
+    std::vector<thermal::ThermalNeumannBC> neumann_2d;
+    std::vector<thermal_3d::Thermal3DSurfaceFlux> flux_3d;
+    std::vector<thermal_3d::Thermal3DConvection> convection_3d;
+};
+
+inline ThermalBCs resolve_thermal_bcs(const Job& j, const Mesh& m) {
+    ThermalBCs out;
+    for (const auto& bc : j.bcs) {
+        if (bc.type == "temperature") {
+            std::vector<int> ids = node_ids_for(j, m, bc);
+            for (int nid : ids) out.dirichlet.push_back({nid, bc.value});
+        } else if (bc.type == "heat_flux") {
+            std::vector<int> ids = node_ids_for(j, m, bc);
+            for (int nid : ids) out.neumann_2d.push_back({nid, bc.value});
+        } else if (bc.type == "surface_flux") {
+            thermal_3d::Thermal3DSurfaceFlux f;
+            f.faces = faces_for(m, bc);
+            f.q_n = bc.value;
+            out.flux_3d.push_back(std::move(f));
+        } else if (bc.type == "convection") {
+            thermal_3d::Thermal3DConvection c;
+            c.faces = faces_for(m, bc);
+            c.h = bc.h;
+            c.T_inf = bc.T_inf;
+            out.convection_3d.push_back(std::move(c));
+        }
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------
+// Planning
+// ------------------------------------------------------------------
+inline fea::SolverConfig solver_config_for(const Job& j) {
+    fea::SolverConfig cfg;
+    cfg.solver = j.solver;
+    cfg.prec = j.prec;
+    cfg.bc_mode = j.bc_mode;
+    cfg.integration = j.integration;
+    cfg.cg_max_iter = j.cg_max_iter;
+    cfg.cg_tol = j.cg_tol;
+    cfg.verbose = false;
+    cfg.profile = j.profile;
+    cfg.threads = j.threads;
+    cfg.memory_budget_mb = j.memory_budget_mb;
+    cfg.wall_timeout_s = j.wall_timeout_s;
+    cfg.force_budget = j.force_budget;
+    return cfg;
+}
+
+struct Plan {
+    resources::Estimate est;
+    runtime::Budget budget;
+    LinearSolverType solver = LinearSolverType::AUTO;  // for static/modal
+    preconditioners::PreconditionerType prec = preconditioners::PreconditionerType::JACOBI;
+    long long peak_bytes = 0;
+    bool fits = false;
+    bool allowed = false;
+    std::string verdict;
+    std::string explain;
+    bool has_eigen = false;
+};
+
+inline Plan plan_job(const Job& j, const Mesh& m) {
+    Plan p;
+    p.est = resources::estimate_mesh(m);
+    p.budget = fea::resolve_budget(solver_config_for(j));
+    p.has_eigen = has_eigen_backend();
+    const long long budget_bytes =
+        static_cast<long long>(p.budget.memory_mb) * 1024LL * 1024LL;
+
+    if (j.analysis == "thermal") {
+        if (m.effective_dim() == 3) {
+            if (j.solver == LinearSolverType::AUTO) {
+                p.solver = (p.has_eigen &&
+                            p.est.peak_bytes(LinearSolverType::EIGEN_LDLT) <= budget_bytes)
+                               ? LinearSolverType::EIGEN_LDLT
+                               : LinearSolverType::CG;
+            } else {
+                p.solver = j.solver;
+            }
+        } else {
+            if (j.solver != LinearSolverType::AUTO) {
+                p.solver = j.solver;
+            } else {
+                p.solver = (m.num_nodes() > 500) ? LinearSolverType::CG
+                                                 : LinearSolverType::CHOLESKY_DENSE;
+            }
+        }
+        p.prec = preconditioners::PreconditionerType::JACOBI;
+    } else {
+        p.solver = (j.solver == LinearSolverType::AUTO)
+                       ? resources::recommend_solver(p.est, p.has_eigen, budget_bytes)
+                       : j.solver;
+        p.prec = j.prec;
+        if (p.solver == LinearSolverType::CG &&
+            p.prec == preconditioners::PreconditionerType::JACOBI &&
+            m.num_dofs() > 5000) {
+            // Match fea::solve auto-selection (conservative: IC0 or block can add storage).
+            p.prec = preconditioners::PreconditionerType::IC0;
+        }
+    }
+
+    // For modal, the dominant cost is the Eigen factor over free DOFs.
+    LinearSolverType mem_solver = p.solver;
+    if (j.analysis == "modal") {
+        mem_solver = (j.solver == LinearSolverType::CG) ? LinearSolverType::CG : LinearSolverType::EIGEN_LDLT;
+    }
+    p.peak_bytes = p.est.peak_bytes(mem_solver, p.budget.threads);
+    p.fits = p.peak_bytes <= budget_bytes;
+    p.allowed = p.fits || j.force_budget;
+    if (p.fits) {
+        p.verdict = "fits";
+    } else if (j.force_budget) {
+        p.verdict = "over_budget_forced";
+        p.explain = "estimated peak exceeds memory budget; proceeding because force is true";
+    } else {
+        p.verdict = "over_budget";
+        p.explain = "estimated peak " + std::to_string(p.peak_bytes / (1024 * 1024)) +
+                    " MB exceeds memory budget " + std::to_string(p.budget.memory_mb) + " MB";
+    }
+    return p;
+}
+
+inline json::Value plan_json(const Job& j, const Mesh& m, const Plan& p) {
+    json::Value out = json::Value::object();
+    out.set("status", json::Value::string("ok"));
+    out.set("schema_version", json::Value::number(SCHEMA_VERSION));
+    out.set("name", json::Value::string(j.name));
+    out.set("analysis", json::Value::string(j.analysis));
+    out.set("mesh", mesh_info_json(m, &j));
+
+    json::Value solver = json::Value::object();
+    solver.set("requested", json::Value::string(resources::solver_name(j.solver)));
+    solver.set("recommended", json::Value::string(resources::solver_name(p.solver)));
+    solver.set("preconditioner",
+               json::Value::string(preconditioners::preconditioner_name(p.prec)));
+    out.set("solver", std::move(solver));
+
+    json::Value res = json::Value::object();
+    res.set("profile", json::Value::string(runtime::profile_name(p.budget.profile)));
+    res.set("threads", json::Value::number(p.budget.threads));
+    res.set("memory_budget_mb", json::Value::number(p.budget.memory_mb));
+    res.set("timeout_s", json::Value::number(p.budget.wall_timeout_s));
+    res.set("estimated_peak_mb", json::Value::number(p.peak_bytes / (1024 * 1024)));
+    res.set("estimated_assembly_mb", json::Value::number(p.est.assembly_bytes / (1024 * 1024)));
+    res.set("estimated_csr_mb", json::Value::number(p.est.csr_bytes / (1024 * 1024)));
+    res.set("estimated_solver_workspace_mb",
+            json::Value::number(
+                std::max<long long>(0, p.peak_bytes - p.est.assembly_bytes - p.est.csr_bytes) /
+                (1024 * 1024)));
+    res.set("dofs", json::Value::number(static_cast<double>(p.est.dofs)));
+    res.set("elements", json::Value::number(static_cast<double>(p.est.elements)));
+    res.set("triplets", json::Value::number(static_cast<double>(p.est.triplets)));
+    res.set("nnz_estimate", json::Value::number(static_cast<double>(p.est.nnz_est)));
+    res.set("force", json::Value::boolean(p.allowed && !p.fits));
+    out.set("resources", std::move(res));
+
+    json::Value budget = json::Value::object();
+    budget.set("fits", json::Value::boolean(p.fits));
+    budget.set("allowed", json::Value::boolean(p.allowed));
+    budget.set("verdict", json::Value::string(p.verdict));
+    if (!p.explain.empty()) budget.set("explain", json::Value::string(p.explain));
+    out.set("budget", std::move(budget));
+    out.set("output_dir", json::Value::string(j.output_dir.string()));
+    return out;
+}
+
+}  // namespace job

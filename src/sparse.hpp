@@ -20,18 +20,30 @@ struct CSRMatrix {
     CSRMatrix() = default;
 
     // Matrix-vector product: y = A * x (OpenMP parallel for large systems)
-    std::vector<double> operator*(const std::vector<double>& x) const {
+    // Writes into pre-sized y to avoid allocating inside iterative solvers.
+    void multiply(const std::vector<double>& x, std::vector<double>& y) const {
         if (static_cast<int>(x.size()) != nrows)
-            throw std::runtime_error("CSR: dimension mismatch in operator*");
-        std::vector<double> y(nrows, 0.0);
+            throw std::runtime_error("CSR: dimension mismatch in multiply");
+        if (static_cast<int>(y.size()) != nrows) y.resize(nrows, 0.0);
+        const double* xp = x.data();
+        double* yp = y.data();
+        const int* rp = row_ptr.data();
+        const int* ci = col_ind.data();
+        const double* vv = values.data();
         #pragma omp parallel for schedule(static) if(nrows >= 512)
         for (int i = 0; i < nrows; ++i) {
             double sum = 0.0;
-            for (int k = row_ptr[i]; k < row_ptr[i + 1]; ++k) {
-                sum += values[k] * x[col_ind[k]];
+            for (int k = rp[i]; k < rp[i + 1]; ++k) {
+                sum += vv[k] * xp[ci[k]];
             }
-            y[i] = sum;
+            yp[i] = sum;
         }
+    }
+
+    // Convenience allocating product
+    std::vector<double> operator*(const std::vector<double>& x) const {
+        std::vector<double> y;
+        multiply(x, y);
         return y;
     }
 
@@ -74,73 +86,54 @@ struct COOMatrix {
         val.push_back(v);
     }
 
-    // Convert to CSR by sorting and compressing duplicates
+    // Convert to CSR by sorting and compressing duplicates.
+    // One sorted entry buffer and one merge pass; no whole-matrix copies.
     CSRMatrix to_csr() const {
-        int nnz = static_cast<int>(val.size());
-
-        // Build COO triplets for sorting
-        std::vector<std::tuple<int, int, double>> triplets(nnz);
+        struct Entry {
+            int row;
+            int col;
+            double val;
+        };
+        const int nnz = static_cast<int>(val.size());
+        std::vector<Entry> entries;
+        entries.reserve(nnz);
         for (int k = 0; k < nnz; ++k) {
-            triplets[k] = {row[k], col[k], val[k]};
+            entries.push_back({row[k], col[k], val[k]});
         }
 
-        // Sort by (row, col)
-        std::sort(triplets.begin(), triplets.end(),
-                  [](const auto& a, const auto& b) {
-                      if (std::get<0>(a) != std::get<0>(b))
-                          return std::get<0>(a) < std::get<0>(b);
-                      return std::get<1>(a) < std::get<1>(b);
+        std::sort(entries.begin(), entries.end(),
+                  [](const Entry& a, const Entry& b) {
+                      if (a.row != b.row) return a.row < b.row;
+                      return a.col < b.col;
                   });
 
-        // Compress duplicates: merge entries with same (row, col)
         CSRMatrix csr;
         csr.nrows = nrows;
         csr.values.reserve(nnz);
         csr.col_ind.reserve(nnz);
-
-        int prev_r = -1, prev_c = -1;
-        for (int k = 0; k < nnz; ++k) {
-            int r = std::get<0>(triplets[k]);
-            int c = std::get<1>(triplets[k]);
-            double v = std::get<2>(triplets[k]);
-
-            if (r == prev_r && c == prev_c) {
-                csr.values.back() += v;
-            } else {
-                csr.values.push_back(v);
-                csr.col_ind.push_back(c);
-                prev_r = r;
-                prev_c = c;
-            }
-        }
-
-        // Build row_ptr: count entries per row, then prefix sum
-        int nnz_compressed = static_cast<int>(csr.values.size());
         csr.row_ptr.assign(nrows + 1, 0);
 
-        // We need to know which row each compressed entry belongs to.
-        // Re-derive from sorted triplets (track row transitions).
-        {
-            std::vector<int> entry_rows;
-            entry_rows.reserve(nnz_compressed);
-            int last_r = -1;
-            for (int k = 0; k < nnz; ++k) {
-                int r = std::get<0>(triplets[k]);
-                int c = std::get<1>(triplets[k]);
-                if (k == 0 || r != std::get<0>(triplets[k - 1]) ||
-                    c != std::get<1>(triplets[k - 1])) {
-                    entry_rows.push_back(r);
+        int cur_row = -1;
+        int prev_c = -1;
+        for (const Entry& e : entries) {
+            if (e.row != cur_row) {
+                for (int rr = cur_row + 1; rr <= e.row; ++rr) {
+                    csr.row_ptr[rr] = static_cast<int>(csr.values.size());
                 }
+                cur_row = e.row;
+                prev_c = -1;
             }
-
-            for (int r : entry_rows) {
-                csr.row_ptr[r + 1]++;
-            }
-            for (int i = 0; i < nrows; ++i) {
-                csr.row_ptr[i + 1] += csr.row_ptr[i];
+            if (e.col == prev_c) {
+                csr.values.back() += e.val;
+            } else {
+                csr.values.push_back(e.val);
+                csr.col_ind.push_back(e.col);
+                prev_c = e.col;
             }
         }
-
+        for (int rr = cur_row + 1; rr <= nrows; ++rr) {
+            csr.row_ptr[rr] = static_cast<int>(csr.values.size());
+        }
         return csr;
     }
 };

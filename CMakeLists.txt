@@ -6,9 +6,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(CRUCIBLE_ENABLE_EIGEN "Enable Eigen3 sparse direct LDLT backend" ON)
 
-# Homebrew libomp path on Apple Silicon
-if(APPLE)
-  set(OpenMP_ROOT "/opt/homebrew/opt/libomp")
+# Optional Homebrew libomp discovery on Apple Silicon / Intel
+if(APPLE AND NOT DEFINED OpenMP_ROOT)
+  foreach(_omp_candidate /opt/homebrew/opt/libomp /usr/local/opt/libomp)
+    if(EXISTS "${_omp_candidate}/include/omp.h")
+      set(OpenMP_ROOT "${_omp_candidate}")
+      break()
+    endif()
+  endforeach()
 endif()
 
 find_package(OpenMP REQUIRED)
@@ -41,6 +46,11 @@ endif()
 # ------------------------------------------------------------------
 set(FEA_HEADERS
   src/fea_types.hpp
+  src/runtime.hpp
+  src/resource_estimate.hpp
+  src/json.hpp
+  src/job.hpp
+  src/cli_run.hpp
   src/elements.hpp
   src/elements_3d.hpp
   src/loads_3d.hpp

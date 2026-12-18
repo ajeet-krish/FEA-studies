@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "resources": {
+    "profile": "balanced",
+    "threads": 5,
+    "memory_mb": 8192
+  },
+  "jobs": [
+    { "job": "jobs/lug_static.json", "output_dir": "../output/batch_demo/lug_static" },
+    { "job": "jobs/lug_modal.json", "output_dir": "../output/batch_demo/lug_modal" },
+    { "job": "jobs/lug_thermal.json", "output_dir": "../output/batch_demo/lug_thermal" }
+  ]
+}

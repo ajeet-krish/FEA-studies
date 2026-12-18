@@ -2,7 +2,7 @@
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-77-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-94-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Interactive Project Website: [https://ajeet-krish.github.io/Crucible-FEA/](https://ajeet-krish.github.io/Crucible-FEA/)
@@ -13,7 +13,7 @@ Before aerospace, space, or robotics teams build physical hardware, they run com
 
 **CrucibleFEA** is a 2D and 3D physics simulator written from scratch in C++20. Instead of relying on a commercial black-box tool, this project implements the full simulation pipeline directly: importing 3D CAD shapes, simulating mechanical forces, extreme heat, deep-space radiation, and natural vibration, and exporting interactive 3D visualizations for the web.
 
-To prove the math is trustworthy, the solver is tested against **20 textbook and analytical benchmarks** and **77 automated unit tests**, then applied to **six real-world 3D aerospace, spacecraft, and robotics hardware studies**.
+To prove the math is trustworthy, the solver is tested against **20 textbook and analytical benchmarks** and **94 automated unit tests**, then applied to **six real-world 3D aerospace, spacecraft, and robotics hardware studies**.
 
 ## Contents
 
@@ -193,6 +193,10 @@ On 3D scaling tests up to 12,177 unknowns, the multi-core iterative solver scale
 Crucible-FEA/
 ├── src/                        # C++20 FEA solver library & simulation drivers
 │   ├── fea.hpp                 # Unified solver interface & configuration
+│   ├── runtime.hpp             # Thread caps, deadlines, cancellation, RSS telemetry
+│   ├── resource_estimate.hpp   # Memory & solver cost estimator (preflight)
+│   ├── job.hpp / json.hpp      # Versioned job contract, validation, planning
+│   ├── cli_run.hpp             # inspect/validate/plan/run/result/batch commands
 │   ├── elements.hpp            # 2D building blocks (Bar, T3, Q4, Q8)
 │   ├── elements_3d.hpp         # 3D building blocks (T4, H8, curved T10)
 │   ├── sparse.hpp              # Memory-efficient sparse matrix math (OpenMP)
@@ -205,11 +209,14 @@ Crucible-FEA/
 │   ├── contact.hpp             # Surface-to-surface contact solver
 │   └── vtk_export.hpp          # ParaView 3D visualization exporter
 ├── cad/                        # Parametric 3D CAD scripts (.geo) & STEP files (.step)
-├── tests/                      # 77 automated Google Test verification checks
+├── tests/                      # 93 automated Google Test verification checks
 ├── scripts/
+│   ├── measure_resources.py    # Wall time, peak RSS, thread-count baseline/check
 │   ├── generate_publication_plots.py  # Publication chart generator
 │   ├── export_web_data.py      # Converts solver output for the 3D web viewer
 │   └── postprocess.py          # Contour & convergence plotting tools
+├── schema/                     # job-v1 and result-v1 JSON schemas
+├── examples/                   # Sample jobs and a batch manifest
 ├── web/                        # React + TypeScript + Three.js interactive website
 └── docs/                       # Built static website for GitHub Pages
 ```
@@ -223,7 +230,7 @@ Crucible-FEA/
 - Python 3.9+ with NumPy and Matplotlib (for charts)
 - Node.js 20+ (only if rebuilding the `web/` frontend)
 
-### Build & Run All 77 Accuracy Tests
+### Build & Run All 94 Accuracy Tests
 
 ```bash
 cmake -B build && cmake --build build -j$(nproc)
@@ -240,6 +247,47 @@ cmake -B build && cmake --build build -j$(nproc)
 ./build/FEA_ActuatorHousing
 ./build/FEA_CubeSatRadiator
 ```
+
+### Safe Agent CLI & Resource Limits
+
+Every solve runs under an explicit CPU, memory, and wall-time budget. Defaults
+leave headroom for the operating system so a solve does not peg every core:
+`eco` uses 2 threads, `balanced` uses half the hardware threads, `max` leaves
+two threads free. Jobs are validated and cost-estimated before allocation, and
+over-budget runs are rejected with a machine-readable reason unless forced.
+
+```bash
+# Discover commands, schema, profiles, exit codes
+./build/crucible capabilities
+
+# Inspect a mesh: nodes, DOFs, element types, physical set names
+./build/crucible inspect cad/lug_bracket.msh
+
+# Validate, cost-plan, run, and read the manifest
+./build/crucible validate examples/jobs/lug_static.json
+./build/crucible plan examples/jobs/lug_static.json
+./build/crucible run examples/jobs/lug_static.json
+./build/crucible result examples/jobs/runs/lug_static --summary
+
+# Process-per-job batch with shared thread and memory budgets
+./build/crucible batch examples/batch_lug_manifest.json
+
+# Measure wall time, peak RSS, and thread count against the baseline
+python3 scripts/measure_resources.py --quick
+python3 scripts/measure_resources.py --baseline scripts/resource-baseline.json
+```
+
+Job profiles: `eco` (2 threads, 2048 MB, 300 s), `balanced` (half hardware
+threads, 4096 MB, 600 s), `max` (hardware threads minus two, 8192 MB, 1200 s).
+Override per job with `resources.threads`, `resources.memory_mb`,
+`resources.timeout_s`, or CLI flags `--threads`, `--memory-mb`, `--timeout-s`,
+`--profile`. Outputs are staged and atomically published; existing run
+directories are never overwritten without `overwrite: true` or `--overwrite`.
+Solver logs go to `logs/solver.log`; stdout stays compact JSON.
+
+See [docs/agent-usage.md](docs/agent-usage.md) for the full job contract,
+boundary-condition types, exit codes, and agent workflow. Baseline resource
+measurements live in [scripts/resource-baseline.json](scripts/resource-baseline.json).
 
 ### Unified CLI & Local Website Preview
 

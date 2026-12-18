@@ -2,6 +2,7 @@
 #include "fea_types.hpp"
 #include "sparse.hpp"
 #include "preconditioners.hpp"
+#include "runtime.hpp"
 #include <vector>
 #include <cmath>
 #include <stdexcept>
@@ -108,15 +109,17 @@ struct CGSolver {
         if (static_cast<int>(b.size()) != n)
             throw std::runtime_error("CG: dimension mismatch");
 
-        // Initialize
+        // Initialize (all work vectors allocated once, reused every iteration)
         std::vector<double> x(n, 0.0);
         std::vector<double> r = b;  // r = b - K*x (x=0 initially)
         std::vector<double> z(n, 0.0);
+        std::vector<double> p(n, 0.0);
+        std::vector<double> Kp(n, 0.0);
 
         // z = M^{-1} * r
         M.apply(r, z);
+        for (int i = 0; i < n; ++i) p[i] = z[i];
 
-        std::vector<double> p = z;
         double rz = 0.0;
         for (int i = 0; i < n; ++i) rz += r[i] * z[i];
 
@@ -128,22 +131,23 @@ struct CGSolver {
         result.x = x;
 
         for (int iter = 0; iter < max_iter; ++iter) {
-            auto Kp = K * p;
+            runtime::check_interrupt_now();
+
+            K.multiply(p, Kp);
             double pKp = 0.0;
             for (int i = 0; i < n; ++i) pKp += p[i] * Kp[i];
 
             if (std::abs(pKp) < 1e-30) break;
 
-            double alpha = rz / pKp;
+            const double alpha = rz / pKp;
 
+            double r_norm_sq = 0.0;
             for (int i = 0; i < n; ++i) {
                 x[i] += alpha * p[i];
                 r[i] -= alpha * Kp[i];
+                r_norm_sq += r[i] * r[i];
             }
-
-            double r_norm = 0.0;
-            for (int i = 0; i < n; ++i) r_norm += r[i] * r[i];
-            r_norm = std::sqrt(r_norm);
+            const double r_norm = std::sqrt(r_norm_sq);
 
             result.iterations = iter + 1;
             result.residual_norm = r_norm;
@@ -160,11 +164,10 @@ struct CGSolver {
             double rz_new = 0.0;
             for (int i = 0; i < n; ++i) rz_new += r[i] * z[i];
 
-            double beta = rz_new / rz;
+            const double beta = (std::abs(rz) > 1e-300) ? (rz_new / rz) : 0.0;
             for (int i = 0; i < n; ++i) {
                 p[i] = z[i] + beta * p[i];
             }
-
             rz = rz_new;
         }
 

@@ -34,6 +34,7 @@ Mechanical/aerospace hiring managers at SpaceX, Lockheed Martin, Northrop Grumma
 | 2 | Phase 2: C++20 static library (`crucible_fea`), `SolverConfig`, symmetric elimination, Eigen LDLT, VTK `.vtu`, `crucible` CLI | Complete |
 | B | Phase B: 3D T10 elements, 3D thermal/thermoelastic, surface pressure/traction & body forces, Gmsh `.msh` v4.1 import | Complete |
 | C | Phase C: 3D aerospace lug bracket & rocket chamber thermoelastic studies, solver scaling benchmark, light/dark V&V report website | Complete |
+| D | Phase D: Resource safety (thread/memory/time budgets), IC(0)/BlockJacobi/CG/assembly fixes, cost estimator, agent JSON job contract, `inspect`/`validate`/`plan`/`run`/`result`/`batch` CLI and baseline measurements | Complete |
 
 ## Architecture Decisions
 
@@ -69,7 +70,7 @@ Before declaring the solver "done," each must pass:
 - [x] CG residual drops below 1e-10 for all cases
 - [x] Cholesky and CG produce identical results (within solver tolerance)
 - [x] Negative Jacobian detection triggers on invalid elements
-- [x] All 77+ Google Test cases pass
+- [x] All 94 Google Test cases pass (including runtime cap, cancel, estimator, JSON and job contract tests)
 - [x] CI builds and tests on Ubuntu + macOS
 - [x] All 6 structural cases have static PNG visualizations
 - [x] All cases with analytical references have convergence data
@@ -97,6 +98,20 @@ Before declaring the solver "done," each must pass:
 2. **2D & 3D Elements**: Supports Bar2, T3, Q4, Q8, T4, H8, and quadratic T10 with Gmsh v4.1 CAD import.
 3. **Material & Geometric Nonlinearity**: Supports J2 isotropic-hardening elasto-plasticity, Total Lagrangian finite strain, active-set contact, and linear eigenvalue buckling.
 4. **Dynamics & Thermal**: Supports consistent-mass modal subspace iteration, Newmark-beta transient dynamics, steady-state conduction/radiation, and 3D transient heat conduction.
+
+## Agent CLI & Resource Safety
+
+Command shape:
+```
+crucible capabilities                    # schema, commands, profiles, exit codes
+crucible inspect <mesh>                  # counts, bounds, physical sets
+crucible validate <job.json>             # schema + mesh references
+crucible plan <job.json>                 # cost estimate, solver, budget verdict
+crucible run <job.json>                  # atomic run dir + result.json
+crucible result <run_dir> --summary      # read manifest cheaply
+crucible batch <manifest.json>           # process-per-job, shared budgets
+```
+Resource defaults: `eco` 2 threads/2048 MB/300 s, `balanced` half the hardware threads/4096 MB/600 s, `max` hardware minus two/8192 MB/1200 s. Solver logs go to `logs/solver.log`; stdout is compact JSON. See `docs/agent-usage.md`, `SKILL.md`, `schema/job-v1.schema.json`, `schema/result-v1.schema.json`, and `scripts/measure_resources.py`. Measured baseline: `scripts/resource-baseline.json`.
 
 ## Code Conventions
 

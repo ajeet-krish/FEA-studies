@@ -3,6 +3,7 @@
 #include "thermal.hpp"
 #include "gmsh_io.hpp"
 #include "vtk_export.hpp"
+#include "cli_run.hpp"
 #include <iostream>
 #include <filesystem>
 #include <string>
@@ -10,27 +11,35 @@
 #include <cmath>
 
 // ==========================================================================
-// CRUCIBLE CLI -- Unified driver for benchmarks and JSON/Gmsh jobs
+// CRUCIBLE CLI -- benchmarks plus agent-facing job contract commands
 // ==========================================================================
 
 namespace {
 
 void print_usage() {
-    std::cout << "CrucibleFEA CLI\n"
-              << "Usage:\n"
-              << "  crucible list\n"
-              << "  crucible bench <name> [options]\n"
-              << "  crucible run <job.json>\n\n"
-              << "Benchmarks:\n"
-              << "  cantilever, cook, patch, plate_hole, cantilever_3d, modal, thermal_1d\n\n"
-              << "Options:\n"
-              << "  --solver auto|cholesky|eigen|cg   Linear solver backend\n"
-              << "  --prec jacobi|ssor|ic0|block      CG preconditioner\n"
-              << "  --bc elim|penalty                 Dirichlet BC enforcement\n"
-              << "  --nx N                            Mesh resolution\n"
-              << "  --q8                              Use Q8 elements (where supported)\n"
-              << "  --vtk                             Export VTK .vtu file\n"
-              << "  --out DIR                         Output directory\n";
+    std::cout
+        << "CrucibleFEA CLI (schema v" << job::SCHEMA_VERSION << ")\n"
+        << "Usage:\n"
+        << "  crucible version\n"
+        << "  crucible capabilities [--pretty]\n"
+        << "  crucible inspect <mesh> [--pretty]\n"
+        << "  crucible validate <job.json> [--pretty]\n"
+        << "  crucible plan <job.json> [flags] [--pretty]\n"
+        << "  crucible run <job.json> [flags] [--pretty]\n"
+        << "  crucible result <run_dir> [--summary] [--pretty]\n"
+        << "  crucible batch <manifest.json> [--pretty]\n"
+        << "  crucible list | bench <name> [--solver ...] [--prec ...] [--nx N] [--q8] [--vtk] [--out DIR]\n\n"
+        << "Job flags:\n"
+        << "  --out DIR              Override output directory (atomic publish; no overwrite by default)\n"
+        << "  --overwrite            Allow replacing an existing output directory\n"
+        << "  --force-budget         Allow an intentionally over-budget run\n"
+        << "  --profile eco|balanced|max\n"
+        << "  --threads N            Worker thread cap (capped to hardware threads)\n"
+        << "  --memory-mb N          Per-job memory budget in MB\n"
+        << "  --timeout-s S          Wall-time limit in seconds\n"
+        << "  --json                 Accepted for compatibility (JSON is the default)\n\n"
+        << "Benchmarks: cantilever, cook, patch, plate_hole, cantilever_3d, modal, thermal_1d\n"
+        << "Docs: docs/agent-usage.md\n";
 }
 
 LinearSolverType parse_solver(const std::string& s) {
@@ -285,47 +294,82 @@ int run_bench(int argc, char* argv[]) {
     return 1;
 }
 
-int run_job(const std::string& job_path) {
-    std::string content = json::read_file(job_path);
-    std::string mesh_path = parse_json_string_field(content, "mesh");
-    if (mesh_path.empty()) {
-        throw std::runtime_error("Job JSON missing \"mesh\" path: " + job_path);
+struct ParsedFlags {
+    cli::CliOverrides ov;
+    bool pretty = false;
+    bool summary = false;
+    std::string positional;
+};
+
+ParsedFlags parse_cli_flags(int argc, char* argv[], int start) {
+    ParsedFlags pf;
+    for (int i = start; i < argc; ++i) {
+        std::string arg = argv[i];
+        auto need_value = [&](const std::string& flag) -> std::string {
+            if (i + 1 >= argc)
+                job::fail(2, "usage_error", flag, flag + " requires a value");
+            return argv[++i];
+        };
+        if (arg == "--json") {
+            // JSON is the default output format.
+        } else if (arg == "--pretty") {
+            pf.pretty = true;
+        } else if (arg == "--summary") {
+            pf.summary = true;
+        } else if (arg == "--overwrite") {
+            pf.ov.overwrite = true;
+        } else if (arg == "--force-budget") {
+            pf.ov.force_budget = true;
+        } else if (arg == "--out" || arg == "--output") {
+            pf.ov.has_out = true;
+            pf.ov.out_dir = need_value(arg);
+        } else if (arg == "--profile") {
+            std::string p = need_value(arg);
+            if (!runtime::parse_profile(p, pf.ov.profile))
+                job::fail(2, "usage_error", "--profile", "unknown profile '" + p + "'",
+                          "allowed values: eco, balanced, max");
+            pf.ov.has_profile = true;
+        } else if (arg == "--threads") {
+            std::string v = need_value(arg);
+            try {
+                pf.ov.threads = std::stoi(v);
+            } catch (...) {
+                job::fail(2, "usage_error", "--threads", "threads must be an integer");
+            }
+        } else if (arg == "--memory-mb") {
+            std::string v = need_value(arg);
+            try {
+                pf.ov.memory_mb = std::stoi(v);
+            } catch (...) {
+                job::fail(2, "usage_error", "--memory-mb", "memory budget must be an integer");
+            }
+        } else if (arg == "--timeout-s") {
+            std::string v = need_value(arg);
+            try {
+                pf.ov.timeout_s = std::stod(v);
+            } catch (...) {
+                job::fail(2, "usage_error", "--timeout-s", "timeout must be a number");
+            }
+        } else if (arg.rfind("--", 0) == 0) {
+            job::fail(2, "usage_error", arg, "unknown option '" + arg + "'",
+                      "run 'crucible --help' for the command list");
+        } else if (pf.positional.empty()) {
+            pf.positional = arg;
+        } else {
+            job::fail(2, "usage_error", arg,
+                      "unexpected extra argument '" + arg + "'");
+        }
     }
-
-    fea::SolverConfig cfg;
-    cfg.solver = parse_solver(parse_json_string_field(content, "solver", "auto"));
-    cfg.prec = parse_prec(parse_json_string_field(content, "prec", "jacobi"));
-    cfg.bc_mode = parse_bc(parse_json_string_field(content, "bc", "elim"));
-    bool export_vtk = parse_json_bool_field(content, "vtk", true);
-    std::string outdir = parse_json_string_field(content, "output_dir", "output/cli_job");
-
-    bool is_msh = (mesh_path.size() >= 4 &&
-                   mesh_path.compare(mesh_path.size() - 4, 4, ".msh") == 0);
-    Mesh m = is_msh ? gmsh_io::load_msh(mesh_path) : mesh::load_json(mesh_path);
-    auto res = fea::solve(m, cfg);
-
-    std::filesystem::create_directories(outdir);
-    postprocess::write_mesh_json(outdir + "/mesh.json", m);
-    postprocess::write_displacement_json(outdir + "/displacement.json", m, res.displacement);
-    postprocess::write_stress_json(outdir + "/stress.json", m, res.stresses);
-    postprocess::write_meta_json(outdir + "/meta.json", m, res.displacement, res.stresses,
-                                 res.cg_iterations, res.solve_time_ms);
-    if (export_vtk) {
-        vtk_export::write_vtu(outdir + "/result.vtu", m, res.displacement, res.stresses);
-    }
-    std::cout << "Job output written to " << outdir << "/\n";
-    return 0;
+    return pf;
 }
 
-}  // namespace
-
-int main(int argc, char* argv[]) {
-    if (argc < 2 || std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h") {
+int dispatch(int argc, char* argv[]) {
+    if (argc < 2 || std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h" ||
+        std::string(argv[1]) == "help") {
         print_usage();
         return 0;
     }
-
-    std::string cmd = argv[1];
+    const std::string cmd = argv[1];
     if (cmd == "list") {
         std::cout << "Built-in benchmarks:\n"
                   << "  cantilever\n  cook\n  patch\n  plate_hole\n"
@@ -335,14 +379,70 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     if (cmd == "bench") return run_bench(argc, argv);
-    if (cmd == "run") {
-        if (argc < 3) {
-            std::cerr << "Missing <job.json>\n";
-            return 1;
-        }
-        return run_job(argv[2]);
-    }
 
-    print_usage();
-    return 1;
+    ParsedFlags pf = parse_cli_flags(argc, argv, 2);
+
+    if (cmd == "version") {
+        json::Value v = json::Value::object();
+        v.set("name", json::Value::string("crucible"));
+        v.set("version", json::Value::string(job::CLI_VERSION));
+        v.set("schema_version", json::Value::number(job::SCHEMA_VERSION));
+        cli::print_json(v, pf.pretty);
+        return 0;
+    }
+    if (cmd == "capabilities") {
+        cli::print_json(cli::capabilities(), pf.pretty);
+        return 0;
+    }
+    if (cmd == "inspect") {
+        if (pf.positional.empty())
+            job::fail(2, "usage_error", "mesh", "inspect requires a mesh path");
+        return cli::inspect_command(pf.positional, pf.pretty);
+    }
+    if (cmd == "validate") {
+        if (pf.positional.empty())
+            job::fail(2, "usage_error", "job", "validate requires a job JSON path");
+        return cli::validate_command(pf.positional, pf.ov, pf.pretty);
+    }
+    if (cmd == "plan") {
+        if (pf.positional.empty())
+            job::fail(2, "usage_error", "job", "plan requires a job JSON path");
+        return cli::plan_command(pf.positional, pf.ov, pf.pretty);
+    }
+    if (cmd == "run") {
+        if (pf.positional.empty())
+            job::fail(2, "usage_error", "job", "run requires a job JSON path");
+        return cli::run_job_command(pf.positional, pf.ov, pf.pretty);
+    }
+    if (cmd == "result") {
+        if (pf.positional.empty())
+            job::fail(2, "usage_error", "run", "result requires a run directory or result.json path");
+        return cli::result_command(pf.positional, pf.summary, pf.pretty);
+    }
+    if (cmd == "batch") {
+        if (pf.positional.empty())
+            job::fail(2, "usage_error", "manifest", "batch requires a manifest JSON path");
+#ifndef _WIN32
+        return cli::batch_command(pf.positional, cli::self_executable(argv[0]), pf.pretty);
+#else
+        job::fail(2, "usage_error", "batch", "batch is supported on macOS and Linux only");
+#endif
+    }
+    job::fail(2, "usage_error", cmd, "unknown command '" + cmd + "'",
+              "run 'crucible --help' for the command list");
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+    try {
+        return dispatch(argc, argv);
+    } catch (const job::JobException& e) {
+        cli::print_json(job::error_json(e.failure), false);
+        return e.failure.exit_code;
+    } catch (const std::exception& e) {
+        job::JobFailure f{"internal_error", e.what(), "", "", 6};
+        cli::print_json(job::error_json(f), false);
+        return 6;
+    }
 }
