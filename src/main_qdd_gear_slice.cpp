@@ -1,6 +1,7 @@
 #include "fea.hpp"
 #include "gmsh_io.hpp"
 #include "vtk_export.hpp"
+#include "qdd_fea_common.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -104,12 +105,15 @@ int main(int argc, char* argv[]) {
 
     fea::SolverConfig cfg;
     cfg.solver = LinearSolverType::CG;
-    cfg.prec = preconditioners::PreconditionerType::JACOBI;
+    cfg.prec = preconditioners::PreconditionerType::BLOCK_JACOBI;
     cfg.cg_max_iter = 20000;
     cfg.cg_tol = 1e-10;
     cfg.bc_mode = BCEnforcement::ELIMINATION;
     cfg.verbose = true;
     auto res = fea::solve(m, cfg);
+    auto eq = qdd::check_equilibrium(m, res.displacement);
+    std::cout << "Equilibrium force residual=" << eq.force_residual
+              << " moment residual=" << eq.moment_residual << "\n";
 
     double max_vm = 0.0, root_vm = 0.0;
     Node worst{0,0,0};
@@ -155,7 +159,11 @@ int main(int argc, char* argv[]) {
        << "  \"max_displacement_um\": " << max_disp * 1e6 << ",\n"
        << "  \"cg_iterations\": " << res.cg_iterations << ",\n"
        << "  \"solve_time_ms\": " << res.solve_time_ms << ",\n"
-       << "  \"cg_converged\": " << (res.cg_converged ? "true" : "false") << "\n"
+       << "  \"cg_converged\": " << (res.cg_converged ? "true" : "false") << ",\n"
+       << "  \"equilibrium_force_residual\": " << eq.force_residual << ",\n"
+       << "  \"equilibrium_moment_residual\": " << eq.moment_residual << ",\n"
+       << "  \"applied_force_n\": " << eq.applied_force_n << ",\n"
+       << "  \"applied_moment_nm\": " << eq.applied_moment_nm << "\n"
        << "}\n";
     vtk_export::write_vtu(outdir + "/gear_" + tag + ".vtu", m, res.displacement, res.stresses);
     std::cout << "Gear " << tag << ": max VM " << max_vm / 1e6 << " MPa, root " << root_vm / 1e6

@@ -19,7 +19,7 @@
 
 int main(int argc, char* argv[]) {
     if (argc < 7) {
-        std::cerr << "Usage: FEA_QDDHousing <mesh.msh> <outdir> <torque_Nm> <radial_N> <moment_Nm> <tag>\n";
+        std::cerr << "Usage: FEA_QDDHousing <mesh.msh> <outdir> <torque_Nm> <radial_N> <moment_Nm> <tag> [ring]\n";
         return 1;
     }
     std::string msh = argv[1], outdir = argv[2];
@@ -27,13 +27,24 @@ int main(int argc, char* argv[]) {
     double radial = std::atof(argv[4]);
     double moment = std::atof(argv[5]);
     std::string tag = argv[6];
+    bool ring_mode = (argc >= 8 && std::string(argv[7]) == "ring");
     std::filesystem::create_directories(outdir);
 
     Mesh m = gmsh_io::load_msh(msh);
-    // 6061-T6
-    m.mat = {69.0e9, 0.33, 2700.0, 0.01, 23.6e-6, 167.0, 897.0};
-    m.plane = PlaneType::STRESS;
     qdd::clean_degenerate_tet10(m);
+    bool has_ring_volume = m.volume_sets.find("bearing_ring") != m.volume_sets.end() &&
+                           m.volume_sets.find("housing") != m.volume_sets.end();
+    if (has_ring_volume) ring_mode = true;
+    Material al6061 = {69.0e9, 0.33, 2700.0, 0.01, 23.6e-6, 167.0, 897.0};
+    Material steel4340 = {205.0e9, 0.29, 7850.0, 0.01, 12.0e-6, 44.5, 460.0};
+    if (ring_mode && has_ring_volume) {
+        m.assign_volume_material("housing", al6061);
+        m.assign_volume_material("bearing_ring", steel4340);
+    } else {
+        m.mat = al6061;
+        ring_mode = false;
+    }
+    m.plane = PlaneType::STRESS;
     std::cout << "QDD housing " << tag << ": nodes=" << m.num_nodes()
               << " tet10=" << m.num_tet10s() << " dof=" << m.num_dofs() << "\n";
 
@@ -77,8 +88,9 @@ int main(int argc, char* argv[]) {
             r_ring_weighted += r * f.area;
             area_ring += f.area;
         }
-        // Ø74 H7 bearing seat r=37 mm, z 30-37 mm
-        if (std::abs(r - 0.037) < 0.00035 && f.centroid.z >= 0.0299 && f.centroid.z <= 0.0371) {
+        // Load surface: bare housing Ø74 H7 seat r=37 mm, or bonded ring inner bore Ø58 r=29 mm
+        double r_load_target = ring_mode ? 0.029 : 0.037;
+        if (std::abs(r - r_load_target) < 0.00040 && f.centroid.z >= 0.0299 && f.centroid.z <= 0.0371) {
             seat_faces.push_back(fi);
             seat_r_sum += r * f.area;
             seat_zc_sum += f.centroid.z * f.area;
@@ -86,7 +98,7 @@ int main(int argc, char* argv[]) {
         }
     }
     double r_ring = area_ring > 0 ? r_ring_weighted / area_ring : 0.03375;
-    double r_seat = area_seat > 0 ? seat_r_sum / area_seat : 0.037;
+    double r_seat = area_seat > 0 ? seat_r_sum / area_seat : (ring_mode ? 0.029 : 0.037);
     double z_seat_c = area_seat > 0 ? seat_zc_sum / area_seat : 0.0335;
     std::cout << "Ring faces=" << ring_faces.size() << " area=" << area_ring * 1e4
               << " cm2 r_eff=" << r_ring * 1e3 << " mm\n";
@@ -129,10 +141,16 @@ int main(int argc, char* argv[]) {
     cfg.bc_mode = BCEnforcement::ELIMINATION;
     cfg.verbose = true;
     auto res = fea::solve(m, cfg);
+    auto eq = qdd::check_equilibrium(m, res.displacement);
+    std::cout << "Equilibrium force residual=" << eq.force_residual
+              << " moment residual=" << eq.moment_residual << "\n";
 
     double max_vm = 0.0, max_lug_vm = 0.0, max_web_vm = 0.0;
+    double max_vm_housing = 0.0, max_vm_ring = 0.0;
     int worst_el = -1;
     int n_el = m.num_tet10s();
+    int housing_mid = 0, ring_mid = -1;
+    if (ring_mode && m.materials.size() >= 2) { housing_mid = 0; ring_mid = 1; }
     for (int e = 0; e < n_el; ++e) {
         const auto& el = m.tet10_elements[e];
         Node c{0,0,0};
@@ -143,17 +161,27 @@ int main(int argc, char* argv[]) {
         }
         double vm = res.stresses[e].von_mises;
         if (vm > max_vm) { max_vm = vm; worst_el = e; }
+        int mid = (e < static_cast<int>(m.element_material_ids.size())) ? m.element_material_ids[e] : 0;
+        if (mid == ring_mid) max_vm_ring = std::max(max_vm_ring, vm);
+        else max_vm_housing = std::max(max_vm_housing, vm);
         double r = std::hypot(c.x, c.y);
-        if (r > 0.041 && r < 0.050 && c.z > 0.021 && c.z < 0.033) {
+        if (mid != ring_mid && r > 0.041 && r < 0.050 && c.z > 0.021 && c.z < 0.033) {
             max_lug_vm = std::max(max_lug_vm, vm);
         }
     }
     (void)max_web_vm;
 
     // Bearing seat ovalization: radial displacements of seat-surface nodes.
+    // In ring mode the seat is the bonded housing/ring interface at r = 37 mm.
     std::vector<char> on_seat(m.num_nodes(), 0);
-    for (int fi : seat_faces) {
-        for (int nid : faces[fi].face) on_seat[nid] = 1;
+    if (ring_mode) {
+        for (int i = 0; i < m.num_nodes(); ++i) {
+            const Node& n = m.nodes[i];
+            double r = std::hypot(n.x, n.y);
+            if (std::abs(r - 0.037) < 0.00045 && n.z >= 0.0299 && n.z <= 0.0371) on_seat[i] = 1;
+        }
+    } else {
+        for (int fi : seat_faces) for (int nid : faces[fi].face) on_seat[nid] = 1;
     }
     double ur_max = -1e9, ur_min = 1e9;
     double c2 = 0.0, s2 = 0.0, a0 = 0.0;
@@ -209,6 +237,9 @@ int main(int argc, char* argv[]) {
        << "  \"nodes\": " << m.num_nodes() << ",\n"
        << "  \"tet10\": " << n_el << ",\n"
        << "  \"max_von_mises_mpa\": " << max_vm / 1e6 << ",\n"
+       << "  \"max_von_mises_housing_mpa\": " << max_vm_housing / 1e6 << ",\n"
+       << "  \"max_von_mises_ring_mpa\": " << (ring_mode ? max_vm_ring / 1e6 : 0.0) << ",\n"
+       << "  \"ring_mode\": " << (ring_mode ? "true" : "false") << ",\n"
        << "  \"lug_root_max_von_mises_mpa\": " << max_lug_vm / 1e6 << ",\n"
        << "  \"safety_factor_yield\": " << fos << ",\n"
        << "  \"max_displacement_mm\": " << max_disp * 1e3 << ",\n"
@@ -219,10 +250,14 @@ int main(int argc, char* argv[]) {
        << "  \"h7_pass\": " << (oval_um < 30.0 ? "true" : "false") << ",\n"
        << "  \"cg_iterations\": " << res.cg_iterations << ",\n"
        << "  \"solve_time_ms\": " << res.solve_time_ms << ",\n"
-       << "  \"cg_converged\": " << (res.cg_converged ? "true" : "false") << "\n"
+       << "  \"cg_converged\": " << (res.cg_converged ? "true" : "false") << ",\n"
+       << "  \"equilibrium_force_residual\": " << eq.force_residual << ",\n"
+       << "  \"equilibrium_moment_residual\": " << eq.moment_residual << ",\n"
+       << "  \"applied_force_n\": " << eq.applied_force_n << ",\n"
+       << "  \"applied_moment_nm\": " << eq.applied_moment_nm << "\n"
        << "}\n";
     vtk_export::write_vtu(outdir + "/housing_" + tag + ".vtu", m, res.displacement, res.stresses);
-    std::cout << "Housing " << tag << ": max VM " << max_vm / 1e6 << " MPa, lug " << max_lug_vm / 1e6
+    std::cout << "Housing " << tag << ": max VM " << max_vm / 1e6 << " MPa, housing " << max_vm_housing/1e6 << " MPa, ring " << max_vm_ring/1e6 << " MPa, lug " << max_lug_vm / 1e6
               << " MPa, FoS " << fos << ", oval " << oval_um << " um\n";
     return 0;
 }

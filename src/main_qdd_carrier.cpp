@@ -127,6 +127,9 @@ int main(int argc, char* argv[]) {
     cfg.bc_mode = BCEnforcement::ELIMINATION;
     cfg.verbose = true;
     auto res = fea::solve(m, cfg);
+    auto eq = qdd::check_equilibrium(m, res.displacement);
+    std::cout << "Equilibrium force residual=" << eq.force_residual
+              << " moment residual=" << eq.moment_residual << "\n";
 
     double max_vm = 0.0, max_pocket_vm = 0.0;
     int n_el = m.num_tet10s();
@@ -196,7 +199,11 @@ int main(int argc, char* argv[]) {
        << "  \"max_displacement_mm\": " << max_disp * 1e3 << ",\n"
        << "  \"cg_iterations\": " << res.cg_iterations << ",\n"
        << "  \"solve_time_ms\": " << res.solve_time_ms << ",\n"
-       << "  \"cg_converged\": " << (res.cg_converged ? "true" : "false") << "\n"
+       << "  \"cg_converged\": " << (res.cg_converged ? "true" : "false") << ",\n"
+       << "  \"equilibrium_force_residual\": " << eq.force_residual << ",\n"
+       << "  \"equilibrium_moment_residual\": " << eq.moment_residual << ",\n"
+       << "  \"applied_force_n\": " << eq.applied_force_n << ",\n"
+       << "  \"applied_moment_nm\": " << eq.applied_moment_nm << "\n"
        << "}\n";
     vtk_export::write_vtu(outdir + "/carrier_" + tag + ".vtu", m, res.displacement, res.stresses);
     std::cout << "Carrier " << tag << ": max VM " << max_vm / 1e6 << " MPa, pocket web "

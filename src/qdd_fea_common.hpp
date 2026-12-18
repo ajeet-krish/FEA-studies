@@ -7,6 +7,7 @@
 #include <cmath>
 #include <map>
 #include <vector>
+#include <set>
 
 namespace qdd {
 
@@ -197,6 +198,96 @@ inline void clean_degenerate_tet10(Mesh& m) {
     m.neumann.clear();
     m.node_sets.clear();
     m.temperature.clear();
+}
+
+
+struct EquilibriumResult {
+    double applied_force_n = 0.0;
+    double applied_moment_nm = 0.0;
+    double force_residual = 0.0;
+    double moment_residual = 0.0;
+    double sum_fx = 0.0, sum_fy = 0.0, sum_fz = 0.0;
+    double sum_mx = 0.0, sum_my = 0.0, sum_mz = 0.0;
+};
+
+inline std::array<double,3> cross3(const Node& r, const std::array<double,3>& f) {
+    return { r.y*f[2] - r.z*f[1], r.z*f[0] - r.x*f[2], r.x*f[1] - r.y*f[0] };
+}
+
+inline EquilibriumResult check_equilibrium(const Mesh& m, const std::vector<double>& u) {
+    const int dim = m.effective_dim();
+    const int nn = m.num_nodes();
+    std::vector<std::array<double,3>> f_int(nn, {0.0,0.0,0.0});
+    for (int e = 0; e < m.num_tet10s(); ++e) {
+        const auto& el = m.tet10_elements[e];
+        std::array<Node,10> en;
+        for (int k = 0; k < 10; ++k) en[k] = m.nodes[el[k]];
+        auto Ke = elements::T10Element::stiffness(en, m.material_for_element(e));
+        auto dofs = elements::T10Element::dof_indices(el);
+        std::array<double,30> ue{};
+        for (int i = 0; i < 30; ++i) ue[i] = u[dofs[i]];
+        for (int i = 0; i < 30; ++i) {
+            double s = 0.0;
+            for (int j = 0; j < 30; ++j) s += Ke[i][j] * ue[j];
+            int node = el[i / 3];
+            int comp = i % 3;
+            f_int[node][comp] += s;
+        }
+    }
+    for (int e = 0; e < m.num_tris(); ++e) {
+        const auto& el = m.tri_elements[e];
+        std::array<Node,3> en;
+        for (int k = 0; k < 3; ++k) en[k] = m.nodes[el[k]];
+        auto Ke = elements::T3Element::stiffness(en, m.mat, m.plane);
+        auto dofs = elements::T3Element::dof_indices(el);
+        std::array<double,6> ue{};
+        for (int i = 0; i < 6; ++i) ue[i] = u[dofs[i]];
+        for (int i = 0; i < 6; ++i) {
+            double s = 0.0;
+            for (int j = 0; j < 6; ++j) s += Ke[i][j] * ue[j];
+            int node = el[i / 2];
+            int comp = i % 2;
+            f_int[node][comp] += s;
+        }
+    }
+    std::vector<std::array<double,3>> f_ext(nn, {0.0,0.0,0.0});
+    for (const auto& bc : m.neumann) {
+        if (bc.node >= 0 && bc.node < nn && bc.dof >= 0 && bc.dof < dim)
+            f_ext[bc.node][bc.dof] += bc.value;
+    }
+    std::set<std::pair<int,int>> constrained;
+    for (const auto& bc : m.dirichlet) {
+        if (bc.node >= 0 && bc.node < nn && bc.dof >= 0 && bc.dof < dim)
+            constrained.insert({bc.node, bc.dof});
+    }
+    EquilibriumResult r;
+    std::array<double,3> Fapp{0,0,0}, Mapp{0,0,0}, Rsum{0,0,0}, Rmom{0,0,0};
+    for (int i = 0; i < nn; ++i) {
+        Fapp[0] += f_ext[i][0]; Fapp[1] += f_ext[i][1]; Fapp[2] += f_ext[i][2];
+        auto mm = cross3(m.nodes[i], f_ext[i]);
+        Mapp[0] += mm[0]; Mapp[1] += mm[1]; Mapp[2] += mm[2];
+    }
+    for (const auto& pr : constrained) {
+        int i = pr.first, c = pr.second;
+        double reac = f_int[i][c] - f_ext[i][c];
+        std::array<double,3> rv{0,0,0}; rv[c] = reac;
+        Rsum[c] += reac;
+        auto mm = cross3(m.nodes[i], rv);
+        Rmom[0] += mm[0]; Rmom[1] += mm[1]; Rmom[2] += mm[2];
+    }
+    std::array<double,3> fres{Fapp[0]+Rsum[0], Fapp[1]+Rsum[1], Fapp[2]+Rsum[2]};
+    std::array<double,3> mres{Mapp[0]+Rmom[0], Mapp[1]+Rmom[1], Mapp[2]+Rmom[2]};
+    double fapp_norm = std::sqrt(Fapp[0]*Fapp[0]+Fapp[1]*Fapp[1]+Fapp[2]*Fapp[2]);
+    double mapp_norm = std::sqrt(Mapp[0]*Mapp[0]+Mapp[1]*Mapp[1]+Mapp[2]*Mapp[2]);
+    double fres_norm = std::sqrt(fres[0]*fres[0]+fres[1]*fres[1]+fres[2]*fres[2]);
+    double mres_norm = std::sqrt(mres[0]*mres[0]+mres[1]*mres[1]+mres[2]*mres[2]);
+    r.applied_force_n = fapp_norm;
+    r.applied_moment_nm = mapp_norm;
+    r.force_residual = fres_norm / std::max(fapp_norm, 1e-9);
+    r.moment_residual = mres_norm / std::max(mapp_norm, 1e-9);
+    r.sum_fx=fres[0]; r.sum_fy=fres[1]; r.sum_fz=fres[2];
+    r.sum_mx=mres[0]; r.sum_my=mres[1]; r.sum_mz=mres[2];
+    return r;
 }
 
 }  // namespace qdd
