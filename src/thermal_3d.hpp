@@ -35,8 +35,9 @@ struct Thermal3DSurfaceFlux {
 
 struct Thermal3DConvection {
     std::vector<std::vector<int>> faces;
-    double h = 0.0;      // W/(m^2*K)
+    double h = 0.0;      // W/(m^2*K), used when face_h is empty
     double T_inf = 300.0; // K
+    std::vector<double> face_h; // optional per-face h values parallel to faces
 };
 
 struct Thermal3DRadiation {
@@ -60,7 +61,8 @@ inline Thermal3DResult solve_thermal_3d(
     const std::vector<Thermal3DConvection>& conv_bcs = {},
     double volumetric_Q = 0.0,
     Thermal3DConfig config = Thermal3DConfig{},
-    const std::vector<Thermal3DRadiation>& rad_bcs = {})
+    const std::vector<Thermal3DRadiation>& rad_bcs = {},
+    const std::vector<double>& element_heat_source = {})
 {
     auto t_start = std::chrono::high_resolution_clock::now();
     const int n = m.num_nodes();
@@ -89,6 +91,7 @@ inline Thermal3DResult solve_thermal_3d(
         std::array<std::array<double, 10>, 10> Ke{};
         std::array<double, 10> fe{};
 
+        double q_e = (e < static_cast<int>(element_heat_source.size())) ? element_heat_source[e] : volumetric_Q;
         for (int g = 0; g < 4; ++g) {
             auto J = elements::T10Element::jacobian(elem_nodes, gp[g][0], gp[g][1], gp[g][2]);
             double detJ = std::abs(elements::T10Element::det3(J));
@@ -110,11 +113,11 @@ inline Thermal3DResult solve_thermal_3d(
                 }
             }
 
-            if (volumetric_Q != 0.0) {
+            if (q_e != 0.0) {
                 std::array<double, 10> N{};
                 elements::T10Element::shape_funcs(gp[g][0], gp[g][1], gp[g][2], N);
                 for (int i = 0; i < 10; ++i) {
-                    fe[i] += volumetric_Q * N[i] * w;
+                    fe[i] += q_e * N[i] * w;
                 }
             }
         }
@@ -151,8 +154,11 @@ inline Thermal3DResult solve_thermal_3d(
 
     // 3. Surface Robin convection: K += integral(h * N_i * N_j dA), f += integral(h * T_inf * N_i dA)
     for (const auto& cbc : conv_bcs) {
-        if (cbc.h == 0.0) continue;
-        for (const auto& face : cbc.faces) {
+        if (cbc.h == 0.0 && cbc.face_h.empty()) continue;
+        for (size_t fi = 0; fi < cbc.faces.size(); ++fi) {
+            const auto& face = cbc.faces[fi];
+            double h_local = (fi < cbc.face_h.size()) ? cbc.face_h[fi] : cbc.h;
+            if (h_local == 0.0) continue;
             const int nfn = static_cast<int>(face.size());
             for (int g = 0; g < loads_3d::TriGauss6::NGP; ++g) {
                 Node pos;
@@ -161,9 +167,9 @@ inline Thermal3DResult solve_thermal_3d(
                 loads_3d::eval_face_geometry(m, face, gu[g], gv[g], N_face, pos, n_hat, j_area);
                 double w_area = j_area * tri_w[g];
                 for (int i = 0; i < nfn; ++i) {
-                    f[face[i]] += cbc.h * cbc.T_inf * N_face[i] * w_area;
+                    f[face[i]] += h_local * cbc.T_inf * N_face[i] * w_area;
                     for (int j = 0; j < nfn; ++j) {
-                        K_coo.add(face[i], face[j], cbc.h * N_face[i] * N_face[j] * w_area);
+                        K_coo.add(face[i], face[j], h_local * N_face[i] * N_face[j] * w_area);
                     }
                 }
             }

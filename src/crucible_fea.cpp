@@ -448,6 +448,9 @@ Mesh load_msh(const std::string& filepath) {
                         for (const auto& gname : group_names) {
                             m.surface_sets[gname].push_back(conn);
                             for (int nid : conn) m.node_sets[gname].push_back(nid);
+                            if (gname == "gear_solid" || gname == "solid_2d") {
+                                m.tri_elements.push_back({conn[0], conn[1], conn[2]});
+                            }
                         }
                     } else if (etype == 4) {
                         int idx = static_cast<int>(m.tet_elements.size());
