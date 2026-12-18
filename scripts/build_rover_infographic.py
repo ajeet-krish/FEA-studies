@@ -184,8 +184,8 @@ CONFIG = {
         "callouts": [
             {
                 "label": "Titanium Alloy (Ti-6Al-4V)",
-                "target": [0.439130, 0.472222],
-                "pill_center": [0.500000, 0.050000],
+                "target": [0.834783, 0.411111],
+                "pill_center": [0.780000, 0.044000],
             },
             {
                 "label": "Grouser Treads",
@@ -198,9 +198,9 @@ CONFIG = {
                 "pill_center": [0.790000, 0.920000],
             },
             {
-                "label": "6\u00d7 C-Spring Spokes",
-                "target": [0.708696, 0.616667],
-                "pill_center": [0.800000, 0.050000],
+                "label": "C-Spring Spokes",
+                "target": [0.730435, 0.400000],
+                "pill_center": [0.500000, 0.044000],
             },
             {
                 "label": "Rigid Drive Hub",
