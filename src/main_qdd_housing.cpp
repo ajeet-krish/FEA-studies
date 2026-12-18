@@ -211,7 +211,9 @@ int main(int argc, char* argv[]) {
         double uz = res.displacement[m.dof_index(i, 2)];
         max_disp = std::max(max_disp, std::sqrt(ux*ux + uy*uy + uz*uz));
     }
-    double fos = 276.0e6 / std::max(max_vm, 1.0);
+    double housing_fos = 276.0e6 / std::max(ring_mode ? max_vm_housing : max_vm, 1.0);
+    double ring_fos = (ring_mode && max_vm_ring > 0.0) ? 850.0e6 / max_vm_ring : 0.0;
+    double fos = (ring_mode && ring_fos > 0.0) ? std::min(housing_fos, ring_fos) : housing_fos;
     double rate_limit = 3.6e6 / (pi / 180.0 * 1.0); // dummy
     (void)rate_limit;
     // Max twist of seat (for completeness)
@@ -241,6 +243,8 @@ int main(int argc, char* argv[]) {
        << "  \"max_von_mises_ring_mpa\": " << (ring_mode ? max_vm_ring / 1e6 : 0.0) << ",\n"
        << "  \"ring_mode\": " << (ring_mode ? "true" : "false") << ",\n"
        << "  \"lug_root_max_von_mises_mpa\": " << max_lug_vm / 1e6 << ",\n"
+       << "  \"housing_fos\": " << housing_fos << ",\n"
+       << "  \"ring_fos\": " << ring_fos << ",\n"
        << "  \"safety_factor_yield\": " << fos << ",\n"
        << "  \"max_displacement_mm\": " << max_disp * 1e3 << ",\n"
        << "  \"bearing_seat_ovalization_um\": " << oval_um << ",\n"

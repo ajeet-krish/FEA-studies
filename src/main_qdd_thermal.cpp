@@ -141,7 +141,7 @@ int main(int argc, char* argv[]) {
     };
 
     std::vector<std::vector<int>> conv_faces;
-    std::vector<int> face_group; // 0 fin, 1 barrel/lugs, 2 end
+    std::vector<int> face_group; // 0 fin tips, 1 barrel/lugs, 2 end, 3 fin sidewalls
     double area_fin_sides = 0, area_fin_tips = 0, area_barrel_lugs = 0, area_end = 0;
     double area_hidden_bottom = 0, area_hidden_top = 0;
     for (auto face : m.surface_sets["boundary_faces"]) {
@@ -179,11 +179,11 @@ int main(int argc, char* argv[]) {
         int grp = 2;
         if (in_fin_zone) {
             if (nz > 0.5) {
-                grp = 0; area_fin_sides += area * 1e4;
+                grp = 3; area_fin_sides += area * 1e4;
             } else if (r > fin_r - 0.0008) {
                 grp = 0; area_fin_tips += area * 1e4;
             } else if (r > 0.04215) {
-                grp = 0; area_fin_sides += area * 1e4;
+                grp = 3; area_fin_sides += area * 1e4;
             } else {
                 grp = 1; area_barrel_lugs += area * 1e4;
             }
@@ -220,7 +220,8 @@ int main(int argc, char* argv[]) {
     };
 
     auto conv_h = [&](size_t fi) {
-        return face_group[fi] == 0 ? hc.fin : (face_group[fi] == 1 ? hc.barrel : hc.cap);
+        int g = face_group[fi];
+        return (g == 0 || g == 3) ? hc.fin : (g == 1 ? hc.barrel : hc.cap);
     };
     std::vector<double> h_face(conv_faces.size(), 0.0);
     for (size_t i = 0; i < conv_faces.size(); ++i) h_face[i] = conv_h(i);
@@ -253,7 +254,7 @@ int main(int argc, char* argv[]) {
                 area += ja * gw[g];
             }
             double hc_val = conv_h(fi);
-            double eps = face_group[fi] == 0 ? hc.eps_cavity : hc.eps_exposed;
+            double eps = face_group[fi] == 3 ? hc.eps_cavity : hc.eps_exposed;
             double hrad = eps * SIGMA * (Tf*Tf + T_amb*T_amb) * (Tf + T_amb);
             double hnew = hc_val + hrad;
             max_change = std::max(max_change, std::abs(hnew - h_face[fi]) / std::max(hnew, 1e-9));
