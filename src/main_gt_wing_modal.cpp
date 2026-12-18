@@ -25,13 +25,14 @@ int main(int argc, char* argv[]) {
     std::string out_prefix = argv[2];
     double pylon_y = (argc >= 4) ? std::stod(argv[3]) : 0.340;
     int num_modes = (argc >= 5) ? std::atoi(argv[4]) : 6;
+    double cfrp_rho_scale = (argc >= 6) ? std::stod(argv[5]) : 1.0;
 
     std::cout << "=== CrucibleFEA: GT Swan-Neck Rear Wing Full-Span Modal Analysis ===" << std::endl;
     Mesh m = gmsh_io::load_msh(msh_path);
     std::cout << "Loaded Gmsh T10 mesh: " << m.num_nodes() << " nodes, "
               << m.num_tet10s() << " T10 elements, " << m.num_dofs() << " DOFs\n";
 
-    const Material mat_cfrp{70.0e9, 0.30, 1550.0, 0.01, 0.0, 0.0, 0.0};
+    const Material mat_cfrp{70.0e9, 0.30, 1550.0 * cfrp_rho_scale, 0.01, 0.0, 0.0, 0.0};
     const Material mat_al{71.7e9, 0.33, 2810.0, 0.01, 0.0, 0.0, 0.0};
     m.mat = mat_cfrp;
     m.materials = {mat_cfrp, mat_al};
@@ -189,6 +190,7 @@ int main(int argc, char* argv[]) {
        << "  \"dofs\": " << m.num_dofs() << ",\n"
        << "  \"fixed_nodes\": " << fixed_nodes << ",\n"
        << "  \"pylon_y_m\": " << pylon_y << ",\n"
+       << "  \"cfrp_density_scale\": " << cfrp_rho_scale << ",\n"
        << "  \"mass_cfrp_kg\": " << mass_cfrp << ",\n"
        << "  \"mass_al_kg\": " << mass_al << ",\n"
        << "  \"mass_total_kg\": " << (mass_cfrp + mass_al) << ",\n"

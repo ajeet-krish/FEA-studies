@@ -246,6 +246,67 @@ int main(int argc, char* argv[]) {
     cfg.verbose = true;
     auto sres = fea::solve(m_struct, cfg);
 
+    // Global reaction equilibrium check: internal element forces minus applied RHS.
+    auto f_ext = fea::build_rhs(m_struct);
+    std::vector<double> internal(m_struct.num_dofs(), 0.0);
+    for (int e = 0; e < m_struct.num_tet10s(); ++e) {
+        const auto& elem = m_struct.tet10_elements[e];
+        std::array<Node, 10> enodes;
+        for (int k = 0; k < 10; ++k) enodes[k] = m_struct.nodes[elem[k]];
+        auto Ke = elements::T10Element::stiffness(enodes, m_struct.material_for_element(e));
+        auto dofs = elements::T10Element::dof_indices(elem);
+        double ue[30];
+        for (int i = 0; i < 30; ++i) ue[i] = sres.displacement[dofs[i]];
+        for (int i = 0; i < 30; ++i) {
+            double fi = 0.0;
+            for (int j = 0; j < 30; ++j) fi += Ke[i][j] * ue[j];
+            internal[dofs[i]] += fi;
+        }
+    }
+    std::vector<bool> constrained(m_struct.num_dofs(), false);
+    for (const auto& bc : m_struct.dirichlet) {
+        int d = m_struct.dof_index(bc.node, bc.dof);
+        if (d >= 0 && d < static_cast<int>(constrained.size())) constrained[d] = true;
+    }
+    auto sum_force_moment = [&](const std::vector<double>& vec, bool only_constrained,
+                                double F[3], double M[3]) {
+        F[0] = F[1] = F[2] = 0.0;
+        M[0] = M[1] = M[2] = 0.0;
+        for (int i = 0; i < m_struct.num_nodes(); ++i) {
+            double fx = 0.0, fy = 0.0, fz = 0.0;
+            for (int d = 0; d < 3; ++d) {
+                int dof = m_struct.dof_index(i, d);
+                if (only_constrained && !constrained[dof]) continue;
+                double val = vec[dof];
+                if (d == 0) fx = val;
+                else if (d == 1) fy = val;
+                else fz = val;
+            }
+            const auto& p = m_struct.nodes[i];
+            F[0] += fx; F[1] += fy; F[2] += fz;
+            M[0] += p.y * fz - p.z * fy;
+            M[1] += p.z * fx - p.x * fz;
+            M[2] += p.x * fy - p.y * fx;
+        }
+    };
+    std::vector<double> residual(m_struct.num_dofs(), 0.0);
+    for (int i = 0; i < m_struct.num_dofs(); ++i) residual[i] = internal[i] - f_ext[i];
+    double F_app[3], M_app[3], F_react[3], M_react[3];
+    sum_force_moment(f_ext, false, F_app, M_app);
+    sum_force_moment(residual, true, F_react, M_react);
+    double f_res[3] = {F_app[0] + F_react[0], F_app[1] + F_react[1], F_app[2] + F_react[2]};
+    double m_res[3] = {M_app[0] + M_react[0], M_app[1] + M_react[1], M_app[2] + M_react[2]};
+    double f_app_norm = std::sqrt(F_app[0]*F_app[0] + F_app[1]*F_app[1] + F_app[2]*F_app[2]);
+    double f_res_norm = std::sqrt(f_res[0]*f_res[0] + f_res[1]*f_res[1] + f_res[2]*f_res[2]);
+    double m_app_norm = std::sqrt(M_app[0]*M_app[0] + M_app[1]*M_app[1] + M_app[2]*M_app[2]);
+    double m_res_norm = std::sqrt(m_res[0]*m_res[0] + m_res[1]*m_res[1] + m_res[2]*m_res[2]);
+    double equiv_f_res = (f_app_norm > 1e-9) ? f_res_norm / f_app_norm : 0.0;
+    double equiv_m_res = (m_app_norm > 1e-9) ? m_res_norm / m_app_norm : 0.0;
+    std::cout << "Equilibrium: F_app=(" << F_app[0] << ", " << F_app[1] << ", " << F_app[2]
+              << ") N, F_react=(" << F_react[0] << ", " << F_react[1] << ", " << F_react[2]
+              << ") N, relative force residual=" << equiv_f_res
+              << ", relative moment residual=" << equiv_m_res << std::endl;
+
     // Post-process deflections, twists, and material-separated stresses
     double tip_uz_min = 1e9, tip_uz_max = -1e9, tip_abs_uz = 0.0;
     double mid_abs_uz = 0.0, mid_uz_signed = 0.0;
@@ -474,6 +535,12 @@ int main(int argc, char* argv[]) {
        << "  \"bondline_allowable_shear_mpa\": 20.0,\n"
        << "  \"bondline_allowable_peel_mpa\": 15.0,\n"
        << "  \"one_way_fsi_valid\": " << (fsi_valid ? "true" : "false") << ",\n"
+       << "  \"applied_force_N\": [" << F_app[0] << ", " << F_app[1] << ", " << F_app[2] << "],\n"
+       << "  \"reaction_force_N\": [" << F_react[0] << ", " << F_react[1] << ", " << F_react[2] << "],\n"
+       << "  \"applied_moment_Nm\": [" << M_app[0] << ", " << M_app[1] << ", " << M_app[2] << "],\n"
+       << "  \"reaction_moment_Nm\": [" << M_react[0] << ", " << M_react[1] << ", " << M_react[2] << "],\n"
+       << "  \"equilibrium_force_relative_residual\": " << equiv_f_res << ",\n"
+       << "  \"equilibrium_moment_relative_residual\": " << equiv_m_res << ",\n"
        << "  \"solve_time_ms\": " << sres.solve_time_ms << "\n"
        << "}\n";
 
