@@ -347,6 +347,22 @@ int run_modal(const std::string& mesh_path, const std::string& variant,
         }
         mf << "\n";
     }
+    // Write triangulated top-facing lid surface faces for clean contour plots
+    {
+        std::ofstream tf(out_dir + "/lid_tris_" + variant + ".csv");
+        tf << "n0,n1,n2\n";
+        for (const auto& f : lid_faces) {
+            if (f.normal[2] < 0.5) continue;
+            const auto& n = f.n;
+            int tris[4][3] = {
+                {n[0], n[3], n[5]},
+                {n[3], n[1], n[4]},
+                {n[5], n[4], n[2]},
+                {n[3], n[4], n[5]}
+            };
+            for (auto& t : tris) tf << t[0] << "," << t[1] << "," << t[2] << "\n";
+        }
+    }
     std::cout << "  wrote modal summary and mode shapes to " << out_dir << std::endl;
     return 0;
 }
@@ -373,6 +389,13 @@ struct ProofResult {
     int contact_candidates = 0;
     int active_set_iters = 0;
     double solve_elapsed_ms = 0.0;
+    double sum_applied_fx_n = 0.0;
+    double sum_applied_fy_n = 0.0;
+    double sum_applied_fz_n = 0.0;
+    double sum_reaction_fx_n = 0.0;
+    double sum_reaction_fy_n = 0.0;
+    double sum_reaction_fz_n = 0.0;
+    double force_equilibrium_error_pct = 0.0;
 };
 
 int run_proof(const std::string& mesh_path, const std::string& out_dir) {
@@ -630,6 +653,51 @@ int run_proof(const std::string& mesh_path, const std::string& out_dir) {
         pr.peak_overall_vm_pa = vm_overall;
         pr.fillet_loc[0] = loc_f.x; pr.fillet_loc[1] = loc_f.y; pr.fillet_loc[2] = loc_f.z;
         pr.overall_loc[0] = loc_o.x; pr.overall_loc[1] = loc_o.y; pr.overall_loc[2] = loc_o.z;
+
+        // Global force equilibrium check: K_full * u - f_ext summed over constrained DOFs
+        {
+            auto Kfull = fea::assemble(m, IntegrationType::FULL).to_csr();
+            auto fext = fea::build_rhs(m);
+            int nd = m.num_dofs();
+            std::vector<double> ku(nd, 0.0);
+            for (int r = 0; r < nd; ++r) {
+                double sum = 0.0;
+                for (int k = Kfull.row_ptr[r]; k < Kfull.row_ptr[r + 1]; ++k) {
+                    sum += Kfull.values[k] * last.displacement[Kfull.col_ind[k]];
+                }
+                ku[r] = sum;
+            }
+            std::vector<bool> constrained(nd, false);
+            for (const auto& bc : m.dirichlet) constrained[m.dof_index(bc.node, bc.dof)] = true;
+            for (int r = 0; r < nd; ++r) {
+                double fcomp = fext[r];
+                int comp = r % 3;
+                if (comp == 0) pr.sum_applied_fx_n += fcomp;
+                else if (comp == 1) pr.sum_applied_fy_n += fcomp;
+                else pr.sum_applied_fz_n += fcomp;
+                if (constrained[r]) {
+                    double R = ku[r] - fcomp;
+                    if (comp == 0) pr.sum_reaction_fx_n += R;
+                    else if (comp == 1) pr.sum_reaction_fy_n += R;
+                    else pr.sum_reaction_fz_n += R;
+                }
+            }
+            double ex = pr.sum_reaction_fx_n + pr.sum_applied_fx_n;
+            double ey = pr.sum_reaction_fy_n + pr.sum_applied_fy_n;
+            double ez = pr.sum_reaction_fz_n + pr.sum_applied_fz_n;
+            double enorm = std::sqrt(ex*ex + ey*ey + ez*ez);
+            double fapp = std::sqrt(pr.sum_applied_fx_n*pr.sum_applied_fx_n +
+                                    pr.sum_applied_fy_n*pr.sum_applied_fy_n +
+                                    pr.sum_applied_fz_n*pr.sum_applied_fz_n);
+            double rnorm = std::sqrt(pr.sum_reaction_fx_n*pr.sum_reaction_fx_n +
+                                     pr.sum_reaction_fy_n*pr.sum_reaction_fy_n +
+                                     pr.sum_reaction_fz_n*pr.sum_reaction_fz_n);
+            double denom = std::max({fapp, rnorm, 1e-9});
+            pr.force_equilibrium_error_pct = enorm / denom * 100.0;
+            std::cout << "    applied Fz=" << pr.sum_applied_fz_n
+                      << " N, reaction Fz=" << pr.sum_reaction_fz_n
+                      << " N, equilibrium error=" << pr.force_equilibrium_error_pct << " %" << std::endl;
+        }
         results.push_back(pr);
     }
 
@@ -662,7 +730,14 @@ int run_proof(const std::string& mesh_path, const std::string& out_dir) {
         js << "      \"peak_fillet_vm_pa\": " << r.peak_fillet_vm_pa << ",\n";
         js << "      \"fillet_loc_m\": [" << r.fillet_loc[0] << ", " << r.fillet_loc[1] << ", " << r.fillet_loc[2] << "],\n";
         js << "      \"peak_overall_vm_pa\": " << r.peak_overall_vm_pa << ",\n";
-        js << "      \"overall_loc_m\": [" << r.overall_loc[0] << ", " << r.overall_loc[1] << ", " << r.overall_loc[2] << "]\n";
+        js << "      \"overall_loc_m\": [" << r.overall_loc[0] << ", " << r.overall_loc[1] << ", " << r.overall_loc[2] << "],\n";
+        js << "      \"sum_applied_fx_n\": " << r.sum_applied_fx_n << ",\n";
+        js << "      \"sum_applied_fy_n\": " << r.sum_applied_fy_n << ",\n";
+        js << "      \"sum_applied_fz_n\": " << r.sum_applied_fz_n << ",\n";
+        js << "      \"sum_reaction_fx_n\": " << r.sum_reaction_fx_n << ",\n";
+        js << "      \"sum_reaction_fy_n\": " << r.sum_reaction_fy_n << ",\n";
+        js << "      \"sum_reaction_fz_n\": " << r.sum_reaction_fz_n << ",\n";
+        js << "      \"force_equilibrium_error_pct\": " << r.force_equilibrium_error_pct << "\n";
         js << "    }" << (i + 1 < results.size() ? "," : "") << "\n";
     }
     js << "  ]\n}\n";
