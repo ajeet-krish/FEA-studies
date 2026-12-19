@@ -1,11 +1,13 @@
-# CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver
+# CrucibleFEA Studies: Aerospace, Space and Robotics FEA Case Studies
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-104-brightgreen.svg)]()
+[![Product](https://img.shields.io/badge/Solver%20Product-crucible--fea-1B4965.svg)](https://github.com/ajeet-krish/crucible-fea)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Interactive Project Website: [https://ajeet-krish.github.io/Crucible-FEA/](https://ajeet-krish.github.io/Crucible-FEA/)
+Interactive Project Website: [https://ajeet-krish.github.io/FEA-studies/](https://ajeet-krish.github.io/FEA-studies/)
+
+Solver product repository: [https://github.com/ajeet-krish/crucible-fea](https://github.com/ajeet-krish/crucible-fea)
 
 ## What Is CrucibleFEA?
 
@@ -13,7 +15,7 @@ Before aerospace, space, or robotics teams build physical hardware, they run com
 
 **CrucibleFEA** is a 2D and 3D physics simulator written from scratch in C++20. Instead of relying on a commercial black-box tool, this project implements the full simulation pipeline directly: importing 3D CAD shapes, simulating mechanical forces, extreme heat, deep-space radiation, and natural vibration, and exporting interactive 3D visualizations for the web.
 
-To prove the math is trustworthy, the solver is tested against **20 textbook and analytical benchmarks** and **104 automated unit tests**, then applied to **six real-world 3D aerospace, spacecraft, and robotics hardware studies**.
+The solver now lives in the standalone open-source product repository [crucible-fea](https://github.com/ajeet-krish/crucible-fea), which carries the C++20 kernel, CLI, verification, plots, reports, schemas, MCP wrapper and 104 automated tests. This repository contains the case-study drivers, CAD, generated results, portfolio narrative and interactive website, and consumes a pinned solver release through CMake.
 
 ## Contents
 
@@ -190,54 +192,46 @@ On 3D scaling tests up to 12,177 unknowns, the multi-core iterative solver scale
 ## Repository Structure
 
 ```text
-Crucible-FEA/
-├── src/                        # C++20 FEA solver library & simulation drivers
-│   ├── fea.hpp                 # Unified solver interface & configuration
-│   ├── runtime.hpp             # Thread caps, deadlines, cancellation, RSS telemetry
-│   ├── resource_estimate.hpp   # Memory & solver cost estimator (preflight)
-│   ├── job.hpp / json.hpp      # Versioned job contract, validation, planning
-│   ├── cli_run.hpp             # inspect/validate/plan/run/result/batch commands
-│   ├── elements.hpp            # 2D building blocks (Bar, T3, Q4, Q8)
-│   ├── elements_3d.hpp         # 3D building blocks (T4, H8, curved T10)
-│   ├── sparse.hpp              # Memory-efficient sparse matrix math (OpenMP)
-│   ├── solver.hpp              # Direct & iterative equation solvers
-│   ├── thermal.hpp / _3d.hpp   # Heat conduction, convection, & space radiation
-│   ├── loads_3d.hpp            # 3D surface pressure, traction, & gravity/g-loads
-│   ├── gmsh_io.hpp             # 3D CAD mesh importer (Gmsh .msh v4.1)
-│   ├── dynamics.hpp            # Vibration & time-stepping dynamics
-│   ├── nonlinear.hpp           # Large-deflection nonlinear solver
-│   ├── contact.hpp             # Surface-to-surface contact solver
-│   └── vtk_export.hpp          # ParaView 3D visualization exporter
-├── cad/                        # Parametric 3D CAD scripts (.geo) & STEP files (.step)
-├── tests/                      # 93 automated Google Test verification checks
-├── scripts/
-│   ├── measure_resources.py    # Wall time, peak RSS, thread-count baseline/check
-│   ├── generate_publication_plots.py  # Publication chart generator
-│   ├── export_web_data.py      # Converts solver output for the 3D web viewer
-│   └── postprocess.py          # Contour & convergence plotting tools
-├── schema/                     # job-v1 and result-v1 JSON schemas
-├── examples/                   # Sample jobs and a batch manifest
+FEA-studies/
+├── studies/                    # C++20 case-study, benchmark and hardware drivers
+├── cad/                        # Parametric CAD scripts (.geo), STEP files and meshes
 ├── web/                        # React + TypeScript + Three.js interactive website
-└── docs/                       # Built static website for GitHub Pages
+├── docs/                       # Built static website for GitHub Pages
+├── scripts/                    # Publication plots, web export, postprocessing and study resource checks
+├── CMakeLists.txt              # Fetches pinned crucible-fea release and builds study drivers
+└── README.md
 ```
+
+The solver kernel, CLI, JSON job contract, verification, report generation,
+schemas, tests, examples and agent documentation live in the companion product
+repository: [ajeet-krish/crucible-fea](https://github.com/ajeet-krish/crucible-fea).
+See its README and `docs/agent-usage.md` for installation, the `crucible`
+command, resource profiles, verification verdicts, reports and MCP tools.
 
 ## Build & Execution
 
 ### Prerequisites
 
 - C++20 compiler (Clang 14+ on macOS, GCC 12+ on Linux)
-- CMake 3.20+, OpenMP, Eigen3, Gmsh 4+ (for 3D CAD meshing)
+- CMake 3.15+, OpenMP, Eigen3, Gmsh 4+ (for regenerating meshes from CAD)
 - Python 3.9+ with NumPy and Matplotlib (for charts)
 - Node.js 20+ (only if rebuilding the `web/` frontend)
 
-### Build & Run All 104 Accuracy Tests
+### Build against the pinned solver release
+
+The study drivers consume `crucible-fea` v1.0.0 through CMake FetchContent.
+Until the public product remote is available, or for local solver development,
+point CMake at a local product checkout:
 
 ```bash
-cmake -B build && cmake --build build -j$(nproc)
-./build/FEA_Tests
+cmake -B build -DCRUCIBLE_FEA_SOURCE_DIR=../crucible-fea-product
+cmake --build build --parallel
 ```
 
-### Run the 6 Hardware Case Studies
+With the remote published, plain `cmake -B build` fetches the pinned tag
+`v1.0.0`; override with `-DCRUCIBLE_FEA_TAG=v1.0.0`.
+
+### Run the hardware case studies
 
 ```bash
 ./build/FEA_LugBracket
@@ -248,77 +242,27 @@ cmake -B build && cmake --build build -j$(nproc)
 ./build/FEA_CubeSatRadiator
 ```
 
-### Safe Agent CLI & Resource Limits
+The solver accuracy tests and 104 Google Test checks live in the product repo.
+This repo carries the published case-study narrative, generated study data, CAD
+and the interactive website. To run an agent-driven analysis directly on a
+mesh, install the product repo and use its `crucible` CLI or MCP server.
 
-Every solve runs under an explicit CPU, memory, and wall-time budget. Defaults
-leave headroom for the operating system so a solve does not peg every core:
-`eco` uses 2 threads, `balanced` uses half the hardware threads, `max` leaves
-two threads free. Jobs are validated and cost-estimated before allocation, and
-over-budget runs are rejected with a machine-readable reason unless forced.
-
-```bash
-# Discover commands, schema, profiles, exit codes
-./build/crucible capabilities
-
-# Inspect a mesh: nodes, DOFs, element types, physical set names
-./build/crucible inspect cad/lug_bracket.msh
-
-# Validate, cost-plan, run, inspect verdict, and render the report
-./build/crucible validate examples/jobs/lug_static.json
-./build/crucible plan examples/jobs/lug_static.json
-./build/crucible run examples/jobs/lug_static.json
-./build/crucible result examples/jobs/runs/lug_static --summary
-./build/crucible report examples/jobs/runs/lug_static
-
-# Same contract over stdio MCP tools generated from the registry
-./build/crucible mcp
-
-# Process-per-job batch with shared thread and memory budgets
-./build/crucible batch examples/batch_lug_manifest.json
-
-# Measure wall time, peak RSS, and thread count against the baseline
-python3 scripts/measure_resources.py --quick
-python3 scripts/measure_resources.py --baseline scripts/resource-baseline.json
-```
-
-Job profiles: `eco` (2 threads, 2048 MB, 300 s), `balanced` (half hardware
-threads, 4096 MB, 600 s), `max` (hardware threads minus two, 8192 MB, 1200 s).
-Override per job with `resources.threads`, `resources.memory_mb`,
-`resources.timeout_s`, or CLI flags `--threads`, `--memory-mb`, `--timeout-s`,
-`--profile`. Outputs are staged and atomically published; existing run
-directories are never overwritten without `overwrite: true` or `--overwrite`.
-Solver logs go to `logs/solver.log`; stdout stays compact JSON.
-
-Every run is verified fail-closed with solver-owned mandatory checks recorded
-in `verification.json` and `result.json.verification`. The verdict is
-`verified`, `usable_with_caveats` or `failed`; a failed mandatory check returns
-exit code 8 with error code `verification_failed` and produces a clearly
-labelled failed report with no plots. Each successful run writes a
-deterministic explanation, a SHA-256 `fields_hash`, a reproducibility manifest,
-standard PNG plots (mesh, deformed shape, stress contours, principal stress
-vectors, boundary and load symbols; modal mode shapes; thermal temperature and
-heat flux vectors) and self-contained `report.md` / `report.html`. The report
-command re-renders from `result.json` and plot files alone, and flags provenance
-drift if the job or mesh changed after the run. Capability maturity, planned
-analyses, MCP tool schemas and the full contract are listed by
-`./build/crucible capabilities`.
-
-See [docs/agent-usage.md](docs/agent-usage.md) for the full job contract,
-boundary-condition types, exit codes, and agent workflow. Baseline resource
-measurements live in [scripts/resource-baseline.json](scripts/resource-baseline.json).
-
-### Unified CLI & Local Website Preview
+### Regenerate charts, web data and preview the website
 
 ```bash
-./build/crucible list
-./build/crucible bench cantilever --solver eigen --bc elim --vtk --out output/cli_cantilever
-
-# Regenerate charts and web datasets
+python3 scripts/run_all_sims.py
 python3 scripts/export_web_data.py
 python3 scripts/generate_publication_plots.py
 
 # Preview the interactive website locally
 python3 -m http.server -d docs 8765
+```
+
+### Study resource measurement
+
+```bash
+python3 scripts/measure_resources.py
+python3 scripts/measure_resources.py --baseline scripts/resource-baseline.json
 ```
 
 ## References & License

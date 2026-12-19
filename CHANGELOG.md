@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- Solver kernel, `crucible` CLI, job contract, verification, reports, MCP wrapper,
+  product tests and product agent docs moved to https://github.com/ajeet-krish/crucible-fea.
+- Study and benchmark drivers moved to `studies/`; this repository builds them
+  against a pinned `crucible-fea` release through CMake FetchContent.
+- Repository renamed to FEA-studies; website, CAD and driver links updated.
+
 ### Added
 - Thermal solver: steady-state heat conduction with Dirichlet, Neumann, and Robin (convective) boundary conditions.
 - Thermal element formulation: Q4 thermal element (1 DOF per node, 2x2 Gauss quadrature).

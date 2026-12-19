@@ -48,7 +48,7 @@ export const StudyMetadataStrip: React.FC<{
     <div className="flex flex-wrap items-center gap-2">
       {cadFile && (
         <a
-          href={`https://github.com/ajeet-krish/Crucible-FEA/blob/main/cad/${cadFile}`}
+          href={`https://github.com/ajeet-krish/FEA-studies/blob/main/cad/${cadFile}`}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2 py-0.5 text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"
@@ -58,7 +58,7 @@ export const StudyMetadataStrip: React.FC<{
         </a>
       )}
       <a
-        href={`https://github.com/ajeet-krish/Crucible-FEA/blob/main/src/${driverFile}`}
+        href={`https://github.com/ajeet-krish/FEA-studies/blob/main/studies/${driverFile}`}
         target="_blank"
         rel="noreferrer"
         className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2 py-0.5 text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)]"

@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  build:
+  studies:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
@@ -16,22 +16,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install OpenMP & Eigen3 (Linux)
+      - name: Install OpenMP and Eigen3 (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libomp-dev libeigen3-dev
 
-      - name: Install OpenMP & Eigen3 (macOS)
+      - name: Install OpenMP and Eigen3 (macOS)
         if: runner.os == 'macOS'
         run: brew install libomp eigen
 
-      - name: Configure CMake
+      - name: Configure (fetches pinned crucible-fea release)
         run: cmake -B build
 
-      - name: Build
+      - name: Build study drivers
         run: cmake --build build --parallel
 
-      - name: Run tests
-        run: ./build/FEA_Tests
+      - name: Smoke-run study drivers
+        run: |
+          ./build/FEA_Patch
+          ./build/FEA_LugBracket
 
   web:
     runs-on: ubuntu-latest

@@ -22,41 +22,12 @@ THREAD_CAP = 5  # replaced by capabilities at runtime; sampled with +1 tolerance
 
 
 def detect_thread_cap() -> int:
-    try:
-        raw = subprocess.check_output(
-            [os.path.join(REPO, "build", "crucible"), "capabilities"], text=True
-        )
-        data = json.loads(raw)
-        return int(data["profiles"]["balanced"]["threads"])
-    except Exception:
-        return THREAD_CAP
+    # Default study thread cap is the balanced profile: half the hardware threads.
+    cpus = os.cpu_count() or 2
+    return max(1, cpus // 2)
 
 
 CASES = [
-    {
-        "name": "cli_lug_static_eigen",
-        "cmd": ["build/crucible", "run", "examples/jobs/lug_static.json"],
-        "cli_out": True,
-        "timeout_s": 120,
-    },
-    {
-        "name": "cli_lug_cg_ic0",
-        "cmd": ["build/crucible", "run", "examples/jobs/lug_cg.json"],
-        "cli_out": True,
-        "timeout_s": 120,
-    },
-    {
-        "name": "cli_lug_modal",
-        "cmd": ["build/crucible", "run", "examples/jobs/lug_modal.json"],
-        "cli_out": True,
-        "timeout_s": 120,
-    },
-    {
-        "name": "cli_lug_thermal",
-        "cmd": ["build/crucible", "run", "examples/jobs/lug_thermal.json"],
-        "cli_out": True,
-        "timeout_s": 120,
-    },
     {
         "name": "FEA_LugBracket",
         "cmd": ["build/FEA_LugBracket"],
@@ -179,7 +150,7 @@ def main() -> int:
 
     global THREAD_CAP
     THREAD_CAP = detect_thread_cap()
-    cases = [c for c in CASES if c["name"].startswith("cli_")] if args.quick else CASES
+    cases = CASES
     tmp = tempfile.mkdtemp(prefix="crucible_resources_")
     results = []
     try:

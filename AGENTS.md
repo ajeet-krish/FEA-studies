@@ -1,274 +1,70 @@
-# Project Context, CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver
-
-## Style Rules
-- **No em dashes, no double hyphens, no triple hyphens**: Never use ---, --, &mdash;, &ndash;, or literal Unicode em dash. Use normal punctuation (commas, periods, parentheses, colons) to separate clauses. For lists, use semicolons or restructure sentences.
-- **C++ code style**: 4-space indentation, K&R braces, no tabs, no trailing whitespace.
-- **Variable naming**: snake_case for local variables, PascalCase for structs/classes, SCREAMING_SNAKE_CASE for constants.
-- **Global variables**: `g_` prefix for inline globals (e.g., `g_case`, `g_analysis`, `g_nx`).
-- **HTML/CSS**: Double quotes for attributes, 2-space indentation, semantic HTML5 elements.
-- **Header-only pattern**: All core logic in `.hpp` files with `#pragma once`. Use `inline` for functions and variables to avoid ODR violations.
-- **Enum classes**: All enums use `enum class` with PascalCase values.
-- **JavaScript**: ES6+ modules where supported, 2-space indentation, single quotes for strings, semicolons required.
+# Project Context, FEA-Studies
 
 ## Goal
-Build and deploy a 2D finite element structural and thermal solver in C++20 as a portfolio centrepiece for mechanical/aerospace engineering roles. Deliver a 6+ page HTML portfolio with per-case dedicated pages (interactive Three.js viewers, KaTeX theory, validation tables), and a production-grade GitHub repository with CI and unit tests.
+Maintain the aerospace, space and robotics finite element case studies,
+parametric CAD, generated study outputs, publishing scripts and the interactive
+portfolio website. This repository consumes the standalone open-source solver
+product `crucible-fea` at a pinned tagged release through CMake FetchContent.
 
-## Target Audience
-Mechanical/aerospace hiring managers at SpaceX, Lockheed Martin, Northrop Grumman, Boeing, and similar. The site must communicate: FEA competency (element formulation, sparse assembly, solver implementation), structural mechanics fundamentals (shape functions, Gauss quadrature, stress recovery), thermal analysis competency (heat conduction, Robin BCs, thermoelastic coupling), and engineering communication skills (interactive web presentation, per-case analysis narratives).
+The solver kernel, `crucible` CLI, JSON job contract, verification, plots,
+reports, schemas, MCP wrapper, tests and product docs live in the companion
+repository: https://github.com/ajeet-krish/crucible-fea
 
-## Current Status
+## Scope boundaries
+- In this repo: 40 C++ study and benchmark drivers in `studies/`, `cad/` CAD and
+  mesh assets, `web/` portfolio frontend, built `docs/` site, publication and
+  web-export scripts, study CI and portfolio README.
+- Not in this repo: solver headers, CLI, job schemas, tests, product agent docs
+  or product release notes. Do not copy solver headers here. Link the
+  `crucible_fea` CMake target instead.
 
-| Phase | Description | Status |
-|-------|-------------|--------|
-| 1 | Project setup (CMake, types, sparse matrix), bar element | Complete |
-| 2 | Q4 element, assembly, Cholesky solver | Complete |
-| 3 | CG solver, BC enforcement, all 6 validation cases | Complete |
-| 4 | Python postprocessor, JSON output, mesh convergence | Complete |
-| 5 | Q8 serendipity element (3x3 Gauss, 16x16 stiffness) | Complete |
-| 6 | ZZ error estimator + adaptive h-refinement | Complete |
-| 7 | Website update (Q8 comparison, adaptive refinement) | Complete |
-| 8 | Thermal solver (heat conduction, Robin BCs, thermoelastic coupling) | Complete |
-| 9 | 3D element support (H8, T4) | Complete |
-| 10 | Advanced solvers (preconditioners, nonlinear, dynamics, contact) | Complete |
-| A | Phase A: Integrity, dynamics/Q8 bug fixes, pure FEA cleanup, CrucibleFEA branding | Complete |
-| 2 | Phase 2: C++20 static library (`crucible_fea`), `SolverConfig`, symmetric elimination, Eigen LDLT, VTK `.vtu`, `crucible` CLI | Complete |
-| B | Phase B: 3D T10 elements, 3D thermal/thermoelastic, surface pressure/traction & body forces, Gmsh `.msh` v4.1 import | Complete |
-| C | Phase C: 3D aerospace lug bracket & rocket chamber thermoelastic studies, solver scaling benchmark, light/dark V&V report website | Complete |
-| D | Phase D: Resource safety (thread/memory/time budgets), IC(0)/BlockJacobi/CG/assembly fixes, cost estimator, agent JSON job contract, `inspect`/`validate`/`plan`/`run`/`result`/`batch` CLI and baseline measurements | Complete |
-| E | Phase E (P0): Capability registry with maturity, no-skip mesh loading, mandatory verification bundle and fail-closed verdict (exit 8), structured explanation, reproducibility/drift/field hash, built-in PNG plots and Markdown/HTML report, generated MCP wrapper | Complete |
+## Style Rules
+- No em dashes, no double hyphens, no triple hyphens in prose, comments or docs.
+  Use punctuation or restructure. CLI flags are literal syntax where needed.
+- C++: 4-space indentation, K&R braces, no tabs, no trailing whitespace,
+  snake_case locals, PascalCase types, SCREAMING_SNAKE_CASE constants,
+  `enum class`.
+- JavaScript and TypeScript: ES6+ modules, 2-space indentation, single quotes,
+  semicolons.
+- Python: `numpy` for arrays, `matplotlib` with `Agg` backend for headless
+  charts, scientific colormaps (`turbo`, `viridis`, `RdBu_r`, never `jet`),
+  argparse command line interface.
+- Web design system rules live in `DESIGN.md`; follow them for any UI change.
+- `LINKEDIN_POSTS.md` is personal publishing notes; leave it alone unless
+  explicitly asked.
 
-## Architecture Decisions
+## Build
+- Fetch the pinned product release:
+  `cmake -B build && cmake --build build --parallel`
+- Or use a local product checkout before the public remote is available:
+  `cmake -B build -DCRUCIBLE_FEA_SOURCE_DIR=../crucible-fea-product && cmake --build build --parallel`
+- The solver tag defaults to `v1.0.0`; override with `-DCRUCIBLE_FEA_TAG=...`.
+- Build all 40 study targets, then run representative case studies such as
+  `./build/FEA_LugBracket`, `./build/FEA_NozzleThermoelastic`,
+  `./build/FEA_RegenChamber`. Drivers write under `output/` (gitignored).
+- Website build: `cd web && ./node_modules/.bin/tsc -b --pretty false && ./node_modules/.bin/vite build`
+  outputs the built site to `docs/`.
+- Charts and web data: `python3 scripts/run_all_sims.py`,
+  `python3 scripts/export_web_data.py`,
+  `python3 scripts/generate_publication_plots.py`.
+- Study resource baseline: `python3 scripts/measure_resources.py` and
+  `python3 scripts/measure_resources.py --baseline scripts/resource-baseline.json`.
 
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| Element types | Bar + Q4 + Q8 | Bar for truss, Q4 for standard 2D solid, Q8 for bending-dominated problems |
-| Assembly | COO -> CSR | COO natural for assembly (append-only), CSR for fast SpMV |
-| Solver | Cholesky (small) + CG (large) | Cholesky for verification, CG for scalability |
-| BC enforcement | Penalty method | Simple, no matrix restructuring |
-| Integration | 2x2 Gauss for Q4, 3x3 for Q8 | Full integration (document shear locking as limitation) |
-| Plane stress vs strain | Both via config | Plane stress for thin plates, plane strain for thick sections |
-| Mesh input | Built-in structured + JSON | No external dependencies, sufficient for all 6 cases |
-| Output | JSON like LBM-2D | Reuse Python postprocessor pattern |
-| Browser viewer | Three.js (WebGL) | GPU-accelerated, future-proof for 3D solver upgrades |
-| Data format | Separate JSON files | Clean separation, cached independently, GitHub Pages compatible |
-| Colormaps | Scientific (turbo, viridis, RdBu_r) | Industry standard, not rainbow |
-| Testing | Google Test, same CI pattern | Consistency with LBM-2D |
-| Principal stress arrows | Element-based (centroid) | Standard in FEA post-processors (Abaqus, ANSYS) |
-| Boundary symbols | Triangles (fixed), arrows (forces), circles (rollers) | Clear, standard notation |
-| Animation duration | 10 seconds | Allows reader to fully understand deformation effects |
-| Export resolution | 1920x1080 | Full HD for portfolio presentation |
-| Colorbar position | Bottom | Does not obscure mesh, clear min/max labels |
+## Project Map
+- `studies/` 40 `main_*.cpp` drivers and `qdd_fea_common.hpp` project helper.
+- `cad/` parametric `.geo`, `.step` and `.msh` models.
+- `web/` React, TypeScript, Three.js, KaTeX and Recharts portfolio frontend.
+- `docs/` built static website published from this repository; `docs/index.html`
+  and `docs/assets/` are generated by Vite from `web/`.
+- `scripts/` plotting, infographic, web export, simulation runner and resource
+  measurement tools.
+- `DESIGN.md` website visual design system and editorial rules.
 
-## Verification Checklist
-
-Before declaring the solver "done," each must pass:
-- [x] Patch test: constant stress exactly recovered for any mesh
-- [x] Cantilever tip deflection matches PL^3/(3EI) within 1% (32x8 mesh)
-- [x] Cantilever max stress matches My/I within 5%
-- [x] Cook's membrane tip displacement matches ~13.68 mm (plane stress)
-- [x] Plate with hole max stress matches 3*sigma_inf at hole edge (within 10%)
-- [x] Energy balance: 0.5 * u^T * K * u == 0.5 * u^T * f (exact for linear)
-- [x] CG residual drops below 1e-10 for all cases
-- [x] Cholesky and CG produce identical results (within solver tolerance)
-- [x] Negative Jacobian detection triggers on invalid elements
-- [x] All 104 Google Test cases pass (including registry, fail-closed verification, explanation/report, drift, deterministic hash, plots, MCP, runtime cap, cancel, estimator, JSON and job contract tests)
-- [x] CI builds and tests on Ubuntu + macOS
-- [x] All 6 structural cases have static PNG visualizations
-- [x] All cases with analytical references have convergence data
-- [x] Three.js viewer renders at 60 FPS for typical meshes
-- [x] Principal stress vectors visible at element centroids
-- [x] Boundary condition symbols clear (triangles, arrows, circles)
-- [x] 10-second deformation animation plays smoothly
-- [x] Export PNG produces 1920x1080 images
-- [x] Colorbar positioned at bottom with correct min/max
-- [x] Landing page shows case thumbnails
-- [x] Theory page includes all equations (strain-displacement, principal stresses, GCI, Q8 shape functions, ZZ estimator)
-- [x] 1D heat conduction: linear T(x) exact to machine precision
-- [x] Annular cylinder thermal: logarithmic T(r) within 1%
-- [x] Heat generation: Fourier series T_max within 2%
-- [x] Convective fin: cosh profile within 3%
-- [x] Multi-material plate: interface T within 1%
-- [x] Thermal stress coupling: thermoelastic bending correct
-- [x] 3D cantilever (H8): matches Euler-Bernoulli within 2%
-- [x] 3D plate with hole (H8): stress concentration within 10%
-- [x] 3D Lame (H8): thick cylinder within 3%
-
-## Current Scope & Documented Boundaries
-
-1. **Shear locking**: Standard Q4 with full integration locks in bending; Q8, SRI, B-Bar, and 3D T10 mitigate locking.
-2. **2D & 3D Elements**: Supports Bar2, T3, Q4, Q8, T4, H8, and quadratic T10 with Gmsh v4.1 CAD import.
-3. **Material & Geometric Nonlinearity**: Supports J2 isotropic-hardening elasto-plasticity, Total Lagrangian finite strain, active-set contact, and linear eigenvalue buckling.
-4. **Dynamics & Thermal**: Supports consistent-mass modal subspace iteration, Newmark-beta transient dynamics, steady-state conduction/radiation, and 3D transient heat conduction.
-
-## Agent CLI & Resource Safety
-
-Command shape:
-```
-crucible capabilities                    # schema, commands, profiles, exit codes
-crucible inspect <mesh>                  # counts, bounds, physical sets
-crucible validate <job.json>             # schema + mesh references
-crucible plan <job.json>                 # cost estimate, solver, budget verdict
-crucible run <job.json>                  # atomic run dir + result.json
-crucible result <run_dir> --summary      # read manifest cheaply + drift status
-crucible report <run_dir>                # Markdown + self-contained HTML from result.json
-crucible batch <manifest.json>           # process-per-job, shared budgets
-crucible mcp                             # generated stdio MCP tool server
-```
-Stable analyses are `static`, `modal` and `thermal`; each run writes
-`verification.json`, `report.md`, `report.html`, `plots/` and a deterministic
-`fields_hash`. A failed mandatory check returns exit code 8 (`verification_failed`)
-and no verified claim. Planned families are declared in `capabilities` and
-rejected with `not_supported`. P1 items (acceptance criteria/check, declared
-units, progress status, convergence study command, artifact V&V pack files)
-remain planned.
-Resource defaults: `eco` 2 threads/2048 MB/300 s, `balanced` half the hardware threads/4096 MB/600 s, `max` hardware minus two/8192 MB/1200 s. Solver logs go to `logs/solver.log`; stdout is compact JSON. See `docs/agent-usage.md`, `SKILL.md`, `schema/job-v1.schema.json`, `schema/result-v1.schema.json`, and `scripts/measure_resources.py`. Measured baseline: `scripts/resource-baseline.json`.
-
-## Code Conventions
-
-### Include Hierarchy
-```
-fea.hpp
-├── fea_types.hpp    (types, enums, globals)
-├── elements.hpp     (bar + Q4 + Q8 stiffness matrices)
-├── sparse.hpp       (COO/CSR sparse matrix)
-├── solver.hpp       (Cholesky + CG)
-├── mesh.hpp         (structured quad mesher + Q8 generators)
-├── postprocess.hpp  (stress recovery, Von Mises, mesh JSON export)
-└── adaptivity.hpp   (ZZ SPR, error indicators, red-green refinement)
-```
-
-### Entry Point Pattern (matching LBM-2D)
-Each `main_*.cpp` follows:
-1. Set globals (`g_nx`, `g_ny`, `g_case`, `g_analysis`)
-2. Generate or load mesh
-3. Assemble global stiffness matrix
-4. Apply boundary conditions
-5. Solve (Cholesky or CG)
-6. Post-process (stress recovery, output)
-7. Report statistics
-
-### Adaptive Refinement Entry Point
-`main_adapt_hole.cpp` follows:
-1. Set globals (`g_case = PLATE_HOLE`)
-2. Generate initial Q4 mesh (baseline uniform)
-3. Run uniform solve, write output, compute SCF
-4. For each adaptive iteration:
-   - Assemble, solve, compute stresses
-   - Run ZZ SPR recovery + error indicators
-   - Mark elements (largest first, theta = 0.5)
-   - Red-green refine (split marked elements)
-   - Re-run hole cut to remove elements inside circular hole
-   - Write adaptive_convergence.json
-5. Report convergence statistics
-
-### JSON Output Format
-- `meta.json`: mesh dimensions, material props, max displacement, max stress
-- `displacement.json`: nodal displacement field (u_x, u_y per node)
-- `stress.json`: element-centered stress field (sigma_xx, sigma_yy, sigma_xy, von_mises, sigma_1, sigma_2)
-- `mesh.json`: node coordinates and element connectivity (for browser viewer)
-- `convergence.json`: mesh convergence data (GCI, order of convergence)
-
-### Browser Visualization Pipeline
-1. C++ solver writes `mesh.json` with node coords + element connectivity
-2. `scripts/convert_for_web.py` combines mesh + displacement + stress into single browser-optimized JSON
-3. `docs/assets/js/fea-viewer.js` loads JSON and renders via Three.js WebGL
-4. Each case page embeds viewer with `<div id="fea-viewer">` and initializes with case data
-
-### Enhanced Browser Data Format
-```json
-{
-  "meta": {
-    "case": "cantilever",
-    "nodes": 297,
-    "elements": 256,
-    "dof": 594,
-    "maxDisplacement": 0.000137,
-    "maxStress": 8110000
-  },
-  "nodes": [{"x": 0.0, "y": 0.0, "z": 0.0}, ...],
-  "elements": [{"n0": 0, "n1": 1, "n2": 17, "n3": 16}, ...],
-  "displacement": [{"ux": 0.0, "uy": 0.0}, ...],
-  "stress": {
-    "von_mises": [...],
-    "sigma_xx": [...],
-    "sigma_yy": [...],
-    "sigma_xy": [...],
-    "sigma_1": [...],
-    "sigma_2": [...],
-    "theta1": [...],
-    "theta2": [...]
-  },
-  "nodalStress": {
-    "von_mises": [...],
-    "sigma_1": [...],
-    "sigma_2": [...]
-  },
-  "boundary": {
-    "dirichlet": [{"node": 0, "dof": 0, "value": 0.0}, ...],
-    "neumann": [{"node": 100, "dof": 1, "value": -1000.0}, ...]
-  },
-  "camera": {
-    "position": [0.5, 0.5, 2.0],
-    "target": [0.5, 0.5, 0.0]
-  }
-}
-```
-
-### JavaScript Conventions
-- Use `const`/`let`, never `var`
-- Class-based organization for viewer components
-- ES6 template literals for HTML generation
-- `requestAnimationFrame` for render loops
-- No external dependencies except Three.js (loaded from CDN)
-- All viewer code in `docs/assets/js/` -- no build step required
-
-### JavaScript File Structure
-```
-docs/assets/js/
-├── fea-viewer.js          # Main viewer class (Three.js scene setup)
-├── fea-mesh.js            # BufferGeometry generation from JSON
-├── fea-contours.js        # Vertex coloring with scientific colormaps
-├── fea-controls.js        # OrbitControls + UI toolbar
-├── fea-colorbar.js        # Colorbar component at bottom
-├── fea-arrows.js          # Principal stress vectors (element-based)
-├── fea-boundary.js        # Boundary condition symbols
-├── fea-animation.js       # 10-second deformation animation
-├── colormaps.js           # Scientific colormap functions (turbo, viridis, RdBu_r)
-└── convergence-chart.js   # Canvas convergence plot
-```
-
-### Principal Stress Arrow Implementation
-- Element-based (centroid) approach: one arrow pair per element
-- Red arrows = tension (sigma > 0), Blue arrows = compression (sigma < 0)
-- Arrow length proportional to stress magnitude
-- Toggle on/off via UI control
-
-### Boundary Condition Symbol Implementation
-- **Fixed supports**: Yellow triangles pointing down
-- **Forces**: Green/red arrows (positive/negative direction)
-- **Rollers**: Yellow circles
-- Grouped by node to avoid duplicate symbols
-
-### Animation Implementation
-- 10-second duration for clear visualization
-- Smooth ease-in-out cubic function
-- Progress bar showing animation position
-- Play/pause/reset controls
-- Updates displacement scale in real-time
-
-### Python Script Conventions
-- Use `numpy` for array operations
-- `matplotlib` with `Agg` backend for headless rendering
-- Scientific colormaps: `turbo`, `viridis`, `RdBu_r` (never `jet` for new code)
-- Command-line interface via `argparse`
-- Output PNGs at 150 DPI with `bbox_inches='tight'`
-
-### Postprocessing Script Flags
-- `--all`: Generate all plot types for a single case
-- `--all-cases`: Generate PNGs for all 6 cases
-- `--thumbnails`: Generate small thumbnails for landing page
-- `--case NAME`: Specify individual case to process
-- `--displacement`: Generate displacement contour only
-- `--stress`: Generate stress contour only
-- `--deformed`: Generate deformed mesh only
-- `--convergence`: Generate convergence plot only
+## Links and identities
+- Portfolio site: https://ajeet-krish.github.io/FEA-studies/
+- Repository: https://github.com/ajeet-krish/FEA-studies
+- Product repository: https://github.com/ajeet-krish/crucible-fea
+- Web links to source drivers point to `FEA-studies/blob/main/studies/` and CAD
+  links point to `FEA-studies/blob/main/cad/`.
+- When the solver product changes, bump `CRUCIBLE_FEA_TAG` deliberately and
+  verify study builds and representative case-study numbers before committing.

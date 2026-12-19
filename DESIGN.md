@@ -1,7 +1,7 @@
 # CrucibleFEA Design System (`DESIGN.md`)
 
 **Brand**: `CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver`
-**Repository**: `https://github.com/ajeet-krish/Crucible-FEA`
+**Repository**: `https://github.com/ajeet-krish/FEA-studies`
 **Aesthetic Direction**: Technical Paper & Margin Instrument (Archival engineering monograph inspired by LaTeX/ASME publications, Tufte, and Distill.pub, with zero SaaS stat boxes or badge pills).
 
 ## 1. Color System (Archival Paper & Blueprint Ink)
