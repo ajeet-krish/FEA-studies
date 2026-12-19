@@ -3,29 +3,65 @@
   "$id": "crucible-result-v1.schema.json",
   "title": "CrucibleFEA result v1",
   "type": "object",
-  "required": ["schema_version", "status"],
+  "required": [
+    "schema_version",
+    "status"
+  ],
   "properties": {
-    "schema_version": { "const": 1 },
-    "status": { "enum": ["ok", "error"] },
-    "name": { "type": "string" },
-    "analysis": { "enum": ["static", "modal", "thermal"] },
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "error"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "analysis": {
+      "enum": [
+        "static",
+        "modal",
+        "thermal"
+      ]
+    },
     "job": {
       "type": "object",
       "properties": {
-        "path": { "type": "string" },
-        "name": { "type": "string" }
+        "path": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
       }
     },
-    "mesh": { "type": "object" },
+    "mesh": {
+      "type": "object"
+    },
     "solver": {
       "type": "object",
       "properties": {
-        "requested": { "type": "string" },
-        "used": { "type": "string" },
-        "preconditioner": { "type": "string" },
-        "iterations": { "type": "integer" },
-        "converged": { "type": "boolean" },
-        "solve_time_ms": { "type": "number" }
+        "requested": {
+          "type": "string"
+        },
+        "used": {
+          "type": "string"
+        },
+        "preconditioner": {
+          "type": "string"
+        },
+        "iterations": {
+          "type": "integer"
+        },
+        "converged": {
+          "type": "boolean"
+        },
+        "solve_time_ms": {
+          "type": "number"
+        }
       }
     },
     "results": {
@@ -35,31 +71,130 @@
     "resources": {
       "type": "object",
       "properties": {
-        "profile": { "type": "string" },
-        "threads": { "type": "integer" },
-        "memory_budget_mb": { "type": "integer" },
-        "timeout_s": { "type": "number" },
-        "estimated_peak_mb": { "type": "integer" },
-        "peak_rss_mb": { "type": "integer" },
-        "wall_time_s": { "type": "number" },
-        "force": { "type": "boolean" }
+        "profile": {
+          "type": "string"
+        },
+        "threads": {
+          "type": "integer"
+        },
+        "memory_budget_mb": {
+          "type": "integer"
+        },
+        "timeout_s": {
+          "type": "number"
+        },
+        "estimated_peak_mb": {
+          "type": "integer"
+        },
+        "peak_rss_mb": {
+          "type": "integer"
+        },
+        "wall_time_s": {
+          "type": "number"
+        },
+        "force": {
+          "type": "boolean"
+        }
       }
     },
-    "warnings": { "type": "array", "items": { "type": "string" } },
-    "output_dir": { "type": "string" },
-    "outputs": { "type": "array", "items": { "type": "string" } },
-    "logs": { "type": "string" },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "output_dir": {
+      "type": "string"
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "logs": {
+      "type": "string"
+    },
     "error": {
       "type": "object",
-      "required": ["code", "message"],
+      "required": [
+        "code",
+        "message"
+      ],
       "properties": {
-        "code": { "type": "string" },
-        "message": { "type": "string" },
-        "field": { "type": "string" },
-        "hint": { "type": "string" }
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        }
       }
     },
-    "wall_time_s": { "type": "number" },
-    "peak_rss_mb": { "type": "integer" }
+    "wall_time_s": {
+      "type": "number"
+    },
+    "peak_rss_mb": {
+      "type": "integer"
+    },
+    "verdict": {
+      "enum": [
+        "verified",
+        "usable_with_caveats",
+        "failed"
+      ],
+      "description": "Fail-closed verification verdict; failed runs carry no verified claim and exit code 8."
+    },
+    "maturity": {
+      "enum": [
+        "stable",
+        "experimental",
+        "planned"
+      ]
+    },
+    "vv_pack": {
+      "type": "string",
+      "description": "Versioned V&V evidence pack identifier, e.g. vv-static-v1."
+    },
+    "fields_hash": {
+      "type": "string",
+      "description": "Deterministic SHA-256 over IEEE-754 little-endian engineering field doubles."
+    },
+    "verification": {
+      "type": "object",
+      "description": "Mandatory solver-owned check bundle: verdict, checks, caveats, boundary_evidence, threshold_overrides, policy."
+    },
+    "explanation": {
+      "type": "object",
+      "description": "Structured explanation sections: intent, inputs, units, assumptions, method, results, verification, not_checked, prohibited_conclusions, acceptance, caveats, sensitivity_untested, next_steps, plots, reproduction."
+    },
+    "reproducibility": {
+      "type": "object",
+      "description": "Provenance manifest: job/mesh hashes, material hash, vv_pack, CLI/schema versions, build_id, command, resources, platform, fields_hash."
+    },
+    "plots": {
+      "type": "object",
+      "properties": {
+        "generated": {
+          "type": "array"
+        },
+        "recommended": {
+          "type": "array"
+        }
+      },
+      "description": "Plot manifest with metadata and captions for generated and recommended plots."
+    },
+    "drift": {
+      "type": "object",
+      "description": "Present on result command output: provenance drift check with job/mesh hash status and message."
+    },
+    "result_error": {
+      "type": "object"
+    }
   }
 }

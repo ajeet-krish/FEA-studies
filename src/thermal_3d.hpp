@@ -52,6 +52,10 @@ struct Thermal3DResult {
     int cg_iterations = 0;
     int newton_iterations = 0;
     bool success = false;
+    bool metrics_available = false;
+    double residual_relative = 0.0;
+    double equilibrium_relative = 0.0;
+    double energy_relative = 0.0;
 };
 
 inline Thermal3DResult solve_thermal_3d(
@@ -232,6 +236,28 @@ inline Thermal3DResult solve_thermal_3d(
 
         // 5. Linear solve
         result.temperature = solve_linear_system(K_csr, f, result.cg_iterations, result.success);
+        if (result.temperature.size() == static_cast<size_t>(n)) {
+            std::vector<double> KT;
+            K_csr.multiply(result.temperature, KT);
+            double r2 = 0.0, f2 = 0.0, rf2 = 0.0, ff2 = 0.0, uKu = 0.0, uf = 0.0;
+            for (int i = 0; i < n; ++i) {
+                const double Ti = result.temperature[static_cast<size_t>(i)];
+                const double fi = f[static_cast<size_t>(i)];
+                const double ri = KT[static_cast<size_t>(i)] - fi;
+                r2 += ri * ri; f2 += fi * fi;
+                if (!is_constrained[i]) { rf2 += ri * ri; ff2 += fi * fi; }
+                uKu += Ti * KT[static_cast<size_t>(i)];
+                uf += Ti * fi;
+            }
+            const double rn = std::sqrt(r2), fn = std::sqrt(f2);
+            result.residual_relative = (fn > 1e-300) ? (rn / fn) : (rn > 1e-300 ? 1.0 : 0.0);
+            const double rfn = std::sqrt(rf2), ffn = std::sqrt(ff2);
+            result.equilibrium_relative = (ffn > 1e-300) ? (rfn / ffn) : (rfn > 1e-300 ? 1.0 : 0.0);
+            const double e1 = 0.5 * uKu, e2 = 0.5 * uf;
+            const double denom = std::max(std::abs(e1), std::abs(e2));
+            result.energy_relative = (denom > 1e-300) ? (std::abs(e1 - e2) / denom) : 0.0;
+            result.metrics_available = true;
+        }
     } else {
         // 4-5. Nonlinear Newton-Raphson solve for surface radiation BCs
         constexpr double SIGMA_SB = 5.670374419e-8;

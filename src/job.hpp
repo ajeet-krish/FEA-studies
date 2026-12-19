@@ -1,5 +1,6 @@
 #pragma once
 #include "fea.hpp"
+#include "registry.hpp"
 #include "gmsh_io.hpp"
 #include "loads_3d.hpp"
 #include "dynamics.hpp"
@@ -229,6 +230,14 @@ struct Job {
     double heat_source = 0.0;
     bool vtk = true;
     bool overwrite = false;
+    bool experimental = false;
+
+    bool has_residual_tol = false;
+    double residual_tol = 0.0;
+    bool has_equilibrium_tol = false;
+    double equilibrium_tol = 0.0;
+    bool has_energy_tol = false;
+    double energy_tol = 0.0;
 
     runtime::Profile profile = runtime::Profile::BALANCED;
     int threads = 0;
@@ -294,7 +303,8 @@ inline Job load_job(const std::string& job_path) {
                   {"schema_version", "name", "description", "mesh", "units", "analysis",
                    "material", "volume_materials", "plane", "integration", "bc", "solver",
                    "preconditioner", "cg_max_iter", "cg_tol", "modal_modes", "heat_source",
-                   "boundary_conditions", "resources", "output_dir", "overwrite", "vtk"});
+                   "boundary_conditions", "resources", "output_dir", "overwrite", "vtk",
+                   "experimental", "verification"});
 
     const long long sv = opt_int(root, "schema_version", "job", 0, true);
     if (sv != SCHEMA_VERSION) {
@@ -330,10 +340,18 @@ inline Job load_job(const std::string& job_path) {
     }
 
     j.analysis = req_string(root, "analysis", "job");
-    if (j.analysis != "static" && j.analysis != "modal" && j.analysis != "thermal") {
+    const registry::AnalysisCapability* cap = registry::find_analysis(j.analysis);
+    if (!cap) {
         fail(4, "validation_error", "job.analysis",
              "unsupported analysis '" + j.analysis + "'",
-             "supported analyses: static, modal, thermal");
+             "supported analyses: static, modal, thermal; run capabilities for the full registry");
+    }
+    if (!cap->callable) {
+        fail(4, "not_supported", "job.analysis",
+             "analysis '" + j.analysis + "' is registered as " + cap->maturity +
+                 " and is not supported by this contract",
+             cap->not_supported_reason.empty() ? "use a callable analysis from capabilities" :
+                                                  cap->not_supported_reason);
     }
 
     const json::Value* mat = root.find("material");
@@ -430,6 +448,34 @@ inline Job load_job(const std::string& job_path) {
 
     j.vtk = opt_bool(root, "vtk", "job", true);
     j.overwrite = opt_bool(root, "overwrite", "job", false);
+    j.experimental = opt_bool(root, "experimental", "job", false);
+
+    if (const json::Value* ver = root.find("verification")) {
+        check_object(*ver, "job.verification");
+        check_allowed(*ver, "job.verification",
+                      {"residual_tolerance", "equilibrium_tolerance", "energy_tolerance"});
+        if (ver->contains("residual_tolerance")) {
+            j.has_residual_tol = true;
+            j.residual_tol = opt_number(*ver, "residual_tolerance", "job.verification", 0.0, true);
+            if (!(j.residual_tol > 0.0))
+                fail(4, "validation_error", "job.verification.residual_tolerance",
+                     "residual_tolerance must be positive");
+        }
+        if (ver->contains("equilibrium_tolerance")) {
+            j.has_equilibrium_tol = true;
+            j.equilibrium_tol = opt_number(*ver, "equilibrium_tolerance", "job.verification", 0.0, true);
+            if (!(j.equilibrium_tol > 0.0))
+                fail(4, "validation_error", "job.verification.equilibrium_tolerance",
+                     "equilibrium_tolerance must be positive");
+        }
+        if (ver->contains("energy_tolerance")) {
+            j.has_energy_tol = true;
+            j.energy_tol = opt_number(*ver, "energy_tolerance", "job.verification", 0.0, true);
+            if (!(j.energy_tol > 0.0))
+                fail(4, "validation_error", "job.verification.energy_tolerance",
+                     "energy_tolerance must be positive");
+        }
+    }
 
     std::string out_arg = opt_string(root, "output_dir", "job", "");
     if (out_arg.empty()) out_arg = "runs/" + j.name;
@@ -569,6 +615,11 @@ inline std::string element_summary(const Mesh& m) {
     return s;
 }
 
+inline long long element_count(const Mesh& m) {
+    return static_cast<long long>(m.num_quads()) + m.num_quad8s() + m.num_tris() +
+           m.num_bars() + m.num_hexes() + m.num_tets() + m.num_tet10s();
+}
+
 inline json::Value mesh_info_json(const Mesh& m, const Job* j = nullptr) {
     json::Value info = json::Value::object();
     if (j) {
@@ -629,6 +680,17 @@ inline json::Value mesh_info_json(const Mesh& m, const Job* j = nullptr) {
     sets.set("surface_sets", set_counts(m.surface_sets));
     sets.set("volume_sets", set_counts(m.volume_sets));
     info.set("physical_sets", std::move(sets));
+    if (!m.skipped_element_counts.empty()) {
+        json::Value sk = json::Value::object();
+        for (const auto& kv : m.skipped_element_counts)
+            sk.set("type_" + std::to_string(kv.first), json::Value::number(static_cast<double>(kv.second)));
+        info.set("skipped_elements", std::move(sk));
+    }
+    if (!m.loader_warnings.empty()) {
+        json::Value lw = json::Value::array();
+        for (const auto& w : m.loader_warnings) lw.push(json::Value::string(w));
+        info.set("loader_warnings", std::move(lw));
+    }
     return info;
 }
 
@@ -668,6 +730,7 @@ inline json::Value inspect(const std::string& mesh_path) {
         warnings.push(json::Value::string(
             "mesh has no physical group names; use explicit nodes arrays or add physical groups in Gmsh"));
     }
+    for (const auto& w : m.loader_warnings) warnings.push(json::Value::string(w));
     out.set("warnings", std::move(warnings));
     return out;
 }
@@ -739,6 +802,31 @@ inline void validate_job(const Job& j, const Mesh& m) {
     const long long total_elems =
         static_cast<long long>(m.num_quads()) + m.num_quad8s() + m.num_tris() +
         m.num_bars() + m.num_hexes() + m.num_tets() + m.num_tet10s();
+    if (const auto* cap = registry::find_analysis(j.analysis)) {
+        if (cap->requires_opt_in && !j.experimental) {
+            fail(4, "validation_error", "job.experimental",
+                 "analysis '" + j.analysis + "' is experimental and requires explicit opt-in",
+                 "set \"experimental\": true in the job or pass --experimental on the CLI");
+        }
+    }
+    if (!m.skipped_element_counts.empty() || !m.loader_warnings.empty()) {
+        std::string detail;
+        for (const auto& kv : m.skipped_element_counts) {
+            if (!detail.empty()) detail += "; ";
+            detail += "Gmsh type " + std::to_string(kv.first) + ": " + std::to_string(kv.second) + " elements";
+        }
+        if (!m.loader_warnings.empty()) {
+            if (!detail.empty()) detail += "; ";
+            for (size_t i = 0; i < m.loader_warnings.size(); ++i) {
+                if (i) detail += "; ";
+                detail += m.loader_warnings[i];
+            }
+        }
+        fail(4, "validation_error", "job.mesh",
+             "mesh contains unsupported or skipped elements: " + detail,
+             "stable analyses fail closed when any part of the model is skipped; "
+             "supported .msh elements: T3 (2D), T4, H8, T10; supported .json: 2D quads, quad8, tris, hex, tets");
+    }
     if (m.num_nodes() == 0 || total_elems == 0) {
         fail(4, "validation_error", "job.mesh",
              "mesh has no supported elements (" + element_summary(m) + ")",
@@ -765,6 +853,11 @@ inline void validate_job(const Job& j, const Mesh& m) {
             fail(4, "validation_error", "job.analysis", "static analysis requires a 2D or 3D mesh");
         }
     } else if (j.analysis == "modal") {
+        if (j.has_equilibrium_tol || j.has_energy_tol) {
+            fail(4, "validation_error", "job.verification",
+                 "equilibrium_tolerance and energy_tolerance are not applicable to modal analysis",
+                 "only residual_tolerance (eigenproblem residual) may be tightened for modal jobs");
+        }
         const bool has_supported_mass = m.num_quads() > 0 || m.num_tets() > 0 || m.num_tet10s() > 0;
         const bool has_unsupported = m.num_quad8s() > 0 || m.num_tris() > 0 ||
                                      m.num_bars() > 0 || m.num_hexes() > 0;
@@ -917,12 +1010,53 @@ inline void validate_job(const Job& j, const Mesh& m) {
                  j.analysis + " analysis requires at least one constraint",
                  "add {\"type\":\"constraint\",\"set\":\"...\"} or explicit nodes");
         }
+        std::vector<bool> constrained(static_cast<size_t>(m.num_dofs()), false);
+        long long constrained_dofs = 0;
+        for (const auto& bc : j.bcs) {
+            if (bc.type != "constraint") continue;
+            const std::vector<int> ids = node_ids_for(j, m, bc);
+            std::vector<int> dofs;
+            if (bc.has_dofs) dofs = bc.dofs;
+            else for (int d = 0; d < dim; ++d) dofs.push_back(d);
+            for (int nid : ids) {
+                for (int d : dofs) {
+                    int idx = m.dof_index(nid, d);
+                    if (idx >= 0 && idx < m.num_dofs() && !constrained[static_cast<size_t>(idx)]) {
+                        constrained[static_cast<size_t>(idx)] = true;
+                        ++constrained_dofs;
+                    }
+                }
+            }
+        }
+        if (constrained_dofs >= m.num_dofs()) {
+            fail(4, "validation_error", "job.boundary_conditions",
+                 "all degrees of freedom are constrained; the model has no free degrees of freedom",
+                 "release at least one component or use a smaller constraint set so an elastic response can form; "
+                 "a fully constrained model would return a zero-displacement result with no verified structural response");
+        }
         if (j.analysis == "modal") return;
     } else if (j.analysis == "thermal") {
         if (dirichlet_or_robin_count == 0) {
             fail(4, "validation_error", "job.boundary_conditions",
                  "thermal analysis requires at least one temperature or convection boundary condition",
                  "add a temperature constraint on a node set");
+        }
+        std::vector<bool> fixed_node(static_cast<size_t>(m.num_nodes()), false);
+        long long fixed_count = 0;
+        for (const auto& bc : j.bcs) {
+            if (bc.type != "temperature") continue;
+            const std::vector<int> ids = node_ids_for(j, m, bc);
+            for (int nid : ids) {
+                if (nid >= 0 && nid < m.num_nodes() && !fixed_node[static_cast<size_t>(nid)]) {
+                    fixed_node[static_cast<size_t>(nid)] = true;
+                    ++fixed_count;
+                }
+            }
+        }
+        if (fixed_count >= m.num_nodes()) {
+            fail(4, "validation_error", "job.boundary_conditions",
+                 "all nodes have prescribed temperature; the thermal model has no free degrees of freedom",
+                 "leave at least one interior or surface node free, or model the response with a different boundary condition");
         }
     }
 }
@@ -1107,6 +1241,10 @@ inline json::Value plan_json(const Job& j, const Mesh& m, const Plan& p) {
     out.set("schema_version", json::Value::number(SCHEMA_VERSION));
     out.set("name", json::Value::string(j.name));
     out.set("analysis", json::Value::string(j.analysis));
+    if (const auto* cap = registry::find_analysis(j.analysis)) {
+        out.set("maturity", json::Value::string(cap->maturity));
+        out.set("vv_pack", json::Value::string(cap->vv_pack));
+    }
     out.set("mesh", mesh_info_json(m, &j));
 
     json::Value solver = json::Value::object();

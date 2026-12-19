@@ -1,25 +1,37 @@
 # CrucibleFEA agent usage
 
-CrucibleFEA exposes a small, versioned JSON contract so a coding agent can run
-finite element jobs without reading solver logs or parsing mesh arrays.
+CrucibleFEA exposes a versioned JSON contract so a coding agent can take a
+mesh and a question to a verified result, deterministic explanation, plots,
+Markdown/HTML report and concrete next steps without reading solver logs,
+source code or undocumented conventions.
 
 Everything on stdout is compact JSON. Solver logs go to `logs/solver.log` inside
-the run directory. `--pretty` is available for humans but costs more tokens.
+the run directory. `--pretty` is for humans and costs more tokens.
 
-## Contract at a glance
+## Contract at a glance (schema v1)
 
-- Schema version: `1` (`schema_version` in every job and result)
-- Units: SI only. m, kg, s, N, Pa, K, W/m2K. Jobs with `"units": "mm"` are rejected.
-- Mesh inputs: Gmsh ASCII v4.x `.msh` (T3 in 2D, T4, H8, T10) and 2D quad `.json`
-- Analyses: `static`, `modal`, `thermal`
+- Capability registry: `crucible capabilities` returns commands, analyses with
+  maturity (`stable`, `experimental`, `planned`), supported checks, plots,
+  metrics, explanation sections, profiles, exit codes, error codes, verdict
+  vocabulary and MCP tool schemas.
+- Units: SI only in v1. m, kg, s, N, Pa, K, W/m2K. Non-SI conversion is planned.
+- Mesh inputs: Gmsh ASCII v4.x `.msh` (T3 in 2D, T4, H8, T10) and mesh `.json`
+  (2D quads/quad8/tris, hex, tets). Any unsupported or skipped element fails
+  validation for stable analyses (no silent skipping).
+- Analyses callable in v1: `static`, `modal`, `thermal` (all stable).
+  Dynamics, nonlinear, contact, buckling, plasticity, adaptive refinement,
+  thermoelastic, step convergence, acceptance criteria, progress events,
+  declared units, CAD meshing, material library, sweeps/optimization and
+  fatigue/creep/composites are declared as `planned` and rejected with a
+  `not_supported` error until promoted.
 - Output: `runs/<name>/` next to the job file by default, or `output_dir`.
-  Writes are staged in a hidden sibling directory and renamed into place.
-  Existing output directories are never replaced unless `overwrite` is true or
+  Writes are staged in a hidden sibling directory and renamed atomically.
+  Existing directories are never replaced unless `overwrite` is true or
   `--overwrite` is passed.
 
 ## Workflow for an agent
 
-1. Learn the tool in one call:
+1. Learn the tool in one small call:
 
    ```sh
    build/crucible capabilities
@@ -31,33 +43,24 @@ the run directory. `--pretty` is available for humans but costs more tokens.
    build/crucible inspect path/to/mesh.msh
    ```
 
-   The reply lists nodes, elements by type, DOFs, bounding box and the physical
-   set names with counts. Use those set names in boundary conditions.
+   The reply lists nodes, elements by type, DOFs, bounding box, physical sets
+   with counts, and any skipped/unsupported elements.
 
-3. Write a job JSON next to the mesh (or reference it with a relative path) and
-   validate it:
+3. Write a job JSON next to the mesh (or reference it relatively), then:
 
    ```sh
    build/crucible validate my_job.json
-   ```
-
-4. Check cost and budget before running:
-
-   ```sh
    build/crucible plan my_job.json
+   build/crucible run my_job.json
+   build/crucible result runs/<name> --summary
+   build/crucible report runs/<name>
    ```
 
    `plan` returns estimated peak memory, recommended solver and
-   `budget.verdict` (`fits`, `over_budget`, `over_budget_forced`).
-
-5. Run, then read the manifest:
-
-   ```sh
-   build/crucible run my_job.json
-   build/crucible result runs/<name> --summary
-   ```
-
-   `run` prints the same manifest that is written to `result.json`.
+   `budget.verdict`. `run` returns the result manifest and writes
+   `result.json`, `verification.json`, `report.md`, `report.html`, plots,
+   field files and logs. `report` re-renders Markdown and self-contained HTML
+   from `result.json` and plot files alone.
 
 ## Minimal job
 
@@ -65,7 +68,7 @@ the run directory. `--pretty` is available for humans but costs more tokens.
 {
   "schema_version": 1,
   "name": "bracket_static",
-  "mesh": "bracket.msh",
+  "mesh": "bracket.mesh.msh",
   "units": "SI",
   "analysis": "static",
   "material": { "E": 7.17e10, "nu": 0.33, "rho": 2810, "thickness": 0.016 },
@@ -77,8 +80,8 @@ the run directory. `--pretty` is available for humans but costs more tokens.
 }
 ```
 
-Unknown properties are schema errors, which catches typos early. See
-`schema/job-v1.schema.json` for the complete field list.
+Unknown properties are schema errors. Full field list:
+`schema/job-v1.schema.json`.
 
 ## Boundary conditions
 
@@ -98,10 +101,100 @@ node indices), or `"all": true`.
 
 Modal jobs accept constraints only. 2D meshes support `force` only for loads.
 `volume_materials` maps Gmsh volume set names to material overrides (T10 only).
+A model with no free DOFs (all DOFs constrained, or all nodes fixed in
+temperature) is rejected at validation.
+
+## Verification, verdicts and fail-closed rules
+
+Every callable result carries a verification bundle from
+`verification.json` and `result.json.verification`. Mandatory checks are
+solver-owned and cannot be disabled or loosened.
+
+| analysis | mandatory checks |
+|---|---|
+| static | `boundary_resolution`, `mesh_validity`, `finite_values`, `linear_residual`, `equilibrium`, `energy_balance`, `solver_convergence` |
+| modal | `boundary_resolution`, `mesh_validity`, `finite_values`, `mode_count`, `eigen_residual` |
+| thermal | `boundary_resolution`, `mesh_validity`, `finite_values`, `linear_residual`, `energy_balance`, `solver_convergence` |
+
+Each check has id, plain-language description, definition (metric,
+normalization and practical meaning), metric, value, threshold, comparison,
+status, consequence of failure, remedy and evidence file.
+
+Verdict vocabulary:
+
+- `verified`: all mandatory checks passed and no caveats apply.
+- `usable_with_caveats`: all mandatory checks passed; a named caveat applies
+  with its cause and remedy (for example low-quality elements or slower
+  iterative convergence).
+- `failed`: a mandatory check failed or could not be evaluated. `run` returns
+  status error, error code `verification_failed`, exit code `8`, writes
+  `result.json` labelled failed with no field outputs and no plots, and the
+  report is labelled failed. No verified claim is permitted.
+
+Thresholds are printed in every check. A job may tighten them through
+`verification: { residual_tolerance, equilibrium_tolerance, energy_tolerance }`
+(static/thermal; modal accepts only `residual_tolerance` for the eigenproblem
+residual). A value above the solver default is rejected at validation. Effective
+overrides are echoed in `verification.threshold_overrides`.
+
+## Explanation contract
+
+`result.json.explanation` is generated deterministically from run facts and
+contains all sections needed to answer: intent; inputs (original and SI units,
+source); units; assumptions; method and execution; results with units and
+extreme-value locations; verification with residual definitions and check
+values; not checked; prohibited conclusions; acceptance outcome (descriptive
+when no criteria are supplied); caveats; sensitivity untested; next steps
+(action, reason, executable command or request, expected outcome); plots; and
+reproduction.
+
+The explanation never implies adequacy. Acceptance criteria and `check` are
+planned P1 capabilities; until they ship the acceptance section is explicitly
+`descriptive`.
+
+## Plots and report
+
+`run` renders the standard plot set with the built-in C++ rasteriser (no Python
+or external plotting runtime) and writes PNG files under `plots/` plus a
+captions/manifest block in `result.json.plots`. Each plot carries title, units,
+min/max, deformation scale factor, source field and run name both on the image
+and in the manifest.
+
+- static: mesh view, deformed shape with undeformed outline, von Mises and
+  stress component contours, principal stress vectors, boundary and load
+  symbols. 3D meshes use a fixed isometric projection of boundary faces.
+- modal: mesh view, boundary conditions, mode shapes with frequencies.
+- thermal: mesh view, temperature contour, heat flux vectors, thermal boundary
+  conditions.
+
+`result.json.plots.recommended` lists plots that were not generated with a
+reason and data file (for example convergence study when no mesh family exists,
+or verification history when no iteration history was recorded).
+
+`crucible report <run_dir>` renders `report.md` and self-contained
+`report.html` (PNG embedded as base64) from `result.json` and plot files alone.
+Missing optional artifacts are listed in `missing_artifacts` and marked in the
+report; the report never invents content. A failed run report is clearly
+labelled failed and contains no unlabelled valid-looking plots.
+
+## Reproducibility, determinism and drift
+
+`result.json.reproducibility` records SHA-256 of the job and mesh files,
+material definition hash, V&V pack id, CLI and schema versions, build id,
+command, resources, platform, seeds (not applicable for deterministic linear
+solves) and a deterministic `fields_hash` over the engineering field values
+(IEEE-754 little-endian doubles; timings, PIDs and timestamps excluded). The
+same job, mesh, build and platform reproduce identical engineering values and
+an identical `fields_hash`.
+
+When a mesh or job file no longer matches the manifest hash, the job or mesh
+file is missing, or a result schema version is incompatible, `result`, `report`
+and rendered reports flag drift instead of presenting a stale result as current.
+Readers fail explicitly on unsupported result schema versions.
 
 ## Resources and safety
 
-| profile | threads (this machine) | memory | default timeout |
+| profile | threads (10-thread Mac) | memory | default timeout |
 |---|---|---|---|
 | `eco` | 2 | 2048 MB | 300 s |
 | `balanced` | 5 | 4096 MB | 600 s |
@@ -110,12 +203,13 @@ Modal jobs accept constraints only. 2D meshes support `force` only for loads.
 Threads are capped to the hardware thread count. `plan` and `run` reject jobs
 whose estimated peak memory exceeds the job budget before allocating. Use
 `resources.force: true` or `--force-budget` only for an intentional overrun.
-The runtime also enforces the wall deadline and memory budget during CG
-iterations and checks cancellations. Ctrl-C or cancellation stops a solve with
-exit code 5.
+The runtime enforces the wall deadline and memory budget during CG iterations
+and checks cancellations. Ctrl-C stops a solve with exit code 5; a crashed or
+cancelled run never publishes a partial output directory (staging is atomic).
 
-CLI overrides for `plan` and `run`: `--profile`, `--threads`, `--memory-mb`,
-`--timeout-s`, `--out DIR`, `--overwrite`, `--force-budget`.
+CLI overrides for `validate`, `plan` and `run`: `--profile`, `--threads`,
+`--memory-mb`, `--timeout-s`, `--out DIR`, `--overwrite`, `--force-budget`,
+`--experimental`.
 
 ## Batch runs
 
@@ -135,8 +229,25 @@ child RSS every 100 ms and terminates children over budget or timeout.
 ```
 
 Stdout is JSON lines: `job_started`, `job_finished`, then one `batch_finished`
-summary line that lists every job outcome. A failing job does not stop the
-others. The exit code is 0 only when all jobs succeed.
+summary line listing every job outcome. A failing job does not stop the others.
+Exit code is 0 only when all jobs succeed.
+
+## MCP wrapper
+
+`crucible mcp` starts a stdio JSON-RPC MCP server over the same contract. Tool
+names, descriptions and input schemas are generated from the capability
+registry at runtime; nothing is hand-maintained. P0 tools: `version`,
+`capabilities`, `inspect`, `validate`, `plan`, `run`, `result`, `report`.
+`check` and `status` appear when their planned P1 commands ship.
+
+Each tool call returns the same compact JSON text in `content[].text` and, when
+parseable, the same object in `structuredContent`. Nonzero command exits set
+`isError: true`; errors keep the CLI structured shape (`status`, `error.code`,
+`error.message`, `error.field`, `error.hint`). Bad arguments or unexpected
+exceptions never crash the server. `run` blocks until completion (or until the
+client cancels by closing stdin or killing the server). The wrapper runs the
+contract in-process, so no child process is orphaned; output publishing is
+atomic, so cancellation leaves no partially published output directory.
 
 ## Exit codes
 
@@ -145,28 +256,42 @@ others. The exit code is 0 only when all jobs succeed.
 | 0 | ok |
 | 1 | batch completed with failed jobs |
 | 2 | CLI usage error |
-| 3 | schema or JSON syntax error |
-| 4 | validation error (unknown set, unsupported element, bad job semantics) |
+| 3 | schema or JSON syntax error, unsupported result schema |
+| 4 | validation error (unknown set, unsupported element, planned analysis, loosened threshold, bad job semantics) |
 | 5 | resource error (memory budget, timeout, cancelled) |
 | 6 | solver error (non-convergence, singular matrix) |
 | 7 | IO error (missing file, output exists) |
+| 8 | verification failed: mandatory check failed; no verified claim |
+
+Error codes are listed by `capabilities.error_codes`: `usage_error`,
+`schema_error`, `validation_error`, `resource_error`, `verification_failed`,
+`solver_error`, `io_error`, `output_exists`, `mesh_error`, `internal_error`,
+`not_supported`, `cancelled`, `timeout`, `memory_budget_exceeded`,
+`drift_detected`.
 
 Errors are `{"status":"error","error":{"code","message","field","hint"}}`.
-The `hint` names the next action, for example available physical sets or the
-valid bounds for a field.
+The `hint` names the next action, for example available physical sets, valid
+bounds for a field, or the remedy for a failed check.
 
 ## Reading results
 
+`crucible result <run_dir> --summary` returns status, verdict, maturity, V&V
+pack, key engineering results, error (if any), `fields_hash` and the drift
+object, without loading plots or explanation text.
+
 `result.json` keys for engineering values carry units in their names:
 `max_displacement_m`, `max_von_mises_pa`, `min_temperature_k`,
-`max_temperature_k`, `frequencies_hz`. Field files listed in `outputs` are
-relative to the run directory. `logs/solver.log` holds solver console output.
+`max_temperature_k`, `frequencies_hz`. `results.extremes` records the node or
+element id and model coordinates of each extreme value. Field files listed in
+`outputs` and plots in `plots.generated` are relative to the run directory.
+`logs/solver.log` holds solver console output.
 
 ## Current limits
 
-- Units are assumed SI; convert millimetre CAD or material values first.
+- Units are assumed SI; declared non-SI units and conversion are planned P1.
 - 2D thermal is Q4 only; 3D thermal is T10 only; modal is Q4/T4/T10 only.
-- Unsupported Gmsh element types are skipped by the loader. Use `inspect` and
-  check `elements` and `warnings`.
+- Unsupported Gmsh element types are reported and fail validation.
 - `pressure`/`traction` need triangular boundary faces from T4/T10 meshes.
+- Acceptance criteria, `check`, progress status, convergence study command,
+  artifact V&V pack files and declared units are planned P1.
 - No GPU compute, no WASM, no in-process concurrent solves.

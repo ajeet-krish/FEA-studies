@@ -1,23 +1,26 @@
 ---
 name: crucible-fea
-description: Run bounded finite element simulations with the CrucibleFEA CLI. Use for static, modal or thermal analysis on Gmsh .msh or 2D quad meshes, including batch runs under CPU and memory budgets.
+description: Run bounded, verified finite element simulations with the CrucibleFEA CLI or its generated MCP wrapper. Use for static, modal or thermal analysis on Gmsh .msh or 2D mesh JSON, including batch runs under CPU and memory budgets, reports, plots and provenance checks.
 ---
 
 # CrucibleFEA
 
-Use the built CLI at `build/crucible`. Do not call solver nodes directly.
+Use `build/crucible` (or `crucible mcp` for the same contract as MCP tools).
+Do not call solver drivers directly.
 
 ## Contract essentials
 
 - All inputs are SI. Reject millimetre values before running.
 - Workflow: `capabilities` -> `inspect <mesh>` -> write `job.json` ->
-  `validate` -> `plan` -> `run` -> `result <run_dir> --summary`.
-- All commands print compact JSON. Add `--pretty` only for humans.
-- Solver logs are written to `<run_dir>/logs/solver.log`, never stdout.
-- `run` refuses to overwrite an existing output directory unless
-  `overwrite: true` or `--overwrite`.
-- Default jobs use the balanced profile: half the hardware threads, 4096 MB
-  memory, 600 s timeout. Keep these defaults unless the user asks otherwise.
+  `validate` -> `plan` -> `run` -> `result <run_dir> --summary` ->
+  `report <run_dir>`.
+- Every contract command prints compact JSON. Add `--pretty` only for humans.
+- Solver logs go to `<run_dir>/logs/solver.log`, never stdout.
+- `run` refuses to overwrite unless `overwrite: true` or `--overwrite`.
+- Default jobs use the balanced profile: half the hardware threads, 4096 MB,
+  600 s. Keep defaults unless the user asks otherwise.
+- Callable analyses are stable: `static`, `modal`, `thermal`. Other families are
+  declared `planned` in `capabilities` and rejected with `not_supported`.
 
 ## Fast path
 
@@ -28,34 +31,58 @@ build/crucible validate path/to/job.json
 build/crucible plan path/to/job.json
 build/crucible run path/to/job.json
 build/crucible result path/to/runs/<name> --summary
+build/crucible report path/to/runs/<name>
 ```
 
-Boundary condition selectors use physical group names listed by `inspect`.
-For 3D T10 meshes, pressure and traction use triangular surface sets.
-For 2D meshes use `force`; for thermal use `temperature`, `heat_flux` (2D) or
-`surface_flux`/`convection` (3D).
+`run` writes `result.json`, `verification.json`, `report.md`, self-contained
+`report.html`, standard PNG plots under `plots/` and logs. Every result has a
+verdict: `verified`, `usable_with_caveats` or `failed`. Check the verdict and
+caveats before relaying any number; read `result.json.verification.checks` for
+the evidence and `result.json.explanation` for the deterministic account.
 
-## Batch
+A `failed` verdict returns exit code 8 with error code `verification_failed`,
+writes a result clearly labelled failed, produces no plots and must never be
+reported as a verified answer. Tightening verification thresholds is allowed;
+loosening solver-owned thresholds is rejected.
+
+## Boundary conditions
+
+Selectors use physical group names listed by `inspect`, explicit `nodes`, or
+`"all": true`. 3D T10 pressure and traction use triangular surface sets. 2D
+meshes use `force`; thermal uses `temperature`, `heat_flux` (2D),
+`surface_flux` and `convection` (3D). Report and result state `maturity`,
+`vv_pack` and `fields_hash`; keep the run directory with `result.json` and
+`report.html` as the deliverable.
+
+## Batch and MCP
 
 ```sh
 build/crucible batch manifest.json
+build/crucible mcp
 ```
 
-The last stdout line is a JSON summary with every job outcome. A failing job
-does not stop the rest. Total threads and estimated memory across running
-children are capped by the manifest `resources` block.
+`batch` caps total running threads and estimated memory and emits JSONL events
+plus a final summary. A failing job does not stop the rest.
+
+`crucible mcp` serves JSON-RPC over stdio; tools and schemas come from the
+capability registry. Calls return the same JSON in `content[].text` and
+`structuredContent`; `run` blocks and is cancelled by closing stdin or killing
+the server (no orphan child, no partial published output).
 
 ## Errors
 
 | exit | code | action |
 |---|---|---|
-| 2 | `usage_error` | fix CLI arguments |
+| 2 | `usage_error` | fix arguments |
 | 3 | `schema_error` | fix JSON syntax, unknown keys or wrong types |
-| 4 | `validation_error` | use the hint: available sets, supported elements, analysis limits |
+| 4 | `validation_error` or `not_supported` | use the hint: available sets, supported elements, analysis limits, threshold bounds |
 | 5 | `resource_error` | lower mesh size, use `cg`/`ic0`, raise budget, or set `force` only if intentional |
 | 6 | `solver_error` | check constraints, material, mesh quality, CG convergence |
-| 7 | `io_error` | fix paths or choose a new output directory |
+| 7 | `io_error` or `output_exists` | fix paths or choose a new output directory |
+| 8 | `verification_failed` | mandatory check failed; read `verification.checks` remedies and `result_json`; do not claim a verified result |
 
-Read `error.field`, `error.message` and `error.hint`. Do not guess set names or
-field names; `capabilities` and the schema files in `schema/` are authoritative.
-Full reference: `docs/agent-usage.md`.
+If the job or mesh changed after the run, `result` and `report` flag drift
+instead of presenting a stale result as current.
+
+Do not guess set names or fields; `capabilities`, `schema/job-v1.schema.json`
+and `docs/agent-usage.md` are authoritative.

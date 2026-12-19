@@ -2,7 +2,7 @@
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-94-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-104-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Interactive Project Website: [https://ajeet-krish.github.io/Crucible-FEA/](https://ajeet-krish.github.io/Crucible-FEA/)
@@ -13,7 +13,7 @@ Before aerospace, space, or robotics teams build physical hardware, they run com
 
 **CrucibleFEA** is a 2D and 3D physics simulator written from scratch in C++20. Instead of relying on a commercial black-box tool, this project implements the full simulation pipeline directly: importing 3D CAD shapes, simulating mechanical forces, extreme heat, deep-space radiation, and natural vibration, and exporting interactive 3D visualizations for the web.
 
-To prove the math is trustworthy, the solver is tested against **20 textbook and analytical benchmarks** and **94 automated unit tests**, then applied to **six real-world 3D aerospace, spacecraft, and robotics hardware studies**.
+To prove the math is trustworthy, the solver is tested against **20 textbook and analytical benchmarks** and **104 automated unit tests**, then applied to **six real-world 3D aerospace, spacecraft, and robotics hardware studies**.
 
 ## Contents
 
@@ -230,7 +230,7 @@ Crucible-FEA/
 - Python 3.9+ with NumPy and Matplotlib (for charts)
 - Node.js 20+ (only if rebuilding the `web/` frontend)
 
-### Build & Run All 94 Accuracy Tests
+### Build & Run All 104 Accuracy Tests
 
 ```bash
 cmake -B build && cmake --build build -j$(nproc)
@@ -263,11 +263,15 @@ over-budget runs are rejected with a machine-readable reason unless forced.
 # Inspect a mesh: nodes, DOFs, element types, physical set names
 ./build/crucible inspect cad/lug_bracket.msh
 
-# Validate, cost-plan, run, and read the manifest
+# Validate, cost-plan, run, inspect verdict, and render the report
 ./build/crucible validate examples/jobs/lug_static.json
 ./build/crucible plan examples/jobs/lug_static.json
 ./build/crucible run examples/jobs/lug_static.json
 ./build/crucible result examples/jobs/runs/lug_static --summary
+./build/crucible report examples/jobs/runs/lug_static
+
+# Same contract over stdio MCP tools generated from the registry
+./build/crucible mcp
 
 # Process-per-job batch with shared thread and memory budgets
 ./build/crucible batch examples/batch_lug_manifest.json
@@ -284,6 +288,20 @@ Override per job with `resources.threads`, `resources.memory_mb`,
 `--profile`. Outputs are staged and atomically published; existing run
 directories are never overwritten without `overwrite: true` or `--overwrite`.
 Solver logs go to `logs/solver.log`; stdout stays compact JSON.
+
+Every run is verified fail-closed with solver-owned mandatory checks recorded
+in `verification.json` and `result.json.verification`. The verdict is
+`verified`, `usable_with_caveats` or `failed`; a failed mandatory check returns
+exit code 8 with error code `verification_failed` and produces a clearly
+labelled failed report with no plots. Each successful run writes a
+deterministic explanation, a SHA-256 `fields_hash`, a reproducibility manifest,
+standard PNG plots (mesh, deformed shape, stress contours, principal stress
+vectors, boundary and load symbols; modal mode shapes; thermal temperature and
+heat flux vectors) and self-contained `report.md` / `report.html`. The report
+command re-renders from `result.json` and plot files alone, and flags provenance
+drift if the job or mesh changed after the run. Capability maturity, planned
+analyses, MCP tool schemas and the full contract are listed by
+`./build/crucible capabilities`.
 
 See [docs/agent-usage.md](docs/agent-usage.md) for the full job contract,
 boundary-condition types, exit codes, and agent workflow. Baseline resource

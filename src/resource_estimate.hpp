@@ -9,10 +9,12 @@
 //
 // Estimates are conservative. Calibrated against measured peak RSS on shipped
 // T10 cases:
-//   Lug bracket    (8,664 DOF)  measured ~143 MB, estimate ~165 MB
-//   Nozzle         (10,941 DOF) measured ~180 MB, estimate ~210 MB
-//   Regen chamber  (30,906 DOF) measured ~757 MB, estimate ~1,000 MB
-// The documented margin is up to 1.75x measured peak on those cases.
+//   Lug bracket    (8,664 DOF)  measured ~107 MB (solver) / ~143 MB (CLI), estimate ~191 MB
+//   Nozzle         (10,941 DOF) measured ~150 MB, estimate ~235 MB
+//   Regen chamber  (30,906 DOF) measured ~561 MB, estimate ~1,000 MB
+// The documented margin is up to 1.8x measured peak on those cases. Report and
+// plot rendering after the solve adds a bounded working set (one canvas plus
+// HTML text) that remains below this estimate for the shipped cases.
 // ==========================================================================
 
 namespace resources {

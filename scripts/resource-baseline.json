@@ -8,8 +8,8 @@
       "name": "cli_lug_static_eigen",
       "command": "build/crucible run examples/jobs/lug_static.json --out $TMP/cli_lug_static_eigen --overwrite",
       "exit_code": 0,
-      "wall_s": 0.233,
-      "peak_rss_mb": 107.1,
+      "wall_s": 0.393,
+      "peak_rss_mb": 142.1,
       "max_threads": 5,
       "output_tail": "cli_lug_static_eigen"
     },
@@ -17,8 +17,8 @@
       "name": "cli_lug_cg_ic0",
       "command": "build/crucible run examples/jobs/lug_cg.json --out $TMP/cli_lug_cg_ic0 --overwrite",
       "exit_code": 0,
-      "wall_s": 0.176,
-      "peak_rss_mb": 83.0,
+      "wall_s": 0.349,
+      "peak_rss_mb": 113.9,
       "max_threads": 5,
       "output_tail": "cli_lug_cg_ic0"
     },
@@ -26,8 +26,8 @@
       "name": "cli_lug_modal",
       "command": "build/crucible run examples/jobs/lug_modal.json --out $TMP/cli_lug_modal --overwrite",
       "exit_code": 0,
-      "wall_s": 0.528,
-      "peak_rss_mb": 121.2,
+      "wall_s": 0.635,
+      "peak_rss_mb": 149.9,
       "max_threads": 5,
       "output_tail": "cli_lug_modal"
     },
@@ -35,16 +35,16 @@
       "name": "cli_lug_thermal",
       "command": "build/crucible run examples/jobs/lug_thermal.json --out $TMP/cli_lug_thermal --overwrite",
       "exit_code": 0,
-      "wall_s": 0.059,
-      "peak_rss_mb": 14.9,
-      "max_threads": 1,
+      "wall_s": 0.117,
+      "peak_rss_mb": 50.5,
+      "max_threads": 5,
       "output_tail": "cli_lug_thermal"
     },
     {
       "name": "FEA_LugBracket",
       "command": "build/FEA_LugBracket",
       "exit_code": 0,
-      "wall_s": 0.408,
+      "wall_s": 0.413,
       "peak_rss_mb": 106.8,
       "max_threads": 5,
       "output_tail": ""
@@ -53,8 +53,8 @@
       "name": "FEA_NozzleThermoelastic",
       "command": "build/FEA_NozzleThermoelastic",
       "exit_code": 0,
-      "wall_s": 0.526,
-      "peak_rss_mb": 150.3,
+      "wall_s": 0.527,
+      "peak_rss_mb": 150.5,
       "max_threads": 5,
       "output_tail": ""
     },
@@ -62,8 +62,8 @@
       "name": "FEA_RegenChamber",
       "command": "build/FEA_RegenChamber",
       "exit_code": 0,
-      "wall_s": 6.228,
-      "peak_rss_mb": 564.0,
+      "wall_s": 6.277,
+      "peak_rss_mb": 662.0,
       "max_threads": 5,
       "output_tail": ""
     }

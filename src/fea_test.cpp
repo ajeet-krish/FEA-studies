@@ -21,9 +21,18 @@
 #include "resource_estimate.hpp"
 #include "json.hpp"
 #include "job.hpp"
+#include "registry.hpp"
+#include "hash.hpp"
+#include "verification.hpp"
+#include "plots.hpp"
+#include "explanation.hpp"
+#include "cli_run.hpp"
+#include "mcp.hpp"
 #include <filesystem>
 #include "thermal.hpp"
 #include <cmath>
+#include <functional>
+#include <limits>
 #include <thread>
 #ifndef _WIN32
 #include <unistd.h>
@@ -2999,6 +3008,726 @@ TEST(MeshJsonTest, LoadsObjectFormatFromWriteMeshJson) {
     EXPECT_EQ(m.effective_dim(), 2);
     EXPECT_DOUBLE_EQ(m.nodes[2].x, 1.0);
     EXPECT_EQ(m.quad_elements[0][2], 2);
+    fs::remove_all(dir);
+}
+
+// ==========================================================================
+// P0 VERIFICATION, EXPLANATION, REPORT, DRIFT, PLOTS, MCP TESTS
+// ==========================================================================
+static std::string test_tmp_dir(const std::string& tag) {
+    namespace fs = std::filesystem;
+    fs::path d = fs::temp_directory_path() /
+                 ("crucible_" + tag + "_" + std::to_string(static_cast<long long>(::getpid())));
+    fs::remove_all(d);
+    fs::create_directories(d);
+    return d.string();
+}
+
+static void write_small_job_files(const std::string& dir, job::Job& j, Mesh& m,
+                                  fea::SolveResult& res) {
+    namespace fs = std::filesystem;
+    {
+        std::ofstream f(fs::path(dir) / "mesh.msh");
+        f << "demo mesh placeholder\n";
+    }
+    {
+        std::ofstream f(fs::path(dir) / "job.json");
+        f << "{\"name\":\"demo\"}\n";
+    }
+    m = mesh::generate_structured_quad(1.0, 0.25, 8, 2);
+    m.mat = Material::steel();
+    m.plane = PlaneType::STRESS;
+    for (int i = 0; i < m.num_nodes(); ++i) {
+        if (std::abs(m.nodes[i].x) < 1e-12) {
+            m.dirichlet.push_back({i, 0, 0.0});
+            m.dirichlet.push_back({i, 1, 0.0});
+        }
+    }
+    m.neumann.push_back({static_cast<int>(m.nodes.size()) - 1, 1, -100.0});
+    fea::SolverConfig cfg;
+    cfg.solver = LinearSolverType::CHOLESKY_DENSE;
+    cfg.verbose = false;
+    cfg.threads = 1;
+    cfg.memory_budget_mb = 256;
+    cfg.wall_timeout_s = 60.0;
+    res = fea::solve(m, cfg);
+
+    j = job::Job{};
+    j.name = "demo";
+    j.analysis = "static";
+    j.path = fs::path(dir) / "job.json";
+    j.mesh_path = fs::path(dir) / "mesh.msh";
+    j.material = m.mat;
+    j.output_dir = fs::path(dir) / "run";
+    job::BCSpec c;
+    c.type = "constraint";
+    c.all = true;
+    c.field = "job.boundary_conditions[0]";
+    j.bcs.push_back(c);
+}
+
+static json::Value make_demo_result(const std::string& dir) {
+    namespace fs = std::filesystem;
+    job::Job j;
+    Mesh m;
+    fea::SolveResult res;
+    write_small_job_files(dir, j, m, res);
+    verify::ThresholdRequest tr;
+    verify::Bundle b = verify::verify_static(j, m, res, res.solver_used, tr);
+    b.maturity = "stable";
+    b.finalize();
+    std::string fh;
+    {
+        hashutil::Sha256 h;
+        h.update_doubles(res.displacement);
+        for (const auto& s : res.stresses) {
+            h.update_double(s.sigma_xx); h.update_double(s.sigma_yy);
+            h.update_double(s.von_mises); h.update_double(s.sigma_1); h.update_double(s.sigma_2);
+        }
+        fh = "sha256:" + h.hex();
+    }
+    runtime::Budget budget = runtime::profile_budget(runtime::Profile::BALANCED);
+    json::Value repro = explain::build_reproducibility(j, m, "build/crucible", "crucible run job.json", b, fh, budget);
+    fs::create_directories(fs::path(dir) / "plots");
+    {
+        png::Canvas c(120, 90, png::rgb(250, 250, 252));
+        c.text(10, 10, "DEMO", png::rgb(20, 30, 40), 2);
+        png::write_png((fs::path(dir) / "plots" / "demo.png").string(), c);
+    }
+    json::Value plots = json::Value::object();
+    json::Value gen = json::Value::array();
+    json::Value g = json::Value::object();
+    g.set("id", json::Value::string("deformed_shape"));
+    g.set("title", json::Value::string("DEFORMED SHAPE"));
+    g.set("file", json::Value::string("plots/demo.png"));
+    g.set("units", json::Value::string("M"));
+    g.set("min", json::Value::number(0.0));
+    g.set("max", json::Value::number(1e-3));
+    g.set("deformation_scale", json::Value::number(10.0));
+    g.set("source_field", json::Value::string("displacement"));
+    g.set("run_name", json::Value::string("demo"));
+    g.set("caption", json::Value::string("Deformed wireframe with undeformed outline"));
+    gen.push(g);
+    plots.set("generated", gen);
+    json::Value rec = json::Value::array();
+    json::Value r = json::Value::object();
+    r.set("id", json::Value::string("convergence_plot"));
+    r.set("title", json::Value::string("MESH CONVERGENCE"));
+    r.set("reason", json::Value::string("no mesh family or convergence study data in this run"));
+    r.set("data_file", json::Value::string(""));
+    rec.push(r);
+    json::Value r2 = json::Value::object();
+    r2.set("id", json::Value::string("verification_history"));
+    r2.set("title", json::Value::string("RESIDUAL OR ENERGY HISTORY"));
+    r2.set("reason", json::Value::string("iteration history is not recorded in this run"));
+    r2.set("data_file", json::Value::string("verification.json"));
+    rec.push(r2);
+    plots.set("recommended", rec);
+
+    json::Value results = json::Value::object();
+    results.set("max_displacement_m", json::Value::number(1.2e-4));
+    results.set("max_von_mises_pa", json::Value::number(2.5e7));
+    json::Value solver = json::Value::object();
+    solver.set("requested", json::Value::string("auto"));
+    solver.set("used", json::Value::string("cholesky"));
+    solver.set("preconditioner", json::Value::string("Jacobi"));
+    solver.set("iterations", json::Value::number(0));
+    solver.set("converged", json::Value::boolean(true));
+
+    json::Value result = json::Value::object();
+    result.set("schema_version", json::Value::number(1));
+    result.set("status", json::Value::string("ok"));
+    result.set("verdict", json::Value::string(b.verdict));
+    result.set("maturity", json::Value::string("stable"));
+    result.set("vv_pack", json::Value::string(b.vv_pack));
+    result.set("name", json::Value::string("demo"));
+    result.set("analysis", json::Value::string("static"));
+    result.set("mesh", job::mesh_info_json(m, &j));
+    result.set("solver", solver);
+    result.set("results", results);
+    result.set("verification", b.to_json());
+    result.set("reproducibility", repro);
+    result.set("plots", plots);
+    result.set("fields_hash", json::Value::string(fh));
+    result.set("output_dir", json::Value::string((fs::path(dir) / "run").string()));
+    result.set("explanation", explain::build_explanation(j, m, j.name, results, b, plots, repro,
+                                                         (fs::path(dir) / "run").string(), solver));
+    return result;
+}
+
+TEST(RegistryTest, CompleteAndGeneratesMcpTools) {
+    EXPECT_NO_THROW(registry::validate_registry());
+    for (const auto& a : registry::analyses()) {
+        if (a.callable) {
+            EXPECT_FALSE(a.vv_pack.empty()) << a.id;
+            EXPECT_FALSE(a.checks.empty()) << a.id;
+            EXPECT_FALSE(a.plots.empty()) << a.id;
+            EXPECT_FALSE(a.explanation_sections.empty()) << a.id;
+            if (a.maturity == "stable") EXPECT_FALSE(a.requires_opt_in) << a.id;
+        } else {
+            EXPECT_EQ(a.maturity, "planned") << a.id;
+            EXPECT_FALSE(a.not_supported_reason.empty()) << a.id;
+        }
+    }
+    auto caps = registry::capabilities_json(true, 10);
+    EXPECT_TRUE(caps.at("registry_valid").as_bool());
+    EXPECT_TRUE(caps.at("exit_codes").contains("8"));
+    bool has_vf = false;
+    for (const auto& e : caps.at("error_codes").items())
+        if (e.is_string() && e.as_string() == "verification_failed") has_vf = true;
+    EXPECT_TRUE(has_vf);
+    auto tools = mcp::tool_list();
+    size_t exposed = 0;
+    for (const auto& c : registry::commands()) if (c.mcp_exposed) ++exposed;
+    EXPECT_EQ(tools.items().size(), exposed);
+    for (const auto& t : tools.items()) {
+        const std::string nm = t.at("name").as_string();
+        const auto* cmd = [&]() -> const registry::CommandCapability* {
+            for (const auto& c : registry::commands()) if (c.name == nm) return &c;
+            return nullptr;
+        }();
+        ASSERT_NE(cmd, nullptr) << nm;
+        EXPECT_EQ(t.at("description").as_string(), cmd->summary);
+        EXPECT_EQ(t.at("inputSchema").dump(false),
+                  registry::command_input_schema(*cmd).dump(false));
+    }
+}
+
+TEST(HashTest, KnownSha256AndFieldOrder) {
+    EXPECT_EQ(hashutil::sha256_string("abc"),
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    std::vector<double> a = {1.0, 2.0, 3.0};
+    std::vector<double> b = {3.0, 2.0, 1.0};
+    EXPECT_EQ(hashutil::field_hash(a), hashutil::field_hash(a));
+    EXPECT_NE(hashutil::field_hash(a), hashutil::field_hash(b));
+    std::string dir = test_tmp_dir("hash");
+    std::string path = dir + "/f.txt";
+    { std::ofstream f(path); f << "abc"; }
+    std::string fh;
+    ASSERT_TRUE(hashutil::sha256_file(path, fh));
+    EXPECT_EQ(fh, hashutil::sha256_string("abc"));
+    std::filesystem::remove_all(dir);
+}
+
+TEST(LoaderHonestyTest, SkipsUnsupportedGmshElementsAndFailsValidation) {
+    namespace fs = std::filesystem;
+    std::string dir = test_tmp_dir("skipmsh");
+    std::string msh = dir + "/quad4.msh";
+    {
+        std::ofstream f(msh);
+        f << "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n"
+          << "$Nodes\n1 4 1 4\n2 1 0 4\n1 2 3 4\n"
+          << "0 0 0\n1 0 0\n1 1 0\n0 1 0\n$EndNodes\n"
+          << "$Elements\n1 1 1 1\n2 1 3 1\n1 1 2 3 4\n$EndElements\n";
+    }
+    Mesh m = gmsh_io::load_msh(msh);
+    EXPECT_EQ(m.skipped_element_counts.count(3), 1u);
+    EXPECT_EQ(m.skipped_element_counts.at(3), 1LL);
+    EXPECT_FALSE(m.loader_warnings.empty());
+    EXPECT_EQ(m.num_quads(), 0);
+
+    std::string jp = dir + "/job.json";
+    {
+        std::ofstream f(jp);
+        f << "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"quad4.msh\",\"units\":\"SI\","
+             "\"analysis\":\"static\",\"material\":{\"E\":2e11,\"nu\":0.3},"
+             "\"boundary_conditions\":[{\"type\":\"constraint\",\"nodes\":[0]}]}";
+    }
+    auto j = job::load_job(jp);
+    try {
+        job::validate_job(j, m);
+        FAIL() << "expected skipped-element validation failure";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 4);
+        EXPECT_NE(e.failure.message.find("unsupported or skipped"), std::string::npos);
+    }
+    fs::remove_all(dir);
+}
+
+TEST(VerificationTest, StaticPassesAndFailsClosed) {
+    std::string dir = test_tmp_dir("verify");
+    job::Job j;
+    Mesh m;
+    fea::SolveResult res;
+    write_small_job_files(dir, j, m, res);
+    verify::ThresholdRequest tr;
+    auto good = verify::verify_static(j, m, res, res.solver_used, tr);
+    EXPECT_EQ(good.verdict, "verified");
+    EXPECT_FALSE(good.mandatory_failed());
+    EXPECT_EQ(good.checks.size(), registry::static_checks().size());
+    for (const auto& c : good.checks) {
+        EXPECT_EQ(c.status, "pass") << c.id;
+        EXPECT_FALSE(c.description.empty()) << c.id;
+        EXPECT_FALSE(c.definition.empty()) << c.id;
+        EXPECT_FALSE(c.consequence.empty()) << c.id;
+        EXPECT_FALSE(c.remedy.empty()) << c.id;
+        EXPECT_FALSE(c.evidence.empty()) << c.id;
+    }
+    for (const auto& bc : good.boundary_evidence.items()) {
+        EXPECT_TRUE(bc.at("resolved").as_bool());
+        EXPECT_GT(bc.at("nodes").as_double(), 0.0);
+    }
+
+    // Tightened impossible threshold fails closed.
+    verify::ThresholdRequest tight;
+    tight.has_residual = true;
+    tight.residual = 1e-30;
+    auto bad = verify::verify_static(j, m, res, res.solver_used, tight);
+    EXPECT_EQ(bad.verdict, "failed");
+    {
+        auto bj = bad.to_json();
+        EXPECT_TRUE(bj.at("threshold_overrides").contains("residual_tolerance"));
+        EXPECT_NEAR(bj.at("threshold_overrides").at("residual_tolerance").at("requested").as_double(),
+                    1e-30, 1e-45);
+    }
+    bool residual_failed = false;
+    for (const auto& c : bad.checks)
+        if (c.id == "linear_residual" && c.status == "fail") residual_failed = true;
+    EXPECT_TRUE(residual_failed);
+
+    // Loosening a solver-owned threshold is rejected.
+    verify::ThresholdRequest loose;
+    loose.has_residual = true;
+    loose.residual = 1.0;
+    try {
+        verify::verify_static(j, m, res, res.solver_used, loose);
+        FAIL() << "loosening should be rejected";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 4);
+    }
+
+    // Non-finite values fail the finite-values check.
+    fea::SolveResult nan_res = res;
+    nan_res.displacement[0] = std::numeric_limits<double>::quiet_NaN();
+    auto nb = verify::verify_static(j, m, nan_res, nan_res.solver_used, tr);
+    EXPECT_EQ(nb.verdict, "failed");
+
+    // Invalid mesh geometry fails the mesh-validity check.
+    Mesh bad_mesh = m;
+    auto& el = bad_mesh.quad_elements[0];
+    std::swap(el[1], el[3]);
+    auto mv = verify::mesh_validity(bad_mesh);
+    EXPECT_GT(mv.invalid_elements, 0);
+    auto mb = verify::verify_static(j, bad_mesh, res, res.solver_used, tr);
+    EXPECT_EQ(mb.verdict, "failed");
+    bool mesh_failed = false;
+    for (const auto& c : mb.checks) if (c.id == "mesh_validity" && c.status == "fail") mesh_failed = true;
+    EXPECT_TRUE(mesh_failed);
+
+    // CG non-convergence fails closed.
+    Mesh m2 = mesh::generate_structured_quad(1.0, 0.25, 32, 8);
+    m2.mat = Material::steel();
+    m2.plane = PlaneType::STRESS;
+    for (int i = 0; i < m2.num_nodes(); ++i) {
+        if (std::abs(m2.nodes[i].x) < 1e-12) {
+            m2.dirichlet.push_back({i, 0, 0.0});
+            m2.dirichlet.push_back({i, 1, 0.0});
+        }
+    }
+    m2.neumann.push_back({static_cast<int>(m2.nodes.size()) - 1, 1, -100.0});
+    fea::SolverConfig cfg;
+    cfg.solver = LinearSolverType::CG;
+    cfg.prec = preconditioners::PreconditionerType::JACOBI;
+    cfg.cg_max_iter = 1;
+    cfg.verbose = false;
+    cfg.threads = 1;
+    cfg.memory_budget_mb = 256;
+    cfg.wall_timeout_s = 60;
+    auto res_cg = fea::solve(m2, cfg);
+    EXPECT_FALSE(res_cg.cg_converged);
+    auto cb = verify::verify_static(j, m2, res_cg, LinearSolverType::CG, tr);
+    EXPECT_EQ(cb.verdict, "failed");
+    bool conv_failed = false;
+    for (const auto& c : cb.checks) if (c.id == "solver_convergence" && c.status == "fail") conv_failed = true;
+    EXPECT_TRUE(conv_failed);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(VerificationTest, FullyConstrainedAndSingularModelsFailClosed) {
+    namespace fs = std::filesystem;
+    std::string dir = test_tmp_dir("constraints");
+    std::string jp = dir + "/job.json";
+    {
+        std::ofstream f(jp);
+        f << "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"SI\","
+             "\"analysis\":\"static\",\"material\":{\"E\":2e11,\"nu\":0.3},"
+             "\"boundary_conditions\":[{\"type\":\"constraint\",\"all\":true}]}";
+    }
+    auto j = job::load_job(jp);
+    Mesh m = mesh::generate_structured_quad(1.0, 1.0, 2, 2);
+    try {
+        job::validate_job(j, m);
+        FAIL() << "fully constrained model must be rejected";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 4);
+        EXPECT_NE(e.failure.message.find("all degrees of freedom are constrained"), std::string::npos);
+    }
+    std::string tp = dir + "/thermal.json";
+    {
+        std::ofstream f(tp);
+        f << "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"SI\","
+             "\"analysis\":\"thermal\",\"material\":{\"k\":45,\"thickness\":0.01},"
+             "\"boundary_conditions\":[{\"type\":\"temperature\",\"all\":true,\"value\":300}]}";
+    }
+    auto tj = job::load_job(tp);
+    try {
+        job::validate_job(tj, m);
+        FAIL() << "all-temperature-fixed thermal model must be rejected";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 4);
+        EXPECT_NE(e.failure.message.find("all nodes have prescribed temperature"), std::string::npos);
+    }
+
+    // Missing constraint set / missing material are validation failures.
+    std::string no_c = dir + "/noconstraint.json";
+    {
+        std::ofstream f(no_c);
+        f << "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"SI\","
+             "\"analysis\":\"static\",\"material\":{\"E\":2e11,\"nu\":0.3}}";
+    }
+    auto nj = job::load_job(no_c);
+    try {
+        job::validate_job(nj, m);
+        FAIL() << "unconstrained model must be rejected";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 4);
+        EXPECT_NE(e.failure.message.find("at least one constraint"), std::string::npos);
+    }
+    std::string no_nu = dir + "/nonu.json";
+    {
+        std::ofstream f(no_nu);
+        f << "{\"schema_version\":1,\"name\":\"t\",\"mesh\":\"mesh.msh\",\"units\":\"SI\","
+             "\"analysis\":\"static\",\"material\":{\"E\":2e11}}";
+    }
+    try {
+        job::load_job(no_nu);
+        FAIL() << "missing nu must be rejected";
+    } catch (const job::JobException& e) {
+        EXPECT_EQ(e.failure.exit_code, 3);
+    }
+
+    // Insufficient constraints leave rigid body modes; direct factorization must fail.
+    Mesh sing = mesh::generate_structured_quad(1.0, 0.25, 2, 2);
+    sing.mat = Material::steel();
+    sing.plane = PlaneType::STRESS;
+    sing.dirichlet.push_back({0, 0, 0.0});
+    sing.neumann.push_back({static_cast<int>(sing.nodes.size()) - 1, 1, -100.0});
+    fea::SolverConfig cfg;
+    cfg.solver = LinearSolverType::CHOLESKY_DENSE;
+    cfg.verbose = false;
+    cfg.threads = 1;
+    cfg.memory_budget_mb = 128;
+    cfg.wall_timeout_s = 30;
+    EXPECT_ANY_THROW(fea::solve(sing, cfg));
+    fs::remove_all(dir);
+}
+
+TEST(ExplanationAndReportTest, CoversQuestionsAndRendersFromResultAlone) {
+    std::string dir = test_tmp_dir("report");
+    json::Value result = make_demo_result(dir);
+    const auto& ex = result.at("explanation");
+
+    // Structural coverage of the 14 required questions.
+    EXPECT_FALSE(ex.at("intent").at("question").as_string().empty());
+    EXPECT_TRUE(ex.at("inputs").contains("mesh_file"));
+    EXPECT_TRUE(ex.at("inputs").contains("material"));
+    EXPECT_TRUE(ex.at("inputs").contains("boundary_evidence"));
+    EXPECT_FALSE(ex.at("assumptions").items().empty());
+    EXPECT_FALSE(ex.at("method").at("steps").items().empty());
+    EXPECT_TRUE(ex.at("method").contains("solver"));
+    EXPECT_FALSE(ex.at("results").at("summary").as_string().empty());
+    EXPECT_FALSE(ex.at("verification").at("checks").items().empty());
+    for (const auto& c : ex.at("verification").at("checks").items()) {
+        EXPECT_FALSE(c.at("definition").as_string().empty());
+        EXPECT_FALSE(c.at("description").as_string().empty());
+        EXPECT_TRUE(c.contains("value"));
+        EXPECT_TRUE(c.contains("threshold"));
+        EXPECT_TRUE(c.contains("status"));
+    }
+    EXPECT_FALSE(ex.at("not_checked").items().empty());
+    EXPECT_FALSE(ex.at("prohibited_conclusions").items().empty());
+    EXPECT_FALSE(ex.at("verification").at("residual_definition").as_string().empty());
+    EXPECT_EQ(ex.at("verification").at("residual_definition").as_string().find("relative_residual"),
+              std::size_t(0));
+    EXPECT_EQ(ex.at("acceptance").at("status").as_string(), "descriptive");
+    EXPECT_NE(ex.at("acceptance").at("message").as_string().find("descriptive"), std::string::npos);
+    ASSERT_FALSE(ex.at("next_steps").items().empty());
+    for (const auto& n : ex.at("next_steps").items()) {
+        EXPECT_FALSE(n.at("action").as_string().empty());
+        EXPECT_FALSE(n.at("reason").as_string().empty());
+        EXPECT_FALSE(n.at("command").as_string().empty());
+        EXPECT_FALSE(n.at("expected_outcome").as_string().empty());
+    }
+    EXPECT_TRUE(ex.at("plots").contains("generated"));
+    EXPECT_TRUE(ex.at("plots").contains("recommended"));
+    EXPECT_TRUE(ex.at("reproduction").contains("job_sha256"));
+    EXPECT_TRUE(ex.at("reproduction").contains("mesh_sha256"));
+    EXPECT_TRUE(ex.at("reproduction").contains("fields_hash"));
+    EXPECT_TRUE(ex.at("reproduction").contains("build_id"));
+    EXPECT_TRUE(ex.at("reproduction").contains("command"));
+    EXPECT_TRUE(ex.contains("caveats"));
+    EXPECT_FALSE(ex.at("sensitivity_untested").items().empty());
+
+    // Deterministic text from the same facts.
+    job::Job j;
+    Mesh m;
+    fea::SolveResult res;
+    write_small_job_files(dir, j, m, res);
+    verify::ThresholdRequest tr;
+    auto b = verify::verify_static(j, m, res, res.solver_used, tr);
+    b.finalize();
+    json::Value repro = result.at("reproducibility");
+    json::Value plots = result.at("plots");
+    auto e1 = explain::build_explanation(j, m, "demo", result.at("results"), b, plots, repro,
+                                         result.at("output_dir").as_string(), result.at("solver"));
+    auto e2 = explain::build_explanation(j, m, "demo", result.at("results"), b, plots, repro,
+                                         result.at("output_dir").as_string(), result.at("solver"));
+    EXPECT_EQ(e1.dump(false), e2.dump(false));
+
+    // Markdown + HTML from result.json and plot files only.
+    json::Value drift = json::Value::object();
+    drift.set("drift_detected", json::Value::boolean(false));
+    drift.set("message", json::Value::string("fresh run; match"));
+    std::string md = explain::render_markdown(result, drift, dir);
+    std::string html = explain::render_html(result, drift, dir);
+    for (const char* heading : {"# CrucibleFEA report", "## Intent", "## Inputs", "## Units",
+                                "## Assumptions", "## Method and execution", "## Results",
+                                "## Verification", "## Acceptance outcome", "## Caveats",
+                                "## Plots", "## Not checked", "## Prohibited conclusions",
+                                "## Sensitivity untested", "## Next steps",
+                                "## Provenance and reproduction"}) {
+        EXPECT_NE(md.find(heading), std::string::npos) << heading;
+        std::string h = heading[0] == '#' ? std::string(heading + (heading[1] == '#' ? 3 : 2)) : heading;
+        EXPECT_NE(html.find(h), std::string::npos) << heading;
+    }
+    EXPECT_NE(md.find("**Verdict: verified**"), std::string::npos);
+    EXPECT_NE(md.find("plots/demo.png"), std::string::npos);
+    EXPECT_NE(html.find("data:image/png;base64,"), std::string::npos);
+    EXPECT_NE(md.find("MESH CONVERGENCE"), std::string::npos);
+    EXPECT_NE(md.find("RESIDUAL OR ENERGY HISTORY"), std::string::npos);
+    EXPECT_NE(html.find("MESH CONVERGENCE"), std::string::npos);
+    json::Value drift_bad = json::Value::object();
+    drift_bad.set("drift_detected", json::Value::boolean(true));
+    drift_bad.set("message", json::Value::string("job has changed since the run; the result may be stale"));
+    EXPECT_NE(explain::render_markdown(result, drift_bad, dir).find("DRIFT DETECTED"), std::string::npos);
+    EXPECT_NE(explain::render_html(result, drift_bad, dir).find("DRIFT DETECTED"), std::string::npos);
+
+    // Missing optional artifact is explicit, never invented.
+    std::filesystem::remove(std::filesystem::path(dir) / "plots" / "demo.png");
+    std::string md2 = explain::render_markdown(result, drift, dir);
+    std::string html2 = explain::render_html(result, drift, dir);
+    EXPECT_NE(md2.find("Missing plot file"), std::string::npos);
+    EXPECT_NE(html2.find("Missing plot file"), std::string::npos);
+
+    // Failed report is labelled failed and shows no unlabelled plots.
+    json::Value failed = result;
+    failed.set("status", json::Value::string("error"));
+    failed.set("verdict", json::Value::string("failed"));
+    std::string fmd = explain::render_markdown(failed, drift, dir);
+    std::string fhtml = explain::render_html(failed, drift, dir);
+    EXPECT_NE(fmd.find("FAILED RUN"), std::string::npos);
+    EXPECT_NE(fhtml.find("FAILED RUN"), std::string::npos);
+    EXPECT_EQ(fmd.find("![DEFORMED SHAPE]"), std::string::npos);
+    EXPECT_NE(fhtml.find("intentionally not generated"), std::string::npos);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(DriftTest, DetectsChangedJobMeshAndSchema) {
+    namespace fs = std::filesystem;
+    std::string dir = test_tmp_dir("drift");
+    std::string jp = dir + "/job.json";
+    std::string mp = dir + "/mesh.msh";
+    { std::ofstream f(jp); f << "{\"a\":1}\n"; }
+    { std::ofstream f(mp); f << "mesh-v1\n"; }
+    json::Value result = json::Value::object();
+    result.set("schema_version", json::Value::number(1));
+    json::Value rep = json::Value::object();
+    std::string jh, mh;
+    hashutil::sha256_file(jp, jh);
+    hashutil::sha256_file(mp, mh);
+    rep.set("job_file", json::Value::string(jp));
+    rep.set("job_sha256", json::Value::string("sha256:" + jh));
+    rep.set("mesh_file", json::Value::string(mp));
+    rep.set("mesh_sha256", json::Value::string("sha256:" + mh));
+    result.set("reproducibility", rep);
+    auto d0 = cli::drift_check(result);
+    EXPECT_FALSE(d0.at("drift_detected").as_bool());
+    EXPECT_EQ(d0.at("job").at("status").as_string(), "match");
+
+    { std::ofstream f(jp); f << "{\"a\":2}\n"; }
+    auto d1 = cli::drift_check(result);
+    EXPECT_TRUE(d1.at("drift_detected").as_bool());
+    EXPECT_EQ(d1.at("job").at("status").as_string(), "modified");
+    EXPECT_NE(d1.at("message").as_string().find("stale"), std::string::npos);
+
+    fs::remove(mp);
+    auto d2 = cli::drift_check(result);
+    EXPECT_TRUE(d2.at("drift_detected").as_bool());
+    EXPECT_EQ(d2.at("mesh").at("status").as_string(), "missing_file");
+
+    json::Value future = result;
+    future.set("schema_version", json::Value::number(2));
+    auto d3 = cli::drift_check(future);
+    EXPECT_TRUE(d3.at("drift_detected").as_bool());
+    EXPECT_NE(d3.at("message").as_string().find("incompatible"), std::string::npos);
+    fs::remove_all(dir);
+}
+
+TEST(McpTest, ToolsGeneratedFromRegistryAndErrorsStructured) {
+    auto tools = mcp::tool_list();
+    ASSERT_GE(tools.items().size(), 7u);
+    for (const auto& t : tools.items()) {
+        EXPECT_TRUE(t.contains("name"));
+        EXPECT_TRUE(t.contains("description"));
+        EXPECT_TRUE(t.contains("inputSchema"));
+        const auto& schema = t.at("inputSchema");
+        EXPECT_EQ(schema.at("type").as_string(), "object");
+        EXPECT_TRUE(schema.contains("properties"));
+    }
+    auto [rc, text] = mcp::run_contract_tool("inspect", json::Value::object());
+    EXPECT_EQ(rc, 2);
+    json::Value err = json::Value::parse(text);
+    EXPECT_EQ(err.at("status").as_string(), "error");
+    EXPECT_EQ(err.at("error").at("code").as_string(), "usage_error");
+    EXPECT_FALSE(err.at("error").at("message").as_string().empty());
+    EXPECT_TRUE(err.at("error").contains("hint"));
+}
+
+TEST(PlotsTest, StandardSetHasMetadataAndFiles) {
+    namespace fs = std::filesystem;
+    std::string dir = test_tmp_dir("plots");
+    job::Job j;
+    Mesh m;
+    fea::SolveResult res;
+    write_small_job_files(dir, j, m, res);
+    auto man = plots::generate_static(dir, "demo", j, m, res.displacement, res.stresses);
+    EXPECT_GE(man.generated.items().size(), 8u);
+    for (const auto& g : man.generated.items()) {
+        EXPECT_TRUE(g.contains("id"));
+        EXPECT_TRUE(g.contains("title"));
+        EXPECT_TRUE(g.contains("file"));
+        EXPECT_TRUE(g.contains("units"));
+        EXPECT_TRUE(g.contains("min"));
+        EXPECT_TRUE(g.contains("max"));
+        EXPECT_TRUE(g.contains("deformation_scale"));
+        EXPECT_TRUE(g.contains("source_field"));
+        EXPECT_TRUE(g.contains("run_name"));
+        EXPECT_TRUE(g.contains("caption"));
+        EXPECT_FALSE(g.at("title").as_string().empty());
+        EXPECT_FALSE(g.at("units").as_string().empty());
+        EXPECT_FALSE(g.at("source_field").as_string().empty());
+        EXPECT_EQ(g.at("run_name").as_string(), "demo");
+        std::string path = (fs::path(dir) / g.at("file").as_string()).string();
+        ASSERT_TRUE(fs::exists(path)) << path;
+        std::ifstream f(path, std::ios::binary);
+        char sig[8];
+        f.read(sig, 8);
+        EXPECT_EQ(std::string(sig, 8), std::string("\x89PNG\r\n\x1a\n", 8));
+    }
+    EXPECT_FALSE(man.recommended.items().empty());
+    for (const auto& r : man.recommended.items()) {
+        EXPECT_TRUE(r.contains("reason"));
+        EXPECT_TRUE(r.contains("data_file"));
+        EXPECT_FALSE(r.at("reason").as_string().empty());
+    }
+    fs::remove_all(dir);
+}
+
+TEST(CliEndToEndTest, VerifiedRunIsDeterministicAndVerificationFailureIsFailClosed) {
+    namespace fs = std::filesystem;
+    std::string dir = test_tmp_dir("cli_e2e");
+    {
+        std::ofstream f(fs::path(dir) / "mesh.json");
+        f << "{\"num_nodes\":4,\"dim\":2,\"nodes\":["
+             "{\"x\":0,\"y\":0,\"z\":0},{\"x\":1,\"y\":0,\"z\":0},"
+             "{\"x\":1,\"y\":1,\"z\":0},{\"x\":0,\"y\":1,\"z\":0}],"
+             "\"quad_elements\":[{\"n0\":0,\"n1\":1,\"n2\":2,\"n3\":3}]}";
+    }
+    auto write_job = [&](const std::string& name, const std::string& outdir,
+                         const std::string& verif) {
+        std::ofstream f(fs::path(dir) / name);
+        f << "{\"schema_version\":1,\"name\":\"" << name << "\",\"mesh\":\"mesh.json\","
+             "\"units\":\"SI\",\"analysis\":\"static\",\"material\":{\"E\":2e11,\"nu\":0.3,"
+             "\"rho\":7800,\"thickness\":0.01},\"solver\":\"cholesky\","
+             "\"boundary_conditions\":[{\"type\":\"constraint\",\"nodes\":[0,3],\"dofs\":[0,1]},"
+             "{\"type\":\"force\",\"nodes\":[2],\"components\":[0,-1000]}],"
+             "\"output_dir\":\"" << outdir << "\",\"vtk\":false" << verif << "}";
+    };
+    write_job("job.json", "runA", "");
+
+    auto capture = [&](std::function<int()> fn, int& rc, std::string& out) {
+        std::ostringstream ss;
+        std::streambuf* old = std::cout.rdbuf(ss.rdbuf());
+        rc = fn();
+        std::cout.rdbuf(old);
+        out = ss.str();
+    };
+
+    int rc = 0;
+    std::string out_a;
+    capture([&] { return cli::run_job_command((fs::path(dir) / "job.json").string(),
+                                             cli::CliOverrides{}, false); }, rc, out_a);
+    EXPECT_EQ(rc, 0) << out_a;
+    json::Value a = json::Value::parse(out_a);
+    EXPECT_EQ(a.at("status").as_string(), "ok");
+    EXPECT_EQ(a.at("verdict").as_string(), "verified");
+    EXPECT_TRUE(fs::exists(fs::path(dir) / "runA" / "result.json"));
+    EXPECT_TRUE(fs::exists(fs::path(dir) / "runA" / "report.md"));
+    EXPECT_TRUE(fs::exists(fs::path(dir) / "runA" / "report.html"));
+    EXPECT_TRUE(fs::exists(fs::path(dir) / "runA" / "verification.json"));
+    EXPECT_FALSE(a.at("plots").at("generated").items().empty());
+
+    cli::CliOverrides ov_b;
+    ov_b.has_out = true;
+    ov_b.out_dir = fs::path(dir) / "runB";
+    int rc_b = 0;
+    std::string out_b;
+    capture([&] { return cli::run_job_command((fs::path(dir) / "job.json").string(), ov_b, false); },
+            rc_b, out_b);
+    EXPECT_EQ(rc_b, 0) << out_b;
+    json::Value b = json::Value::parse(out_b);
+    EXPECT_EQ(a.at("fields_hash").as_string(), b.at("fields_hash").as_string());
+    EXPECT_EQ(a.at("results").dump(false), b.at("results").dump(false));
+    EXPECT_EQ(a.at("plots").at("generated").dump(false), b.at("plots").at("generated").dump(false));
+
+    int rc_rep = 0;
+    std::string out_rep;
+    capture([&] { return cli::report_command((fs::path(dir) / "runA").string(), false); },
+            rc_rep, out_rep);
+    EXPECT_EQ(rc_rep, 0) << out_rep;
+    json::Value rep = json::Value::parse(out_rep);
+    EXPECT_EQ(rep.at("status").as_string(), "ok");
+    EXPECT_FALSE(rep.at("drift").at("drift_detected").as_bool());
+    EXPECT_TRUE(rep.at("missing_artifacts").items().empty());
+    std::string md = [&] {
+        std::ifstream f(fs::path(dir) / "runA" / "report.md");
+        std::ostringstream ss; ss << f.rdbuf(); return ss.str();
+    }();
+    EXPECT_NE(md.find("**Verdict: verified**"), std::string::npos);
+
+    // Tightened residual tolerance forces mandatory verification failure (exit 8).
+    write_job("fail.json", "runC", ",\"verification\":{\"residual_tolerance\":1e-30}");
+    int rc_f = 0;
+    std::string out_f;
+    capture([&] { return cli::run_job_command((fs::path(dir) / "fail.json").string(),
+                                             cli::CliOverrides{}, false); }, rc_f, out_f);
+    EXPECT_EQ(rc_f, 8) << out_f;
+    json::Value fjson = json::Value::parse(out_f);
+    EXPECT_EQ(fjson.at("status").as_string(), "error");
+    EXPECT_EQ(fjson.at("error").at("code").as_string(), "verification_failed");
+    EXPECT_EQ(fjson.at("verdict").as_string(), "failed");
+    json::Value fres = json::Value::parse_file((fs::path(dir) / "runC" / "result.json").string());
+    EXPECT_EQ(fres.at("status").as_string(), "error");
+    EXPECT_EQ(fres.at("verdict").as_string(), "failed");
+    EXPECT_TRUE(fres.at("outputs").items().empty());
+    EXPECT_TRUE(fres.at("plots").at("generated").items().empty());
+    EXPECT_TRUE(fres.contains("explanation"));
+    EXPECT_TRUE(fres.contains("verification"));
+    {
+        std::ifstream f(fs::path(dir) / "runC" / "report.md");
+        std::ostringstream ss; ss << f.rdbuf();
+        EXPECT_NE(ss.str().find("FAILED RUN"), std::string::npos);
+    }
     fs::remove_all(dir);
 }
 

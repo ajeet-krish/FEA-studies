@@ -758,8 +758,6 @@ inline Mesh load_json(const std::string& filepath) {
 
     if (const json::Value* q = root.find("quad_elements")) {
         read_quads(q);
-    } else if (const json::Value* q8 = root.find("quad8_elements")) {
-        (void)q8;
     } else if (const json::Value* els = root.find("elements")) {
         if (els->is_array()) {
             for (const auto& ev : els->items()) {
@@ -792,6 +790,53 @@ inline Mesh load_json(const std::string& filepath) {
                                                   int_field(ev, "n2")});
                     }
                 }
+            }
+        }
+    }
+
+    auto read_array_elems = [&](const char* key, int npe, auto&& push_elem) {
+        const json::Value* arr = root.find(key);
+        if (!arr || !arr->is_array()) return;
+        for (const auto& ev : arr->items()) {
+            std::array<int, 27> e{};
+            bool ok = true;
+            if (ev.is_object()) {
+                const char* names[27] = {"n0","n1","n2","n3","n4","n5","n6","n7","n8","n9",
+                    "n10","n11","n12","n13","n14","n15","n16","n17","n18","n19","n20","n21",
+                    "n22","n23","n24","n25","n26"};
+                for (int k = 0; k < npe; ++k) {
+                    int v = int_field(ev, names[k]);
+                    if (v < 0) { ok = false; break; }
+                    e[static_cast<size_t>(k)] = v;
+                }
+            } else if (ev.is_array() && static_cast<int>(ev.items().size()) >= npe) {
+                for (int k = 0; k < npe; ++k)
+                    e[static_cast<size_t>(k)] = static_cast<int>(ev.items()[static_cast<size_t>(k)].as_double());
+            } else {
+                ok = false;
+            }
+            if (ok) push_elem(e);
+        }
+    };
+    read_array_elems("tri_elements", 3, [&](const std::array<int, 27>& e) {
+        m.tri_elements.push_back({e[0], e[1], e[2]});
+    });
+    read_array_elems("hex_elements", 8, [&](const std::array<int, 27>& e) {
+        std::array<int, 8> h{};
+        for (int k = 0; k < 8; ++k) h[static_cast<size_t>(k)] = e[static_cast<size_t>(k)];
+        m.hex_elements.push_back(h);
+    });
+    read_array_elems("tet_elements", 4, [&](const std::array<int, 27>& e) {
+        m.tet_elements.push_back({e[0], e[1], e[2], e[3]});
+    });
+    // Detect element collections this loader does not understand.
+    for (const auto& kv : root.obj_val) {
+        const std::string& k = kv.first;
+        if (k.size() > 9 && k.compare(k.size() - 9, 9, "_elements") == 0) {
+            if (k != "quad_elements" && k != "quad8_elements" && k != "tri_elements" &&
+                k != "hex_elements" && k != "tet_elements") {
+                m.skipped_element_counts[0] += 1;
+                m.loader_warnings.push_back("skipped unknown element collection '" + k + "'");
             }
         }
     }

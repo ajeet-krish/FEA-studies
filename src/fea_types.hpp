@@ -230,6 +230,10 @@ struct Mesh {
     std::vector<TieConstraint> tie_constraints;
     std::vector<PointMass> point_masses;
     std::vector<int> element_entity_tags;  // T10 element source entity tag
+    // Loader honesty: every unsupported or skipped element is recorded so
+    // validation can fail closed instead of silently dropping model parts.
+    std::unordered_map<int, long long> skipped_element_counts;  // Gmsh element type -> count
+    std::vector<std::string> loader_warnings;
 
     int num_nodes() const { return static_cast<int>(nodes.size()); }
     int num_quads() const { return static_cast<int>(quad_elements.size()); }

@@ -291,6 +291,7 @@ Mesh load_msh(const std::string& filepath) {
     Mesh m;
     m.dim = 3;
     std::vector<std::array<int, 3>> all_tris;
+    std::unordered_map<int, long long> type_counts;
 
     // (dim, physicalTag) -> physicalName
     std::map<std::pair<int, int>, std::string> phys_names;
@@ -417,6 +418,7 @@ Mesh load_msh(const std::string& filepath) {
                 int edim = 0, etag = 0, etype = 0;
                 size_t n_in_block = 0;
                 in >> edim >> etag >> etype >> n_in_block;
+                type_counts[etype] += static_cast<long long>(n_in_block);
                 int nn = nodes_per_type(etype);
 
                 std::vector<std::string> group_names;
@@ -505,6 +507,30 @@ Mesh load_msh(const std::string& filepath) {
         m.dim = 2;
     } else if (has_volume) {
         m.dim = 3;
+    }
+
+    // Record every element type that was not consumed as supported geometry.
+    auto note_skipped = [&](int etype, long long count) {
+        if (count <= 0) return;
+        m.skipped_element_counts[etype] += count;
+    };
+    for (const auto& kv : type_counts) {
+        const int t = kv.first;
+        const long long n = kv.second;
+        if (t == 1) continue;                 // physical lines -> node sets
+        if (t == 2) {
+            if (!has_volume) continue;        // 2D bulk triangles
+            // 1D/2D surface triangles in a 3D mesh are boundary faces, not bulk.
+            continue;
+        }
+        if (t == 9 && has_volume) continue;   // 6-node triangular surface faces
+        if (t == 4 || t == 5 || t == 11) continue;
+        note_skipped(t, n);
+    }
+    for (const auto& kv : m.skipped_element_counts) {
+        m.loader_warnings.push_back(
+            "skipped " + std::to_string(kv.second) + " elements of Gmsh type " +
+            std::to_string(kv.first) + " (unsupported by CrucibleFEA)");
     }
 
     return m;

@@ -4,6 +4,7 @@
 #include "gmsh_io.hpp"
 #include "vtk_export.hpp"
 #include "cli_run.hpp"
+#include "mcp.hpp"
 #include <iostream>
 #include <filesystem>
 #include <string>
@@ -27,12 +28,15 @@ void print_usage() {
         << "  crucible plan <job.json> [flags] [--pretty]\n"
         << "  crucible run <job.json> [flags] [--pretty]\n"
         << "  crucible result <run_dir> [--summary] [--pretty]\n"
+        << "  crucible report <run_dir> [--pretty]\n"
         << "  crucible batch <manifest.json> [--pretty]\n"
+        << "  crucible mcp\n"
         << "  crucible list | bench <name> [--solver ...] [--prec ...] [--nx N] [--q8] [--vtk] [--out DIR]\n\n"
         << "Job flags:\n"
         << "  --out DIR              Override output directory (atomic publish; no overwrite by default)\n"
         << "  --overwrite            Allow replacing an existing output directory\n"
         << "  --force-budget         Allow an intentionally over-budget run\n"
+        << "  --experimental         Opt in to an experimental analysis family\n"
         << "  --profile eco|balanced|max\n"
         << "  --threads N            Worker thread cap (capped to hardware threads)\n"
         << "  --memory-mb N          Per-job memory budget in MB\n"
@@ -89,7 +93,7 @@ bool parse_json_bool_field(const std::string& content, const std::string& key, b
     return def;
 }
 
-int run_bench(int argc, char* argv[]) {
+int run_bench_inner(int argc, char* argv[]) {
     if (argc < 3) {
         print_usage();
         return 1;
@@ -294,6 +298,39 @@ int run_bench(int argc, char* argv[]) {
     return 1;
 }
 
+int run_bench(int argc, char* argv[]) {
+    if (argc < 3) {
+        job::fail(2, "usage_error", "bench", "bench requires a benchmark name",
+                  "run 'crucible list' for built-in benchmark names");
+    }
+    const std::string name = argv[2];
+    std::string outdir;
+    for (int i = 3; i < argc; ++i) {
+        if (std::string(argv[i]) == "--out" && i + 1 < argc) outdir = argv[++i];
+    }
+    if (outdir.empty()) outdir = "output/cli_" + name;
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(outdir) / "logs", ec);
+    int rc = 0;
+    {
+        cli::CoutRedirect redirect(std::filesystem::path(outdir) / "logs" / "solver.log");
+        rc = run_bench_inner(argc, argv);
+    }
+    if (rc != 0) {
+        job::JobFailure f{"usage_error", "unknown benchmark '" + name + "'", "bench",
+                          "run 'crucible list' for built-in benchmark names", 2};
+        cli::print_json(job::error_json(f), false);
+        return 2;
+    }
+    json::Value out = json::Value::object();
+    out.set("status", json::Value::string("ok"));
+    out.set("name", json::Value::string(name));
+    out.set("out_dir", json::Value::string(std::filesystem::absolute(outdir).lexically_normal().string()));
+    out.set("logs", json::Value::string("logs/solver.log"));
+    cli::print_json(out, false);
+    return 0;
+}
+
 struct ParsedFlags {
     cli::CliOverrides ov;
     bool pretty = false;
@@ -320,6 +357,8 @@ ParsedFlags parse_cli_flags(int argc, char* argv[], int start) {
             pf.ov.overwrite = true;
         } else if (arg == "--force-budget") {
             pf.ov.force_budget = true;
+        } else if (arg == "--experimental") {
+            pf.ov.experimental = true;
         } else if (arg == "--out" || arg == "--output") {
             pf.ov.has_out = true;
             pf.ov.out_dir = need_value(arg);
@@ -364,21 +403,42 @@ ParsedFlags parse_cli_flags(int argc, char* argv[], int start) {
 }
 
 int dispatch(int argc, char* argv[]) {
+    namespace fs = std::filesystem;
     if (argc < 2 || std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h" ||
         std::string(argv[1]) == "help") {
         print_usage();
         return 0;
     }
     const std::string cmd = argv[1];
+    {
+        std::error_code ec;
+        fs::path exe = fs::absolute(argv[0], ec);
+        if (!ec) {
+            fs::path canon = fs::weakly_canonical(exe, ec);
+            cli::g_exe_path = ec ? exe.string() : canon.string();
+        } else {
+            cli::g_exe_path = argv[0] ? argv[0] : "crucible";
+        }
+    }
     if (cmd == "list") {
-        std::cout << "Built-in benchmarks:\n"
-                  << "  cantilever\n  cook\n  patch\n  plate_hole\n"
-                  << "  cantilever_3d\n  modal\n  thermal_1d\n"
-                  << "Eigen3 sparse direct backend: "
-                  << (has_eigen_backend() ? "ENABLED" : "disabled") << "\n";
+        json::Value out = json::Value::object();
+        out.set("status", json::Value::string("ok"));
+        json::Value b = json::Value::array();
+        for (const char* nm : {"cantilever", "cook", "patch", "plate_hole",
+                               "cantilever_3d", "modal", "thermal_1d"})
+            b.push(json::Value::string(nm));
+        out.set("benchmarks", std::move(b));
+        out.set("eigen_backend", json::Value::string(has_eigen_backend() ? "enabled" : "disabled"));
+        cli::print_json(out, false);
         return 0;
     }
     if (cmd == "bench") return run_bench(argc, argv);
+    if (cmd == "check" || cmd == "status") {
+        job::fail(4, "not_supported", cmd,
+                  "command '" + cmd + "' is planned P1 and is not available yet",
+                  "P0 provides capabilities, inspect, validate, plan, run, result, report, batch and mcp; "
+                  "see capabilities.analyses for planned features");
+    }
 
     ParsedFlags pf = parse_cli_flags(argc, argv, 2);
 
@@ -418,6 +478,14 @@ int dispatch(int argc, char* argv[]) {
         if (pf.positional.empty())
             job::fail(2, "usage_error", "run", "result requires a run directory or result.json path");
         return cli::result_command(pf.positional, pf.summary, pf.pretty);
+    }
+    if (cmd == "report") {
+        if (pf.positional.empty())
+            job::fail(2, "usage_error", "run", "report requires a run directory path");
+        return cli::report_command(pf.positional, pf.pretty);
+    }
+    if (cmd == "mcp") {
+        return mcp::serve_stdio();
     }
     if (cmd == "batch") {
         if (pf.positional.empty())

@@ -47,6 +47,13 @@ endif()
 set(FEA_HEADERS
   src/fea_types.hpp
   src/runtime.hpp
+  src/registry.hpp
+  src/hash.hpp
+  src/verification.hpp
+  src/png.hpp
+  src/plots.hpp
+  src/explanation.hpp
+  src/mcp.hpp
   src/resource_estimate.hpp
   src/json.hpp
   src/job.hpp

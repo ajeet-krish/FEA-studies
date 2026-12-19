@@ -35,6 +35,7 @@ Mechanical/aerospace hiring managers at SpaceX, Lockheed Martin, Northrop Grumma
 | B | Phase B: 3D T10 elements, 3D thermal/thermoelastic, surface pressure/traction & body forces, Gmsh `.msh` v4.1 import | Complete |
 | C | Phase C: 3D aerospace lug bracket & rocket chamber thermoelastic studies, solver scaling benchmark, light/dark V&V report website | Complete |
 | D | Phase D: Resource safety (thread/memory/time budgets), IC(0)/BlockJacobi/CG/assembly fixes, cost estimator, agent JSON job contract, `inspect`/`validate`/`plan`/`run`/`result`/`batch` CLI and baseline measurements | Complete |
+| E | Phase E (P0): Capability registry with maturity, no-skip mesh loading, mandatory verification bundle and fail-closed verdict (exit 8), structured explanation, reproducibility/drift/field hash, built-in PNG plots and Markdown/HTML report, generated MCP wrapper | Complete |
 
 ## Architecture Decisions
 
@@ -70,7 +71,7 @@ Before declaring the solver "done," each must pass:
 - [x] CG residual drops below 1e-10 for all cases
 - [x] Cholesky and CG produce identical results (within solver tolerance)
 - [x] Negative Jacobian detection triggers on invalid elements
-- [x] All 94 Google Test cases pass (including runtime cap, cancel, estimator, JSON and job contract tests)
+- [x] All 104 Google Test cases pass (including registry, fail-closed verification, explanation/report, drift, deterministic hash, plots, MCP, runtime cap, cancel, estimator, JSON and job contract tests)
 - [x] CI builds and tests on Ubuntu + macOS
 - [x] All 6 structural cases have static PNG visualizations
 - [x] All cases with analytical references have convergence data
@@ -108,9 +109,18 @@ crucible inspect <mesh>                  # counts, bounds, physical sets
 crucible validate <job.json>             # schema + mesh references
 crucible plan <job.json>                 # cost estimate, solver, budget verdict
 crucible run <job.json>                  # atomic run dir + result.json
-crucible result <run_dir> --summary      # read manifest cheaply
+crucible result <run_dir> --summary      # read manifest cheaply + drift status
+crucible report <run_dir>                # Markdown + self-contained HTML from result.json
 crucible batch <manifest.json>           # process-per-job, shared budgets
+crucible mcp                             # generated stdio MCP tool server
 ```
+Stable analyses are `static`, `modal` and `thermal`; each run writes
+`verification.json`, `report.md`, `report.html`, `plots/` and a deterministic
+`fields_hash`. A failed mandatory check returns exit code 8 (`verification_failed`)
+and no verified claim. Planned families are declared in `capabilities` and
+rejected with `not_supported`. P1 items (acceptance criteria/check, declared
+units, progress status, convergence study command, artifact V&V pack files)
+remain planned.
 Resource defaults: `eco` 2 threads/2048 MB/300 s, `balanced` half the hardware threads/4096 MB/600 s, `max` hardware minus two/8192 MB/1200 s. Solver logs go to `logs/solver.log`; stdout is compact JSON. See `docs/agent-usage.md`, `SKILL.md`, `schema/job-v1.schema.json`, `schema/result-v1.schema.json`, and `scripts/measure_resources.py`. Measured baseline: `scripts/resource-baseline.json`.
 
 ## Code Conventions

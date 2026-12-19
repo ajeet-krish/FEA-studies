@@ -1,5 +1,10 @@
 #pragma once
 #include "job.hpp"
+#include "registry.hpp"
+#include "hash.hpp"
+#include "verification.hpp"
+#include "plots.hpp"
+#include "explanation.hpp"
 #include "runtime.hpp"
 #include <chrono>
 #include <csignal>
@@ -33,6 +38,8 @@ namespace cli {
 
 namespace fs = std::filesystem;
 
+inline std::string g_exe_path = "crucible";
+
 struct CliOverrides {
     bool has_out = false;
     fs::path out_dir;
@@ -43,6 +50,7 @@ struct CliOverrides {
     int threads = -1;       // -1 = not set
     int memory_mb = -1;
     double timeout_s = -1.0;
+    bool experimental = false;
 };
 
 inline void apply_overrides(job::Job& j, const CliOverrides& o) {
@@ -51,6 +59,7 @@ inline void apply_overrides(job::Job& j, const CliOverrides& o) {
         j.output_dir = p;
     }
     if (o.overwrite) j.overwrite = true;
+    if (o.experimental) j.experimental = true;
     if (o.force_budget) j.force_budget = true;
     if (o.has_profile) j.profile = o.profile;
     if (o.threads >= 0) {
@@ -150,79 +159,8 @@ inline json::Value make_object(std::initializer_list<std::pair<const char*, json
 // capabilities / version
 // ------------------------------------------------------------------
 inline json::Value capabilities() {
-    json::Value out = json::Value::object();
-    out.set("name", json::Value::string("crucible"));
-    out.set("version", json::Value::string(job::CLI_VERSION));
-    out.set("schema_version", json::Value::number(job::SCHEMA_VERSION));
-
-    json::Value commands = json::Value::array();
-    for (const char* c : {"version", "capabilities", "inspect", "validate", "plan",
-                          "run", "result", "batch", "list", "bench"})
-        commands.push(json::Value::string(c));
-    out.set("commands", std::move(commands));
-
-    json::Value analyses = json::Value::array();
-    for (const char* a : {"static", "modal", "thermal"}) analyses.push(json::Value::string(a));
-    out.set("analyses", std::move(analyses));
-
-    json::Value solvers = json::Value::array();
-    for (const char* s : {"auto", "cholesky", "eigen", "cg"}) solvers.push(json::Value::string(s));
-    out.set("solvers", std::move(solvers));
-
-    json::Value precs = json::Value::array();
-    for (const char* p : {"jacobi", "ssor", "ic0", "block"}) precs.push(json::Value::string(p));
-    out.set("preconditioners", std::move(precs));
-
-    json::Value profiles = json::Value::object();
-    for (runtime::Profile pr : {runtime::Profile::ECO, runtime::Profile::BALANCED,
-                                runtime::Profile::MAX}) {
-        auto b = runtime::profile_budget(pr);
-        json::Value pv = json::Value::object();
-        pv.set("threads", json::Value::number(b.threads));
-        pv.set("memory_mb", json::Value::number(b.memory_mb));
-        pv.set("timeout_s", json::Value::number(b.wall_timeout_s));
-        profiles.set(runtime::profile_name(pr), std::move(pv));
-    }
-    out.set("profiles", std::move(profiles));
-
-    json::Value batch_def = json::Value::object();
-    batch_def.set("threads", json::Value::number(runtime::profile_budget(runtime::Profile::BALANCED).threads));
-    batch_def.set("memory_mb", json::Value::number(8192));
-    out.set("batch_defaults", std::move(batch_def));
-
-    json::Value mesh_formats = json::Value::object();
-    mesh_formats.set(".msh", json::Value::string("Gmsh ASCII v4.x: T3 (2D), T4, H8, T10"));
-    mesh_formats.set(".json", json::Value::string("2D quad mesh JSON (nodes, elements)"));
-    out.set("mesh_formats", std::move(mesh_formats));
-    out.set("units", json::Value::string("SI"));
-
-    json::Value exits = json::Value::object();
-    exits.set("0", json::Value::string("ok"));
-    exits.set("1", json::Value::string("batch completed with one or more failed jobs"));
-    exits.set("2", json::Value::string("usage_error"));
-    exits.set("3", json::Value::string("schema_error"));
-    exits.set("4", json::Value::string("validation_error"));
-    exits.set("5", json::Value::string("resource_error (budget, timeout, cancelled)"));
-    exits.set("6", json::Value::string("solver_error"));
-    exits.set("7", json::Value::string("io_error"));
-    out.set("exit_codes", std::move(exits));
-
-    out.set("backends", make_object({
-        {"eigen", json::Value::boolean(has_eigen_backend())},
-        {"openmp", json::Value::boolean(runtime::active_threads() > 1)}
-    }));
-    out.set("hardware", make_object({
-        {"threads", json::Value::number(runtime::hardware_threads())}
-    }));
-    out.set("docs", json::Value::string("docs/agent-usage.md"));
-    json::Value schemas = json::Value::array();
-    schemas.push(json::Value::string("schema/job-v1.schema.json"));
-    schemas.push(json::Value::string("schema/result-v1.schema.json"));
-    out.set("schemas", std::move(schemas));
-    out.set("output_contract", json::Value::string(
-        "runs/<name>/result.json plus field files; atomic directory publish; "
-        "stdout is compact JSON, solver logs go to logs/solver.log"));
-    return out;
+    registry::validate_registry();
+    return registry::capabilities_json(has_eigen_backend(), runtime::hardware_threads());
 }
 
 // ------------------------------------------------------------------
@@ -290,35 +228,210 @@ inline int plan_command(const std::string& job_path, const CliOverrides& ov, boo
     }
 }
 
+inline json::Value drift_check(const json::Value& result) {
+    json::Value d = json::Value::object();
+    bool drift = false;
+    std::vector<std::string> reasons;
+    const json::Value* sv = result.find("schema_version");
+    if (!sv || !sv->is_number() || sv->as_int() != registry::SCHEMA_VERSION) {
+        drift = true;
+        reasons.push_back("result schema version is missing or incompatible with this reader (supported: v" +
+                          std::to_string(registry::SCHEMA_VERSION) + ")");
+    }
+    const json::Value* rep = result.find("reproducibility");
+    if (!rep || !rep->is_object()) {
+        drift = true;
+        reasons.push_back("missing reproducibility manifest");
+    } else {
+        auto check_file = [&](const char* file_key, const char* hash_key, const char* label) {
+            json::Value f = json::Value::object();
+            std::string file = (rep->contains(file_key) && rep->at(file_key).is_string())
+                                   ? rep->at(file_key).as_string() : "";
+            std::string stored = (rep->contains(hash_key) && rep->at(hash_key).is_string())
+                                     ? rep->at(hash_key).as_string() : "";
+            f.set("file", json::Value::string(file));
+            f.set("stored_sha256", json::Value::string(stored));
+            if (file.empty() || stored.empty()) {
+                f.set("status", json::Value::string("missing_provenance"));
+                drift = true;
+                reasons.push_back(std::string("missing provenance hash for ") + label);
+            } else if (!fs::exists(file)) {
+                f.set("status", json::Value::string("missing_file"));
+                drift = true;
+                reasons.push_back(std::string(label) + " file no longer exists: " + file);
+            } else {
+                std::string cur;
+                if (!hashutil::sha256_file(file, cur)) {
+                    f.set("status", json::Value::string("unreadable"));
+                    drift = true;
+                    reasons.push_back(std::string(label) + " file cannot be read: " + file);
+                } else {
+                    f.set("current_sha256", json::Value::string("sha256:" + cur));
+                    if (stored == "sha256:" + cur || stored == cur) {
+                        f.set("status", json::Value::string("match"));
+                    } else {
+                        f.set("status", json::Value::string("modified"));
+                        drift = true;
+                        reasons.push_back(std::string(label) + " has changed since the run; the result may be stale");
+                    }
+                }
+            }
+            d.set(label, std::move(f));
+        };
+        check_file("job_file", "job_sha256", "job");
+        check_file("mesh_file", "mesh_sha256", "mesh");
+    }
+    d.set("drift_detected", json::Value::boolean(drift));
+    std::string msg;
+    if (reasons.empty()) {
+        msg = "current job and mesh match the recorded provenance manifest and result schema is supported";
+    } else {
+        for (size_t i = 0; i < reasons.size(); ++i) {
+            if (i) msg += "; ";
+            msg += reasons[i];
+        }
+    }
+    d.set("message", json::Value::string(msg));
+    return d;
+}
+
 inline int result_command(const std::string& path, bool summary, bool pretty) {
     try {
-        fs::path p(path);
+        fs::path p = fs::absolute(path).lexically_normal();
         if (fs::is_directory(p)) p /= "result.json";
         if (!fs::exists(p)) {
             job::fail(7, "io_error", "result", "result file not found: " + p.string(),
                       "pass a run directory or path to result.json");
         }
-        json::Value v = json::Value::parse_file(p.string());
-        if (summary) {
-            json::Value s = json::Value::object();
-            for (const char* k : {"schema_version", "status", "name", "analysis", "results", "error"}) {
-                const json::Value* f = v.find(k);
-                if (f) s.set(k, *f);
+        json::Value v;
+        try {
+            v = json::Value::parse_file(p.string());
+        } catch (const json::ParseError& e) {
+            job::fail(3, "schema_error", "result", std::string("invalid result JSON: ") + e.what(),
+                      "the result file is corrupt or not JSON");
+        }
+        if (!v.is_object()) job::fail(3, "schema_error", "result", "result JSON must be an object");
+        {
+            const json::Value* sv = v.find("schema_version");
+            if (!sv || !sv->is_number() || sv->as_int() != registry::SCHEMA_VERSION) {
+                job::fail(3, "schema_error", "result",
+                          "unsupported result schema version; this reader supports v" +
+                              std::to_string(registry::SCHEMA_VERSION),
+                          "re-run the job with this CLI version or use a compatible reader");
             }
-            print_json(s, pretty);
+        }
+        json::Value drift = drift_check(v);
+        json::Value out = v;
+        out.set("drift", drift);
+        if (summary) {
+            json::Value sm = json::Value::object();
+            for (const char* k : {"schema_version", "status", "name", "analysis", "verdict",
+                                  "maturity", "vv_pack", "results", "error"}) {
+                const json::Value* f = out.find(k);
+                if (f) sm.set(k, *f);
+            }
+            sm.set("fields_hash", [&] {
+                const json::Value* rp = out.find("reproducibility");
+                if (rp && rp->contains("fields_hash")) return rp->at("fields_hash");
+                return json::Value::string("");
+            }());
+            sm.set("drift", out.at("drift"));
+            print_json(sm, pretty);
         } else {
-            print_json(v, pretty);
+            print_json(out, pretty);
         }
         return 0;
     } catch (const job::JobException& e) {
         print_json(job::error_json(e.failure), pretty);
         return e.failure.exit_code;
-    } catch (const json::ParseError& e) {
-        job::JobFailure f{"io_error", std::string("invalid result JSON: ") + e.what(), "result", "", 7};
-        print_json(job::error_json(f), pretty);
-        return 7;
     } catch (const std::exception& e) {
         job::JobFailure f{"io_error", e.what(), "result", "", 7};
+        print_json(job::error_json(f), pretty);
+        return 7;
+    }
+}
+
+inline void write_text_atomic(const fs::path& target, const std::string& content) {
+    fs::path tmp = target.parent_path() / temp_sibling(target, "tmp");
+    {
+        std::ofstream f(tmp, std::ios::binary);
+        if (!f) job::fail(7, "io_error", "report", "cannot write report file: " + tmp.string());
+        f << content;
+    }
+    std::error_code ec;
+    fs::rename(tmp, target, ec);
+    if (ec) {
+        remove_all_quiet(tmp);
+        job::fail(7, "io_error", "report", "cannot publish report file: " + target.string() + ": " + ec.message());
+    }
+}
+
+inline int report_command(const std::string& run_dir_arg, bool pretty) {
+    try {
+        fs::path dir = fs::absolute(run_dir_arg).lexically_normal();
+        fs::path rp = fs::is_directory(dir) ? (dir / "result.json") : dir;
+        if (!fs::exists(rp)) {
+            job::fail(7, "io_error", "report", "result.json not found: " + rp.string(),
+                      "pass a run directory produced by crucible run; report renders from result.json alone");
+        }
+        dir = rp.parent_path();
+        json::Value result;
+        try {
+            result = json::Value::parse_file(rp.string());
+        } catch (const json::ParseError& e) {
+            job::fail(3, "schema_error", "report", std::string("invalid result JSON: ") + e.what());
+        }
+        const json::Value* sv = result.find("schema_version");
+        if (!sv || !sv->is_number() || sv->as_int() != registry::SCHEMA_VERSION) {
+            job::fail(3, "schema_error", "report",
+                      "unsupported result schema version; this reader supports v" +
+                          std::to_string(registry::SCHEMA_VERSION),
+                      "re-run the job with this CLI version or use a compatible reader");
+        }
+        json::Value drift = drift_check(result);
+        std::string md = explain::render_markdown(result, drift, dir.string());
+        std::string html = explain::render_html(result, drift, dir.string());
+        write_text_atomic(dir / "report.md", md);
+        write_text_atomic(dir / "report.html", html);
+
+        json::Value missing = json::Value::array();
+        const json::Value* plots = result.find("plots");
+        if (plots && plots->is_object()) {
+            const json::Value* gen = plots->find("generated");
+            if (gen && gen->is_array()) {
+                for (const auto& g : gen->items()) {
+                    if (!g.is_object()) continue;
+                    const json::Value* f = g.find("file");
+                    if (f && f->is_string() && !fs::exists(dir / f->as_string()))
+                        missing.push(json::Value::string(f->as_string()));
+                }
+            }
+        }
+        if (!fs::exists(dir / "verification.json"))
+            missing.push(json::Value::string("verification.json"));
+        if (result.find("explanation") == nullptr)
+            missing.push(json::Value::string("explanation section in result.json"));
+
+        const json::Value* e = result.find("error");
+        json::Value out = json::Value::object();
+        out.set("status", json::Value::string("ok"));
+        out.set("run_dir", json::Value::string(dir.string()));
+        out.set("report_md", json::Value::string((dir / "report.md").string()));
+        out.set("report_html", json::Value::string((dir / "report.html").string()));
+        const json::Value* verdict = result.find("verdict");
+        out.set("verdict", verdict && verdict->is_string() ? *verdict : json::Value::string("failed"));
+        const json::Value* status = result.find("status");
+        out.set("result_status", status && status->is_string() ? *status : json::Value::string("error"));
+        out.set("drift", drift);
+        out.set("missing_artifacts", std::move(missing));
+        if (e) out.set("result_error", *e);
+        print_json(out, pretty);
+        return 0;
+    } catch (const job::JobException& e) {
+        print_json(job::error_json(e.failure), pretty);
+        return e.failure.exit_code;
+    } catch (const std::exception& e) {
+        job::JobFailure f{"io_error", e.what(), "report", "", 7};
         print_json(job::error_json(f), pretty);
         return 7;
     }
@@ -341,6 +454,71 @@ inline double max_displacement(const Mesh& m, const std::vector<double>& u) {
     return max_d;
 }
 
+inline Node stress_element_centroid(const Mesh& m, int idx) {
+    int off = 0;
+    auto avg_nodes = [&](const int* ids, int n) {
+        Node c{0, 0, 0};
+        for (int i = 0; i < n; ++i) {
+            const auto& p = m.nodes[static_cast<size_t>(ids[i])];
+            c.x += p.x; c.y += p.y; c.z += p.z;
+        }
+        c.x /= n; c.y /= n; c.z /= n;
+        return c;
+    };
+    if (idx < m.num_quads()) {
+        const auto& e = m.quad_elements[static_cast<size_t>(idx)];
+        int ids[4] = {e[0], e[1], e[2], e[3]};
+        return avg_nodes(ids, 4);
+    }
+    off += m.num_quads();
+    if (idx < off + m.num_quad8s()) {
+        const auto& e = m.quad8_elements[static_cast<size_t>(idx - off)];
+        int ids[4] = {e[0], e[1], e[2], e[3]};
+        return avg_nodes(ids, 4);
+    }
+    off += m.num_quad8s();
+    if (idx < off + m.num_tris()) {
+        const auto& e = m.tri_elements[static_cast<size_t>(idx - off)];
+        int ids[3] = {e[0], e[1], e[2]};
+        return avg_nodes(ids, 3);
+    }
+    off += m.num_tris() + m.num_hexes();
+    if (idx < off + m.num_tets()) {
+        const auto& e = m.tet_elements[static_cast<size_t>(idx - off)];
+        int ids[4] = {e[0], e[1], e[2], e[3]};
+        return avg_nodes(ids, 4);
+    }
+    off += m.num_tets();
+    if (idx < off + m.num_tet10s()) {
+        const auto& e = m.tet10_elements[static_cast<size_t>(idx - off)];
+        int ids[4] = {e[0], e[1], e[2], e[3]};
+        return avg_nodes(ids, 4);
+    }
+    return Node{0, 0, 0};
+}
+
+inline std::string fields_hash_static(const fea::SolveResult& res) {
+    hashutil::Sha256 h;
+    h.update_doubles(res.displacement);
+    for (const auto& s : res.stresses) {
+        const double vals[10] = {s.sigma_xx, s.sigma_yy, s.sigma_zz, s.sigma_xy, s.sigma_yz,
+                                 s.sigma_xz, s.von_mises, s.sigma_1, s.sigma_2, s.sigma_3};
+        for (double v : vals) h.update_double(v);
+    }
+    return "sha256:" + h.hex();
+}
+inline std::string fields_hash_modal(const dynamics::ModalResult& md) {
+    hashutil::Sha256 h;
+    h.update_doubles(md.frequencies_hz);
+    for (const auto& shape : md.mode_shapes) h.update_doubles(shape);
+    return "sha256:" + h.hex();
+}
+inline std::string fields_hash_thermal(const std::vector<double>& T) {
+    hashutil::Sha256 h;
+    h.update_doubles(T);
+    return "sha256:" + h.hex();
+}
+
 inline int run_job_command(const std::string& job_path, const CliOverrides& ov, bool pretty) {
     using clock = std::chrono::steady_clock;
     const auto t_wall = clock::now();
@@ -355,81 +533,102 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
 
     auto print_failure = [&](const job::JobFailure& f) {
         json::Value out = job::error_json(f);
-        out.set("schema_version", json::Value::number(job::SCHEMA_VERSION));
+        out.set("schema_version", json::Value::number(registry::SCHEMA_VERSION));
         out.set("name", json::Value::string(j.name));
         out.set("analysis", json::Value::string(j.analysis));
         out.set("output_dir", json::Value::string(j.output_dir.string()));
         out.set("wall_time_s", json::Value::number(wall_s()));
         out.set("peak_rss_mb", json::Value::number(runtime::peak_rss_mb()));
+        if (f.code == "verification_failed") {
+            out.set("verdict", json::Value::string("failed"));
+            fs::path rj = j.output_dir / "result.json";
+            if (fs::exists(rj)) {
+                try {
+                    json::Value rv = json::Value::parse_file(rj.string());
+                    out.set("result_json", json::Value::string(rj.string()));
+                    json::Value fc = json::Value::array();
+                    if (const json::Value* ver = rv.find("verification")) {
+                        if (const json::Value* ch = ver->find("checks")) {
+                            if (ch->is_array()) {
+                                for (const auto& c : ch->items()) {
+                                    if (!c.is_object()) continue;
+                                    const json::Value* st = c.find("status");
+                                    if (st && st->is_string() && st->as_string() != "pass") {
+                                        const json::Value* id = c.find("id");
+                                        if (id && id->is_string()) fc.push(*id);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    out.set("failed_checks", std::move(fc));
+                } catch (...) {
+                }
+            }
+        }
         print_json(out, pretty);
         return f.exit_code;
-    };
-
-    auto publish_failure_result = [&](const job::JobFailure& f, const json::Value& solver_obj,
-                                      const json::Value& results,
-                                      const json::Value& resources) {
-        if (!temp_created && temp_dir.empty()) return;
-        if (!temp_created) return;
-        // Remove partial field outputs, keep logs and result.json.
-        std::error_code ec;
-        for (const auto& entry : fs::directory_iterator(temp_dir, ec)) {
-            const std::string nm = entry.path().filename().string();
-            if (nm == "logs" || nm == "result.json") continue;
-            fs::remove_all(entry.path(), ec);
-        }
-        json::Value out = json::Value::object();
-        out.set("schema_version", json::Value::number(job::SCHEMA_VERSION));
-        out.set("status", json::Value::string("error"));
-        out.set("name", json::Value::string(j.name));
-        out.set("analysis", json::Value::string(j.analysis));
-        out.set("job", make_object({
-            {"path", json::Value::string(j.path.string())},
-            {"name", json::Value::string(j.name)}
-        }));
-        out.set("error", error_object(f));
-        out.set("solver", solver_obj);
-        out.set("results", results);
-        out.set("resources", resources);
-        out.set("output_dir", json::Value::string(j.output_dir.string()));
-        out.set("outputs", json::Value::array());
-        out.set("wall_time_s", json::Value::number(wall_s()));
-        out.set("peak_rss_mb", json::Value::number(runtime::peak_rss_mb()));
-        {
-            std::ofstream rf(temp_dir / "result.json");
-            rf << out.dump(true) << "\n";
-        }
-        std::error_code ec2;
-        if (!(fs::exists(j.output_dir) && !j.overwrite)) {
-            fs::rename(temp_dir, j.output_dir, ec2);
-            if (ec2) remove_all_quiet(temp_dir);
-        } else {
-            remove_all_quiet(temp_dir);
-        }
-        temp_created = false;
     };
 
     try {
         j = job::load_job(job_path);
         apply_overrides(j, ov);
-
         Mesh m = job::load_mesh(j);
         job::validate_job(j, m);
         job::apply_to_mesh(j, m);
         job::ThermalBCs thermal_bcs;
         if (j.analysis == "thermal") thermal_bcs = job::resolve_thermal_bcs(j, m);
 
+        const registry::AnalysisCapability* cap = registry::find_analysis(j.analysis);
+        if (!cap || !cap->callable) {
+            job::fail(4, "not_supported", "job.analysis",
+                      "analysis '" + j.analysis + "' is not callable through this contract",
+                      "run capabilities for callable and planned analyses");
+        }
+        const std::string maturity = (cap->maturity == "experimental" || cap->requires_opt_in)
+                                         ? "experimental" : cap->maturity;
+
         job::Plan plan = job::plan_job(j, m);
+        verify::ThresholdRequest tr;
+        tr.has_residual = j.has_residual_tol;
+        tr.residual = j.residual_tol;
+        tr.has_equilibrium = j.has_equilibrium_tol;
+        tr.equilibrium = j.equilibrium_tol;
+        tr.has_energy = j.has_energy_tol;
+        tr.energy = j.energy_tol;
+        {
+            const bool is_cg_expected = (j.analysis == "modal") ? false : (plan.solver == LinearSolverType::CG);
+            const double res_def = (j.analysis == "modal")
+                                       ? verify::EIGEN_RESIDUAL_TOL
+                                       : (is_cg_expected ? verify::RESIDUAL_TOL_CG : verify::RESIDUAL_TOL_DIRECT);
+            (void)verify::requested_or_default(tr.has_residual, tr.residual, res_def,
+                                               "job.verification.residual_tolerance");
+            (void)verify::requested_or_default(tr.has_equilibrium, tr.equilibrium, verify::EQUILIBRIUM_TOL,
+                                               "job.verification.equilibrium_tolerance");
+            (void)verify::requested_or_default(tr.has_energy, tr.energy, verify::ENERGY_TOL,
+                                               "job.verification.energy_tolerance");
+        }
+
         if (!plan.allowed) {
             job::fail(5, "resource_error", "resources.memory_mb", plan.explain,
                       "raise resources.memory_mb, choose solver cg, lower mesh size, "
                       "or set resources.force=true for an intentional over-budget run");
         }
-
         if (fs::exists(j.output_dir) && !j.overwrite) {
             job::fail(7, "output_exists", "output_dir",
                       "output directory already exists: " + j.output_dir.string(),
                       "choose a new output_dir, set overwrite true, or pass --overwrite");
         }
+
+        std::string cmd_line = "crucible run " + j.path.string();
+        if (ov.has_out) cmd_line += " --out " + j.output_dir.string();
+        if (ov.overwrite) cmd_line += " --overwrite";
+        if (ov.force_budget) cmd_line += " --force-budget";
+        if (ov.has_profile) cmd_line += " --profile " + std::string(runtime::profile_name(ov.profile));
+        if (ov.threads >= 0) cmd_line += " --threads " + std::to_string(ov.threads);
+        if (ov.memory_mb >= 0) cmd_line += " --memory-mb " + std::to_string(ov.memory_mb);
+        if (ov.timeout_s >= 0.0) cmd_line += " --timeout-s " + std::to_string(ov.timeout_s);
+        if (ov.experimental) cmd_line += " --experimental";
 
         std::error_code ec;
         fs::create_directories(j.output_dir.parent_path(), ec);
@@ -442,16 +641,18 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
         }
         temp_created = true;
 
-        // Solver output goes to logs, never stdout.
+        bool failed = false;
+        bool ver_failed = false;
+        job::JobFailure failure;
+        json::Value final_result = json::Value::object();
+
         {
             CoutRedirect redirect(temp_dir / "logs" / "solver.log");
-
             const long long budget_bytes =
                 static_cast<long long>(plan.budget.memory_mb) * 1024LL * 1024LL;
             runtime::ScopedThreads thread_scope(plan.budget.threads);
             runtime::Deadline deadline(plan.budget.wall_timeout_s);
-            runtime::ScopedControl control(nullptr, &deadline,
-                                           j.force_budget ? 0LL : budget_bytes);
+            runtime::ScopedControl control(nullptr, &deadline, j.force_budget ? 0LL : budget_bytes);
 
             json::Value solver_obj = json::Value::object();
             json::Value results = json::Value::object();
@@ -463,15 +664,20 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
             resources.set("estimated_peak_mb", json::Value::number(plan.peak_bytes / (1024 * 1024)));
             resources.set("force", json::Value::boolean(plan.allowed && !plan.fits));
 
-            json::Value outputs = json::Value::array();
             std::vector<std::string> output_names;
-            auto add_output = [&](const std::string& name) { output_names.push_back(name); };
+            json::Value plots_json = json::Value::object();
+            plots_json.set("generated", json::Value::array());
+            plots_json.set("recommended", json::Value::array());
+            verify::Bundle bundle;
+            bool bundle_ready = false;
+            std::string fields_hash;
 
-            bool failed = false;
-            job::JobFailure failure;
-            std::string solver_used = resources::solver_name(plan.solver);
-            int iterations = 0;
-            bool converged = true;
+            auto add_output = [&](const std::string& rel) { output_names.push_back(rel); };
+            auto absorb_plots = [&](const plots::Manifest& pm) {
+                plots_json.set("generated", pm.generated);
+                plots_json.set("recommended", pm.recommended);
+                for (const auto& f : pm.files) add_output(f);
+            };
 
             try {
                 if (j.analysis == "static") {
@@ -479,79 +685,151 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
                     cfg.verbose = false;
                     cfg.solver = plan.solver;
                     auto res = fea::solve(m, cfg);
-                    solver_used = resources::solver_name(res.solver_used);
-                    iterations = res.cg_iterations;
-                    converged = (res.solver_used == LinearSolverType::CG) ? res.cg_converged : true;
-                    if (res.solver_used == LinearSolverType::CG && !res.cg_converged) {
+                    const bool is_cg = (res.solver_used == LinearSolverType::CG);
+                    if (is_cg && !res.cg_converged) {
                         job::fail(6, "solver_error", "solver",
-                                  "CG did not converge within " + std::to_string(j.cg_max_iter) +
-                                      " iterations",
-                                  "try preconditioner ssor/ic0/block, loosen cg_tol, "
-                                  "increase cg_max_iter, or pick the eigen solver");
+                                  "CG did not converge within " + std::to_string(j.cg_max_iter) + " iterations",
+                                  "try preconditioner ssor/ic0/block, loosen cg_tol, increase cg_max_iter, or pick the eigen solver");
                     }
-                    double max_disp = max_displacement(m, res.displacement);
+                    solver_obj.set("requested", json::Value::string(resources::solver_name(j.solver)));
+                    solver_obj.set("used", json::Value::string(resources::solver_name(res.solver_used)));
+                    solver_obj.set("preconditioner", json::Value::string(
+                        preconditioners::preconditioner_name(res.prec_used)));
+                    solver_obj.set("iterations", json::Value::number(res.cg_iterations));
+                    solver_obj.set("converged", json::Value::boolean(is_cg ? res.cg_converged : true));
+                    solver_obj.set("solve_time_ms", json::Value::number(res.solve_time_ms));
+
+                    double max_disp = 0.0;
+                    int max_node = -1;
+                    const int dim = m.effective_dim();
+                    for (int i = 0; i < m.num_nodes(); ++i) {
+                        double s = 0.0;
+                        for (int d = 0; d < dim; ++d) {
+                            double v = res.displacement[static_cast<size_t>(m.dof_index(i, d))];
+                            s += v * v;
+                        }
+                        double nrm = std::sqrt(s);
+                        if (max_node < 0 || nrm > max_disp) { max_disp = nrm; max_node = i; }
+                    }
                     double max_vm = 0.0;
-                    for (const auto& s : res.stresses) max_vm = std::max(max_vm, s.von_mises);
+                    int max_elem = -1;
+                    for (size_t i = 0; i < res.stresses.size(); ++i) {
+                        if (max_elem < 0 || res.stresses[i].von_mises > max_vm) {
+                            max_vm = res.stresses[i].von_mises;
+                            max_elem = static_cast<int>(i);
+                        }
+                    }
                     results.set("max_displacement_m", json::Value::number(max_disp));
                     results.set("max_von_mises_pa", json::Value::number(max_vm));
                     results.set("element_stress_count", json::Value::number(static_cast<double>(res.stresses.size())));
+                    json::Value ext = json::Value::object();
+                    if (max_node >= 0) {
+                        json::Value e = json::Value::object();
+                        e.set("value", json::Value::number(max_disp));
+                        e.set("node", json::Value::number(max_node));
+                        const auto& p = m.nodes[static_cast<size_t>(max_node)];
+                        char loc[160];
+                        std::snprintf(loc, sizeof(loc), "node %d at (%.6g, %.6g, %.6g) m",
+                                      max_node, p.x, p.y, p.z);
+                        e.set("location", json::Value::string(loc));
+                        ext.set("max_displacement", std::move(e));
+                    }
+                    if (max_elem >= 0) {
+                        json::Value e = json::Value::object();
+                        e.set("value", json::Value::number(max_vm));
+                        e.set("element", json::Value::number(max_elem));
+                        Node c = stress_element_centroid(m, max_elem);
+                        char loc[160];
+                        std::snprintf(loc, sizeof(loc), "element %d centroid at (%.6g, %.6g, %.6g) m",
+                                      max_elem, c.x, c.y, c.z);
+                        e.set("location", json::Value::string(loc));
+                        ext.set("max_von_mises", std::move(e));
+                    }
+                    results.set("extremes", std::move(ext));
 
-                    solver_obj.set("requested", json::Value::string(resources::solver_name(j.solver)));
-                    solver_obj.set("used", json::Value::string(solver_used));
-                    solver_obj.set("preconditioner",
-                                   json::Value::string(preconditioners::preconditioner_name(res.prec_used)));
-                    solver_obj.set("iterations", json::Value::number(iterations));
-                    solver_obj.set("converged", json::Value::boolean(converged));
-                    solver_obj.set("solve_time_ms", json::Value::number(res.solve_time_ms));
+                    bundle = verify::verify_static(j, m, res, res.solver_used, tr);
+                    bundle.maturity = maturity;
+                    if (maturity == "experimental") {
+                        bundle.caveats.push_back({"experimental_capability",
+                            "analysis '" + j.analysis + "' is experimental and requires explicit opt-in",
+                            "Treat results as provisional; full V&V coverage is pending"});
+                    }
+                    bundle.finalize();
+                    bundle_ready = true;
+                    fields_hash = fields_hash_static(res);
 
-                    postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
-                    add_output("mesh.json");
-                    postprocess::write_displacement_json((temp_dir / "displacement.json").string(), m, res.displacement);
-                    add_output("displacement.json");
-                    postprocess::write_stress_json((temp_dir / "stress.json").string(), m, res.stresses);
-                    add_output("stress.json");
-                    postprocess::write_meta_json((temp_dir / "meta.json").string(), m, res.displacement,
-                                                 res.stresses, res.cg_iterations, res.solve_time_ms);
-                    add_output("meta.json");
-                    if (j.vtk) {
-                        vtk_export::write_vtu((temp_dir / "result.vtu").string(), m,
-                                              res.displacement, res.stresses);
-                        add_output("result.vtu");
+                    if (bundle.verdict != "failed") {
+                        postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
+                        add_output("mesh.json");
+                        postprocess::write_displacement_json((temp_dir / "displacement.json").string(), m, res.displacement);
+                        add_output("displacement.json");
+                        postprocess::write_stress_json((temp_dir / "stress.json").string(), m, res.stresses);
+                        add_output("stress.json");
+                        postprocess::write_meta_json((temp_dir / "meta.json").string(), m, res.displacement,
+                                                     res.stresses, res.cg_iterations, res.solve_time_ms);
+                        add_output("meta.json");
+                        if (j.vtk) {
+                            vtk_export::write_vtu((temp_dir / "result.vtu").string(), m,
+                                                  res.displacement, res.stresses);
+                            add_output("result.vtu");
+                        }
+                        absorb_plots(plots::generate_static(temp_dir.string(), j.name, j, m,
+                                                            res.displacement, res.stresses));
                     }
                 } else if (j.analysis == "modal") {
                     auto K_csr = fea::assemble(m, j.integration).to_csr();
                     auto modal = dynamics::modal_analysis(m, K_csr, j.modal_modes, 100, 1e-8);
-                    solver_used = plan.has_eigen ? "eigen" : "cg";
-                    iterations = 0;
-                    converged = true;
-                    double fmin = modal.frequencies_hz.empty() ? 0.0 : modal.frequencies_hz[0];
-                    results.set("num_modes", json::Value::number(modal.num_modes));
-                    results.set("min_frequency_hz", json::Value::number(fmin));
-                    json::Value freqs = json::Value::array();
-                    for (double f : modal.frequencies_hz) freqs.push(json::Value::number(f));
-                    results.set("frequencies_hz", std::move(freqs));
-
                     solver_obj.set("requested", json::Value::string(resources::solver_name(j.solver)));
-                    solver_obj.set("used", json::Value::string(solver_used));
+                    solver_obj.set("used", json::Value::string(plan.has_eigen ? "eigen" : "cg"));
                     solver_obj.set("preconditioner", json::Value::string("n/a (subspace iteration)"));
                     solver_obj.set("iterations", json::Value::number(0));
                     solver_obj.set("converged", json::Value::boolean(true));
+                    solver_obj.set("solve_time_ms", json::Value::number(0.0));
 
-                    postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
-                    add_output("mesh.json");
-                    json::Value mj = json::Value::object();
-                    mj.set("frequencies_hz", results.at("frequencies_hz"));
-                    mj.set("num_modes", json::Value::number(modal.num_modes));
-                    { std::ofstream mf(temp_dir / "modal.json"); mf << mj.dump(true) << "\n"; }
-                    add_output("modal.json");
-                    if (j.vtk && !modal.mode_shapes.empty()) {
-                        vtk_export::write_vtu((temp_dir / "mode1.vtu").string(), m, modal.mode_shapes[0]);
-                        add_output("mode1.vtu");
+                    results.set("num_modes", json::Value::number(modal.num_modes));
+                    json::Value freqs = json::Value::array();
+                    for (double f : modal.frequencies_hz) freqs.push(json::Value::number(f));
+                    results.set("frequencies_hz", std::move(freqs));
+                    if (!modal.frequencies_hz.empty()) {
+                        results.set("min_frequency_hz", json::Value::number(modal.frequencies_hz.front()));
+                        results.set("max_frequency_hz", json::Value::number(modal.frequencies_hz.back()));
+                    } else {
+                        results.set("min_frequency_hz", json::Value::number(0.0));
+                        results.set("max_frequency_hz", json::Value::number(0.0));
+                    }
+
+                    bundle = verify::verify_modal(j, m, modal.frequencies_hz, modal.mode_shapes,
+                                                  j.modal_modes, modal.max_eigen_residual,
+                                                  modal.eigen_residual_available, tr);
+                    bundle.maturity = maturity;
+                    if (maturity == "experimental") {
+                        bundle.caveats.push_back({"experimental_capability",
+                            "analysis '" + j.analysis + "' is experimental and requires explicit opt-in",
+                            "Treat results as provisional; full V&V coverage is pending"});
+                    }
+                    bundle.finalize();
+                    bundle_ready = true;
+                    fields_hash = fields_hash_modal(modal);
+
+                    if (bundle.verdict != "failed") {
+                        postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
+                        add_output("mesh.json");
+                        json::Value mj = json::Value::object();
+                        mj.set("frequencies_hz", results.at("frequencies_hz"));
+                        mj.set("num_modes", json::Value::number(modal.num_modes));
+                        { std::ofstream mf(temp_dir / "modal.json"); mf << mj.dump(true) << "\n"; }
+                        add_output("modal.json");
+                        if (j.vtk && !modal.mode_shapes.empty()) {
+                            vtk_export::write_vtu((temp_dir / "mode1.vtu").string(), m, modal.mode_shapes[0]);
+                            add_output("mode1.vtu");
+                        }
+                        absorb_plots(plots::generate_modal(temp_dir.string(), j.name, j, m,
+                                                           modal.frequencies_hz, modal.mode_shapes));
                     }
                 } else if (j.analysis == "thermal") {
                     if (m.effective_dim() == 2) {
                         std::vector<double> heat_gen(static_cast<size_t>(m.num_quads()), j.heat_source);
-                        bool use_cg = (plan.solver == LinearSolverType::CG);
+                        const bool use_cg = (plan.solver == LinearSolverType::CG);
                         auto res = thermal::solve_thermal(
                             m.nodes, m.quad_elements, m.mat, m.mat.t,
                             thermal_bcs.dirichlet, thermal_bcs.neumann_2d, {},
@@ -561,40 +839,79 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
                                       "thermal solve failed: " + res.error_message,
                                       "check temperature constraints and material k");
                         }
-                        solver_used = use_cg ? "cg" : "cholesky";
-                        iterations = res.cg_iterations;
-                        converged = res.cg_converged;
-                        double tmin = res.temperature.empty() ? 0.0 : res.temperature[0];
-                        double tmax = tmin;
-                        for (double T : res.temperature) {
-                            tmin = std::min(tmin, T);
-                            tmax = std::max(tmax, T);
+                        const bool cg_ok = use_cg ? res.cg_converged : true;
+                        if (use_cg && !res.cg_converged) {
+                            job::fail(6, "solver_error", "solver",
+                                      "thermal CG did not converge within " + std::to_string(j.cg_max_iter) + " iterations",
+                                      "use the eigen solver, raise cg_max_iter or refine the mesh");
+                        }
+                        double tmin = 0, tmax = 0;
+                        int imin = -1, imax = -1;
+                        for (size_t i = 0; i < res.temperature.size(); ++i) {
+                            double T = res.temperature[i];
+                            if (imin < 0 || T < tmin) { tmin = T; imin = static_cast<int>(i); }
+                            if (imax < 0 || T > tmax) { tmax = T; imax = static_cast<int>(i); }
                         }
                         results.set("min_temperature_k", json::Value::number(tmin));
                         results.set("max_temperature_k", json::Value::number(tmax));
+                        json::Value ext = json::Value::object();
+                        auto add_temp_ext = [&](const char* key, int node, double val) {
+                            if (node < 0) return;
+                            json::Value e = json::Value::object();
+                            e.set("value", json::Value::number(val));
+                            e.set("node", json::Value::number(node));
+                            const auto& p = m.nodes[static_cast<size_t>(node)];
+                            char loc[160];
+                            std::snprintf(loc, sizeof(loc), "node %d at (%.6g, %.6g, %.6g) m", node, p.x, p.y, p.z);
+                            e.set("location", json::Value::string(loc));
+                            ext.set(key, std::move(e));
+                        };
+                        add_temp_ext("min_temperature", imin, tmin);
+                        add_temp_ext("max_temperature", imax, tmax);
+                        results.set("extremes", std::move(ext));
                         solver_obj.set("requested", json::Value::string(resources::solver_name(j.solver)));
-                        solver_obj.set("used", json::Value::string(solver_used));
+                        solver_obj.set("used", json::Value::string(use_cg ? "cg" : "cholesky"));
                         solver_obj.set("preconditioner", json::Value::string("jacobi"));
-                        solver_obj.set("iterations", json::Value::number(iterations));
-                        solver_obj.set("converged", json::Value::boolean(converged));
+                        solver_obj.set("iterations", json::Value::number(res.cg_iterations));
+                        solver_obj.set("converged", json::Value::boolean(cg_ok));
                         solver_obj.set("solve_time_ms", json::Value::number(res.solve_time_ms));
 
-                        postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
-                        add_output("mesh.json");
-                        postprocess::write_temperature_json((temp_dir / "temperature.json").string(),
-                                                            m.nodes, res.temperature);
-                        add_output("temperature.json");
-                        postprocess::write_heat_flux_json((temp_dir / "heat_flux.json").string(),
-                                                          res.heat_flux_x, res.heat_flux_y);
-                        add_output("heat_flux.json");
-                        postprocess::write_thermal_meta_json(
-                            (temp_dir / "meta.json").string(), m.num_nodes(), m.num_quads(),
-                            m.mat.k, tmin, tmax, res.solve_time_ms, res.cg_iterations);
-                        add_output("meta.json");
-                        if (j.vtk) {
-                            vtk_export::write_vtu((temp_dir / "result.vtu").string(), m, {}, {},
-                                                  res.temperature);
-                            add_output("result.vtu");
+                        std::vector<bool> constrained(static_cast<size_t>(m.num_nodes()), false);
+                        for (const auto& d : thermal_bcs.dirichlet)
+                            if (d.node >= 0 && d.node < m.num_nodes()) constrained[static_cast<size_t>(d.node)] = true;
+                        auto lm = verify::linear_metrics(res.K_thermal, res.f_thermal, res.temperature, constrained);
+                        bundle = verify::verify_thermal(j, m, res.temperature, lm.residual_relative, lm.finite,
+                                                        lm.equilibrium_relative, lm.energy_relative,
+                                                        use_cg, cg_ok, res.cg_iterations, j.cg_max_iter, tr);
+                        bundle.maturity = maturity;
+                        bundle.finalize();
+                        bundle_ready = true;
+                        fields_hash = fields_hash_thermal(res.temperature);
+
+                        if (bundle.verdict != "failed") {
+                            postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
+                            add_output("mesh.json");
+                            postprocess::write_temperature_json((temp_dir / "temperature.json").string(),
+                                                                m.nodes, res.temperature);
+                            add_output("temperature.json");
+                            postprocess::write_heat_flux_json((temp_dir / "heat_flux.json").string(),
+                                                              res.heat_flux_x, res.heat_flux_y);
+                            add_output("heat_flux.json");
+                            postprocess::write_thermal_meta_json(
+                                (temp_dir / "meta.json").string(), m.num_nodes(), m.num_quads(),
+                                m.mat.k, tmin, tmax, res.solve_time_ms, res.cg_iterations);
+                            add_output("meta.json");
+                            if (j.vtk) {
+                                vtk_export::write_vtu((temp_dir / "result.vtu").string(), m, {}, {},
+                                                      res.temperature);
+                                add_output("result.vtu");
+                            }
+                            std::vector<double> fmag;
+                            for (size_t i = 0; i < res.heat_flux_x.size(); ++i)
+                                fmag.push_back(std::hypot(res.heat_flux_x[i], res.heat_flux_y[i]));
+                            absorb_plots(plots::generate_thermal(temp_dir.string(), j.name, j, m,
+                                                                 res.temperature, res.heat_flux_x,
+                                                                 res.heat_flux_y, fmag));
                         }
                     } else {
                         thermal_3d::Thermal3DConfig tcfg;
@@ -606,41 +923,71 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
                             m, thermal_bcs.dirichlet, thermal_bcs.flux_3d,
                             thermal_bcs.convection_3d, j.heat_source, tcfg);
                         if (!res.success) {
-                            job::fail(6, "solver_error", "solver",
-                                      "thermal 3D solve failed",
+                            job::fail(6, "solver_error", "solver", "thermal 3D solve failed",
                                       "check temperature constraints and material k");
                         }
-                        solver_used = resources::solver_name(plan.solver);
-                        iterations = res.cg_iterations;
-                        converged = true;
-                        double tmin = res.temperature.empty() ? 0.0 : res.temperature[0];
-                        double tmax = tmin;
-                        for (double T : res.temperature) {
-                            tmin = std::min(tmin, T);
-                            tmax = std::max(tmax, T);
+                        const bool use_cg = (plan.solver == LinearSolverType::CG);
+                        const bool cg_ok = use_cg ? res.success : true;
+                        double tmin = 0, tmax = 0;
+                        int imin = -1, imax = -1;
+                        for (size_t i = 0; i < res.temperature.size(); ++i) {
+                            double T = res.temperature[i];
+                            if (imin < 0 || T < tmin) { tmin = T; imin = static_cast<int>(i); }
+                            if (imax < 0 || T > tmax) { tmax = T; imax = static_cast<int>(i); }
                         }
                         results.set("min_temperature_k", json::Value::number(tmin));
                         results.set("max_temperature_k", json::Value::number(tmax));
+                        json::Value ext = json::Value::object();
+                        auto add_temp_ext = [&](const char* key, int node, double val) {
+                            if (node < 0) return;
+                            json::Value e = json::Value::object();
+                            e.set("value", json::Value::number(val));
+                            e.set("node", json::Value::number(node));
+                            const auto& p = m.nodes[static_cast<size_t>(node)];
+                            char loc[160];
+                            std::snprintf(loc, sizeof(loc), "node %d at (%.6g, %.6g, %.6g) m", node, p.x, p.y, p.z);
+                            e.set("location", json::Value::string(loc));
+                            ext.set(key, std::move(e));
+                        };
+                        add_temp_ext("min_temperature", imin, tmin);
+                        add_temp_ext("max_temperature", imax, tmax);
+                        results.set("extremes", std::move(ext));
                         solver_obj.set("requested", json::Value::string(resources::solver_name(j.solver)));
-                        solver_obj.set("used", json::Value::string(solver_used));
+                        solver_obj.set("used", json::Value::string(resources::solver_name(plan.solver)));
                         solver_obj.set("preconditioner", json::Value::string("ssor"));
-                        solver_obj.set("iterations", json::Value::number(iterations));
-                        solver_obj.set("converged", json::Value::boolean(converged));
+                        solver_obj.set("iterations", json::Value::number(res.cg_iterations));
+                        solver_obj.set("converged", json::Value::boolean(cg_ok));
                         solver_obj.set("solve_time_ms", json::Value::number(res.solve_time_ms));
 
-                        postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
-                        add_output("mesh.json");
-                        postprocess::write_temperature_json((temp_dir / "temperature.json").string(),
-                                                            m.nodes, res.temperature);
-                        add_output("temperature.json");
-                        postprocess::write_thermal_meta_json(
-                            (temp_dir / "meta.json").string(), m.num_nodes(), m.num_tet10s(),
-                            m.mat.k, tmin, tmax, res.solve_time_ms, res.cg_iterations);
-                        add_output("meta.json");
-                        if (j.vtk) {
-                            vtk_export::write_vtu((temp_dir / "result.vtu").string(), m, {}, {},
-                                                  res.temperature);
-                            add_output("result.vtu");
+                        std::vector<bool> constrained(static_cast<size_t>(m.num_nodes()), false);
+                        for (const auto& d : thermal_bcs.dirichlet)
+                            if (d.node >= 0 && d.node < m.num_nodes()) constrained[static_cast<size_t>(d.node)] = true;
+                        bundle = verify::verify_thermal(j, m, res.temperature,
+                                                        res.residual_relative, res.metrics_available,
+                                                        res.equilibrium_relative, res.energy_relative,
+                                                        use_cg, cg_ok, res.cg_iterations, j.cg_max_iter, tr);
+                        bundle.maturity = maturity;
+                        bundle.finalize();
+                        bundle_ready = true;
+                        fields_hash = fields_hash_thermal(res.temperature);
+
+                        if (bundle.verdict != "failed") {
+                            postprocess::write_mesh_json((temp_dir / "mesh.json").string(), m);
+                            add_output("mesh.json");
+                            postprocess::write_temperature_json((temp_dir / "temperature.json").string(),
+                                                                m.nodes, res.temperature);
+                            add_output("temperature.json");
+                            postprocess::write_thermal_meta_json(
+                                (temp_dir / "meta.json").string(), m.num_nodes(), m.num_tet10s(),
+                                m.mat.k, tmin, tmax, res.solve_time_ms, res.cg_iterations);
+                            add_output("meta.json");
+                            if (j.vtk) {
+                                vtk_export::write_vtu((temp_dir / "result.vtu").string(), m, {}, {},
+                                                      res.temperature);
+                                add_output("result.vtu");
+                            }
+                            absorb_plots(plots::generate_thermal(temp_dir.string(), j.name, j, m,
+                                                                 res.temperature, {}, {}, {}));
                         }
                     }
                 }
@@ -648,9 +995,7 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
                 failed = true;
                 failure.code = (e.reason == runtime::InterruptReason::MEMORY_BUDGET)
                                    ? "memory_budget_exceeded"
-                                   : (e.reason == runtime::InterruptReason::TIMED_OUT
-                                          ? "timeout"
-                                          : "cancelled");
+                                   : (e.reason == runtime::InterruptReason::TIMED_OUT ? "timeout" : "cancelled");
                 failure.message = e.what();
                 failure.field = "resources";
                 failure.hint = (e.reason == runtime::InterruptReason::MEMORY_BUDGET)
@@ -669,73 +1014,201 @@ inline int run_job_command(const std::string& job_path, const CliOverrides& ov, 
                 failure.exit_code = 6;
             }
 
-            for (const auto& nm : output_names) outputs.push(json::Value::string(nm));
+            if (!failed && bundle_ready && bundle.verdict == "failed") {
+                failed = true;
+                ver_failed = true;
+                std::string ids;
+                for (const auto& c : bundle.checks) {
+                    if (c.status != "pass") {
+                        if (!ids.empty()) ids += ", ";
+                        ids += c.id;
+                    }
+                }
+                failure.code = "verification_failed";
+                failure.message = "mandatory verification check(s) failed: " + ids;
+                failure.field = "verification";
+                failure.hint = "inspect result.json verification.checks and apply each remedy; "
+                               "no verified claim is permitted and exit code 8 is returned";
+                failure.exit_code = 8;
+            }
 
-            if (!failed) {
+            if (ver_failed) {
+                // Strip any partial outputs and render a failed report without plots.
+                plots_json.set("generated", json::Value::array());
+                plots_json.set("recommended", json::Value::array());
+                output_names.clear();
+            }
+
+            // Reproducibility and result construction (success or verification failure).
+            json::Value reproducibility = explain::build_reproducibility(
+                j, m, g_exe_path, cmd_line, bundle, fields_hash, plan.budget);
+            resources.set("peak_rss_mb", json::Value::number(runtime::peak_rss_mb()));
+            resources.set("wall_time_s", json::Value::number(wall_s()));
+
+            auto build_explanation_for = [&](const json::Value& res_obj) {
+                return explain::build_explanation(j, m, j.name, results, bundle, plots_json,
+                                                  reproducibility, j.output_dir.string(), solver_obj);
+            };
+
+            if (failed) {
+                if (ver_failed) {
+                    for (const auto& nm : output_names) {
+                        std::error_code ec2;
+                        fs::remove(temp_dir / nm, ec2);
+                    }
+                    remove_all_quiet(temp_dir / "plots");
+                    // Recompute results without outputs; keep failed values but clearly labelled.
+                    verify::Bundle b2 = bundle;
+                    json::Value ver = b2.to_json();
+                    // result placeholders filled below
+                    final_result = json::Value::object();
+                    final_result.set("schema_version", json::Value::number(registry::SCHEMA_VERSION));
+                    final_result.set("status", json::Value::string("error"));
+                    final_result.set("verdict", json::Value::string("failed"));
+                    final_result.set("maturity", json::Value::string(maturity));
+                    final_result.set("vv_pack", json::Value::string(bundle.vv_pack));
+                    final_result.set("name", json::Value::string(j.name));
+                    final_result.set("analysis", json::Value::string(j.analysis));
+                    json::Value jobj = json::Value::object();
+                    jobj.set("path", json::Value::string(j.path.string()));
+                    jobj.set("name", json::Value::string(j.name));
+                    final_result.set("job", std::move(jobj));
+                    final_result.set("mesh", job::mesh_info_json(m, &j));
+                    final_result.set("solver", solver_obj);
+                    final_result.set("results", results);
+                    final_result.set("resources", resources);
+                    final_result.set("warnings", json::Value::array());
+                    final_result.set("output_dir", json::Value::string(j.output_dir.string()));
+                    final_result.set("outputs", json::Value::array());
+                    final_result.set("logs", json::Value::string("logs/solver.log"));
+                    final_result.set("error", error_object(failure));
+                    final_result.set("verification", std::move(ver));
+                    final_result.set("reproducibility", reproducibility);
+                    final_result.set("plots", plots_json);
+                    final_result.set("fields_hash", json::Value::string(fields_hash));
+                    final_result.set("explanation", build_explanation_for(final_result));
+                } else {
+                    // Solver / resource failure after temp creation: minimal error manifest.
+                    final_result = json::Value::object();
+                    final_result.set("schema_version", json::Value::number(registry::SCHEMA_VERSION));
+                    final_result.set("status", json::Value::string("error"));
+                    final_result.set("verdict", json::Value::string("failed"));
+                    final_result.set("maturity", json::Value::string(maturity));
+                    final_result.set("vv_pack", json::Value::string(bundle_ready ? bundle.vv_pack : cap->vv_pack));
+                    final_result.set("name", json::Value::string(j.name));
+                    final_result.set("analysis", json::Value::string(j.analysis));
+                    json::Value jobj = json::Value::object();
+                    jobj.set("path", json::Value::string(j.path.string()));
+                    jobj.set("name", json::Value::string(j.name));
+                    final_result.set("job", std::move(jobj));
+                    final_result.set("error", error_object(failure));
+                    final_result.set("solver", solver_obj);
+                    final_result.set("results", results);
+                    final_result.set("resources", resources);
+                    final_result.set("output_dir", json::Value::string(j.output_dir.string()));
+                    final_result.set("outputs", json::Value::array());
+                    final_result.set("reproducibility", reproducibility);
+                    final_result.set("wall_time_s", json::Value::number(wall_s()));
+                    final_result.set("peak_rss_mb", json::Value::number(runtime::peak_rss_mb()));
+                }
+                if (final_result.contains("verification")) {
+                    json::Value ver_out = final_result.at("verification");
+                    std::ofstream vf(temp_dir / "verification.json");
+                    vf << ver_out.dump(true) << "\n";
+                }
+                json::Value drift0 = json::Value::object();
+                drift0.set("drift_detected", json::Value::boolean(false));
+                drift0.set("message", json::Value::string("fresh run; current job and mesh match the provenance manifest"));
+                {
+                    std::string md = explain::render_markdown(final_result, drift0, temp_dir.string());
+                    std::string html = explain::render_html(final_result, drift0, temp_dir.string());
+                    std::ofstream mf(temp_dir / "report.md");
+                    mf << md;
+                    std::ofstream hf(temp_dir / "report.html");
+                    hf << html;
+                }
+                {
+                    std::ofstream rf(temp_dir / "result.json");
+                    rf << final_result.dump(true) << "\n";
+                }
+            } else {
+                // Success path: verification passed and plots/fields are in temp.
                 json::Value out = json::Value::object();
-                out.set("schema_version", json::Value::number(job::SCHEMA_VERSION));
+                out.set("schema_version", json::Value::number(registry::SCHEMA_VERSION));
                 out.set("status", json::Value::string("ok"));
+                out.set("verdict", json::Value::string(bundle.verdict));
+                out.set("maturity", json::Value::string(maturity));
+                out.set("vv_pack", json::Value::string(bundle.vv_pack));
                 out.set("name", json::Value::string(j.name));
                 out.set("analysis", json::Value::string(j.analysis));
-                out.set("job", make_object({
-                    {"path", json::Value::string(j.path.string())},
-                    {"name", json::Value::string(j.name)}
-                }));
+                json::Value jobj = json::Value::object();
+                jobj.set("path", json::Value::string(j.path.string()));
+                jobj.set("name", json::Value::string(j.name));
+                out.set("job", std::move(jobj));
                 out.set("mesh", job::mesh_info_json(m, &j));
                 out.set("solver", solver_obj);
                 out.set("results", results);
-                resources.set("peak_rss_mb", json::Value::number(runtime::peak_rss_mb()));
-                resources.set("wall_time_s", json::Value::number(wall_s()));
                 out.set("resources", resources);
                 json::Value warnings = json::Value::array();
                 for (const auto& w : j.warnings) warnings.push(json::Value::string(w));
                 out.set("warnings", std::move(warnings));
                 out.set("output_dir", json::Value::string(j.output_dir.string()));
+                json::Value outputs = json::Value::array();
+                for (const auto& nm : output_names) outputs.push(json::Value::string(nm));
                 out.set("outputs", std::move(outputs));
                 out.set("logs", json::Value::string("logs/solver.log"));
+                std::ofstream vf(temp_dir / "verification.json");
+                json::Value ver = bundle.to_json();
+                vf << ver.dump(true) << "\n";
+                out.set("verification", std::move(ver));
+                out.set("reproducibility", reproducibility);
+                out.set("plots", plots_json);
+                out.set("fields_hash", json::Value::string(fields_hash));
+                out.set("explanation", build_explanation_for(out));
+                json::Value drift0 = json::Value::object();
+                drift0.set("drift_detected", json::Value::boolean(false));
+                drift0.set("message", json::Value::string("fresh run; current job and mesh match the provenance manifest"));
+                {
+                    std::string md = explain::render_markdown(out, drift0, temp_dir.string());
+                    std::string html = explain::render_html(out, drift0, temp_dir.string());
+                    std::ofstream mf(temp_dir / "report.md");
+                    mf << md;
+                    std::ofstream hf(temp_dir / "report.html");
+                    hf << html;
+                }
                 {
                     std::ofstream rf(temp_dir / "result.json");
                     rf << out.dump(true) << "\n";
                 }
-            } else {
-                // Write the failure manifest now; console output waits until the
-                // redirect guard restores stdout.
-                publish_failure_result(failure, solver_obj, results, resources);
-                throw job::JobException(failure);
+                final_result = out;
             }
         }
+
+        if (failed) {
+            if (temp_created) {
+                publish_dir(temp_dir, j.output_dir, j.overwrite);
+                temp_created = false;
+            }
+            return print_failure(failure);
+        }
+        publish_dir(temp_dir, j.output_dir, j.overwrite);
+        temp_created = false;
+        print_json(final_result, pretty);
+        return 0;
     } catch (const job::JobException& e) {
         if (temp_created) {
-            // Publish an error result for failures after temp creation (e.g. solver exception).
-            publish_failure_result(e.failure, json::Value::object(), json::Value::object(),
-                                   json::Value::object());
+            std::error_code ec;
+            fs::remove_all(temp_dir, ec);
+            temp_created = false;
         }
         return print_failure(e.failure);
     } catch (const std::exception& e) {
         job::JobFailure f{"internal_error", e.what(), "", "", 6};
         if (temp_created) {
-            publish_failure_result(f, json::Value::object(), json::Value::object(),
-                                   json::Value::object());
-        }
-        return print_failure(f);
-    }
-
-    // Success: publish result (temp_created still true on success path).
-    try {
-        if (temp_created) {
-            publish_dir(temp_dir, j.output_dir, j.overwrite);
+            std::error_code ec;
+            fs::remove_all(temp_dir, ec);
             temp_created = false;
         }
-        std::ifstream rf(j.output_dir / "result.json");
-        std::ostringstream ss;
-        ss << rf.rdbuf();
-        json::Value out = json::Value::parse(ss.str());
-        print_json(out, pretty);
-        return 0;
-    } catch (const job::JobException& e) {
-        return print_failure(e.failure);
-    } catch (const std::exception& e) {
-        job::JobFailure f{"io_error", e.what(), "output_dir", "", 7};
         return print_failure(f);
     }
 }
@@ -797,6 +1270,7 @@ inline std::string code_for_exit(int code) {
         case 5: return "resource_error";
         case 6: return "solver_error";
         case 7: return "io_error";
+        case 8: return "verification_failed";
         default: return "job_failed";
     }
 }

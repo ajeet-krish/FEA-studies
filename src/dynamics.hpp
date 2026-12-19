@@ -541,6 +541,8 @@ struct ModalResult {
     std::vector<double> frequencies_hz;        // f = omega / (2*pi)
     std::vector<std::vector<double>> mode_shapes;  // phi_i (displacement vectors)
     int num_modes;
+    double max_eigen_residual = 0.0;
+    bool eigen_residual_available = false;
 };
 
 namespace detail {
@@ -889,6 +891,30 @@ inline ModalResult modal_analysis(
                   << ": f=" << std::fixed << std::setprecision(2) << result.frequencies_hz[j] << " Hz"
                   << ", omega=" << std::scientific << result.natural_frequencies[j] << " rad/s"
                   << std::endl;
+    }
+
+    // Eigenproblem residual on the reduced free-DOF system:
+    // ||K phi - omega^2 M phi|| / max(||K phi||, omega^2 ||M phi||).
+    if (num_modes > 0 && nfree > 0) {
+        double max_res = 0.0;
+        for (int j = 0; j < num_modes; ++j) {
+            auto Kx = K_ff * X[j];
+            auto Mx = M_ff * X[j];
+            const double omega2 = std::max(eigenvalues[j], 0.0);
+            double rn2 = 0.0, kn2 = 0.0, mn2 = 0.0;
+            for (int i = 0; i < nfree; ++i) {
+                double ri = Kx[i] - omega2 * Mx[i];
+                rn2 += ri * ri;
+                kn2 += Kx[i] * Kx[i];
+                double wm = omega2 * Mx[i];
+                mn2 += wm * wm;
+            }
+            double denom = std::max(std::sqrt(kn2), std::sqrt(mn2));
+            double rel = (denom > 1e-300) ? (std::sqrt(rn2) / denom) : (std::sqrt(rn2) > 1e-300 ? 1.0 : 0.0);
+            max_res = std::max(max_res, rel);
+        }
+        result.max_eigen_residual = max_res;
+        result.eigen_residual_available = true;
     }
 
     return result;

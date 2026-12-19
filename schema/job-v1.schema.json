@@ -4,128 +4,425 @@
   "title": "CrucibleFEA job v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "name", "mesh", "units", "analysis", "material", "boundary_conditions"],
+  "required": [
+    "schema_version",
+    "name",
+    "mesh",
+    "units",
+    "analysis",
+    "material",
+    "boundary_conditions"
+  ],
   "properties": {
-    "schema_version": { "const": 1 },
+    "schema_version": {
+      "const": 1
+    },
     "name": {
       "type": "string",
       "minLength": 1,
       "description": "File-name-safe job name; used for the default output directory runs/<name> relative to the job file."
     },
-    "description": { "type": "string" },
+    "description": {
+      "type": "string"
+    },
     "mesh": {
       "type": "string",
       "minLength": 1,
       "description": "Path relative to the job file directory, or absolute. .msh is Gmsh ASCII v4.x; .json is a 2D quad mesh."
     },
-    "units": { "const": "SI", "description": "All inputs must be SI: m, kg, s, N, Pa, K, W/m2K." },
-    "analysis": { "enum": ["static", "modal", "thermal"] },
-    "material": { "$ref": "#/$defs/material" },
+    "units": {
+      "const": "SI",
+      "description": "All inputs must be SI: m, kg, s, N, Pa, K, W/m2K."
+    },
+    "analysis": {
+      "enum": [
+        "static",
+        "modal",
+        "thermal"
+      ]
+    },
+    "material": {
+      "$ref": "#/$defs/material"
+    },
     "volume_materials": {
       "type": "object",
       "description": "Map of Gmsh volume physical group name to material override. T10 meshes only in v1.",
-      "additionalProperties": { "$ref": "#/$defs/material" }
+      "additionalProperties": {
+        "$ref": "#/$defs/material"
+      }
     },
-    "plane": { "enum": ["stress", "strain"], "default": "stress" },
-    "integration": { "enum": ["full", "sri", "bbar"], "default": "full" },
-    "bc": { "enum": ["elim", "penalty"], "default": "elim" },
-    "solver": { "enum": ["auto", "cholesky", "eigen", "cg"], "default": "auto" },
-    "preconditioner": { "enum": ["jacobi", "ssor", "ic0", "block"], "default": "jacobi" },
-    "cg_max_iter": { "type": "integer", "minimum": 1, "default": 10000 },
-    "cg_tol": { "type": "number", "exclusiveMinimum": 0, "default": 1e-10 },
-    "modal_modes": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 10 },
-    "heat_source": { "type": "number", "default": 0.0, "description": "Volumetric heat generation W/m3." },
+    "plane": {
+      "enum": [
+        "stress",
+        "strain"
+      ],
+      "default": "stress"
+    },
+    "integration": {
+      "enum": [
+        "full",
+        "sri",
+        "bbar"
+      ],
+      "default": "full"
+    },
+    "bc": {
+      "enum": [
+        "elim",
+        "penalty"
+      ],
+      "default": "elim"
+    },
+    "solver": {
+      "enum": [
+        "auto",
+        "cholesky",
+        "eigen",
+        "cg"
+      ],
+      "default": "auto"
+    },
+    "preconditioner": {
+      "enum": [
+        "jacobi",
+        "ssor",
+        "ic0",
+        "block"
+      ],
+      "default": "jacobi"
+    },
+    "cg_max_iter": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 10000
+    },
+    "cg_tol": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 1e-10
+    },
+    "modal_modes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 10
+    },
+    "heat_source": {
+      "type": "number",
+      "default": 0.0,
+      "description": "Volumetric heat generation W/m3."
+    },
     "boundary_conditions": {
       "type": "array",
-      "items": { "$ref": "#/$defs/bc" }
+      "items": {
+        "$ref": "#/$defs/bc"
+      }
     },
     "resources": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "profile": { "enum": ["eco", "balanced", "max"], "default": "balanced" },
-        "threads": { "type": "integer", "minimum": 0, "maximum": 1024, "description": "0 or omitted uses the profile default." },
-        "memory_mb": { "type": "integer", "minimum": 0, "description": "0 or omitted uses the profile default; otherwise at least 64." },
-        "timeout_s": { "type": "number", "exclusiveMinimum": 0, "description": "Wall-time deadline in seconds." },
-        "force": { "type": "boolean", "default": false, "description": "Allow an intentional over-budget run." }
+        "profile": {
+          "enum": [
+            "eco",
+            "balanced",
+            "max"
+          ],
+          "default": "balanced"
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024,
+          "description": "0 or omitted uses the profile default."
+        },
+        "memory_mb": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 or omitted uses the profile default; otherwise at least 64."
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Wall-time deadline in seconds."
+        },
+        "force": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow an intentional over-budget run."
+        }
       }
     },
     "output_dir": {
       "type": "string",
       "description": "Relative to the job file directory, or absolute. Defaults to runs/<name>. Existing directories are never overwritten unless overwrite is true."
     },
-    "overwrite": { "type": "boolean", "default": false },
-    "vtk": { "type": "boolean", "default": true }
+    "overwrite": {
+      "type": "boolean",
+      "default": false
+    },
+    "vtk": {
+      "type": "boolean",
+      "default": true
+    },
+    "experimental": {
+      "type": "boolean",
+      "default": false,
+      "description": "Explicit opt-in required by experimental analysis families. Stable analyses ignore it."
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional threshold tightening. Solver-owned thresholds cannot be loosened.",
+      "properties": {
+        "residual_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "May only be tightened (<= solver default for the chosen analysis/solver)."
+        },
+        "equilibrium_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Static/thermal only; may only be tightened."
+        },
+        "energy_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Static/thermal only; may only be tightened."
+        }
+      }
+    }
   },
   "$defs": {
     "material": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "E": { "type": "number", "exclusiveMinimum": 0, "description": "Young's modulus, Pa. Required for static and modal." },
-        "nu": { "type": "number", "exclusiveMinimum": -1, "exclusiveMaximum": 0.5, "description": "Poisson's ratio. Required for static and modal." },
-        "rho": { "type": "number", "exclusiveMinimum": 0, "description": "Density, kg/m3." },
-        "thickness": { "type": "number", "exclusiveMinimum": 0, "description": "Thickness in m for 2D and required placeholder for thermal." },
-        "alpha": { "type": "number", "minimum": 0, "description": "Thermal expansion coefficient, 1/K." },
-        "k": { "type": "number", "exclusiveMinimum": 0, "description": "Thermal conductivity, W/mK. Required for thermal." },
-        "cp": { "type": "number", "minimum": 0, "description": "Specific heat, J/kgK." }
+        "E": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Young's modulus, Pa. Required for static and modal."
+        },
+        "nu": {
+          "type": "number",
+          "exclusiveMinimum": -1,
+          "exclusiveMaximum": 0.5,
+          "description": "Poisson's ratio. Required for static and modal."
+        },
+        "rho": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Density, kg/m3."
+        },
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Thickness in m for 2D and required placeholder for thermal."
+        },
+        "alpha": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Thermal expansion coefficient, 1/K."
+        },
+        "k": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Thermal conductivity, W/mK. Required for thermal."
+        },
+        "cp": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Specific heat, J/kgK."
+        }
       }
     },
     "selector": {
       "oneOf": [
-        { "required": ["set"] },
-        { "required": ["nodes"] },
-        { "required": ["all"] }
+        {
+          "required": [
+            "set"
+          ]
+        },
+        {
+          "required": [
+            "nodes"
+          ]
+        },
+        {
+          "required": [
+            "all"
+          ]
+        }
       ],
       "properties": {
-        "set": { "type": "string", "description": "Physical group name from the mesh." },
-        "nodes": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 1, "description": "Explicit 0-based node indices." },
-        "all": { "const": true }
+        "set": {
+          "type": "string",
+          "description": "Physical group name from the mesh."
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1,
+          "description": "Explicit 0-based node indices."
+        },
+        "all": {
+          "const": true
+        }
       }
     },
     "bc": {
       "type": "object",
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "additionalProperties": false,
       "properties": {
         "type": {
-          "enum": ["constraint", "force", "pressure", "traction", "temperature", "heat_flux", "surface_flux", "convection"]
+          "enum": [
+            "constraint",
+            "force",
+            "pressure",
+            "traction",
+            "temperature",
+            "heat_flux",
+            "surface_flux",
+            "convection"
+          ]
         },
-        "set": { "type": "string" },
-        "nodes": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 1 },
-        "all": { "const": true },
-        "dofs": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "constraint only; defaults to all components." },
+        "set": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "all": {
+          "const": true
+        },
+        "dofs": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "constraint only; defaults to all components."
+        },
         "value": {
           "oneOf": [
-            { "type": "number" },
-            { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3 }
+            {
+              "type": "number"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 3
+            }
           ],
           "description": "Scalar for constraint/temperature/heat_flux/surface_flux/pressure, or vector for traction."
         },
-        "components": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "description": "Per-node force in N or surface traction vector in Pa." },
-        "h": { "type": "number", "exclusiveMinimum": 0, "description": "Convection coefficient W/m2K." },
-        "T_inf": { "type": "number", "description": "Ambient temperature K." }
+        "components": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 3,
+          "description": "Per-node force in N or surface traction vector in Pa."
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Convection coefficient W/m2K."
+        },
+        "T_inf": {
+          "type": "number",
+          "description": "Ambient temperature K."
+        }
       },
       "allOf": [
         {
-          "if": { "properties": { "type": { "const": "pressure" } } },
-          "then": { "required": ["set", "value"] }
+          "if": {
+            "properties": {
+              "type": {
+                "const": "pressure"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "set",
+              "value"
+            ]
+          }
         },
         {
-          "if": { "properties": { "type": { "const": "traction" } } },
-          "then": { "required": ["set", "value"] }
+          "if": {
+            "properties": {
+              "type": {
+                "const": "traction"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "set",
+              "value"
+            ]
+          }
         },
         {
-          "if": { "properties": { "type": { "const": "surface_flux" } } },
-          "then": { "required": ["set", "value"] }
+          "if": {
+            "properties": {
+              "type": {
+                "const": "surface_flux"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "set",
+              "value"
+            ]
+          }
         },
         {
-          "if": { "properties": { "type": { "const": "convection" } } },
-          "then": { "required": ["set", "h"] }
+          "if": {
+            "properties": {
+              "type": {
+                "const": "convection"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "set",
+              "h"
+            ]
+          }
         },
         {
-          "if": { "properties": { "type": { "const": "force" } } },
-          "then": { "required": ["components"] }
+          "if": {
+            "properties": {
+              "type": {
+                "const": "force"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "components"
+            ]
+          }
         }
       ]
     }
