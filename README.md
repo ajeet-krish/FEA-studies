@@ -220,11 +220,10 @@ command, resource profiles, verification verdicts, reports and MCP tools.
 ### Build against the pinned solver release
 
 The study drivers consume `crucible-fea` v1.0.0 through CMake FetchContent.
-Until the public product remote is available, or for local solver development,
-point CMake at a local product checkout:
+For local solver development or offline builds, point CMake at a local product checkout:
 
 ```bash
-cmake -B build -DCRUCIBLE_FEA_SOURCE_DIR=../crucible-fea-product
+cmake -B build -DCRUCIBLE_FEA_SOURCE_DIR=../crucible-fea
 cmake --build build --parallel
 ```
 

@@ -36,8 +36,8 @@ repository: https://github.com/ajeet-krish/crucible-fea
 ## Build
 - Fetch the pinned product release:
   `cmake -B build && cmake --build build --parallel`
-- Or use a local product checkout before the public remote is available:
-  `cmake -B build -DCRUCIBLE_FEA_SOURCE_DIR=../crucible-fea-product && cmake --build build --parallel`
+- Or use a local product checkout for local solver development:
+  `cmake -B build -DCRUCIBLE_FEA_SOURCE_DIR=../crucible-fea && cmake --build build --parallel`
 - The solver tag defaults to `v1.0.0`; override with `-DCRUCIBLE_FEA_TAG=...`.
 - Build all 40 study targets, then run representative case studies such as
   `./build/FEA_LugBracket`, `./build/FEA_NozzleThermoelastic`,
