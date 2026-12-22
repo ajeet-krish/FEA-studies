@@ -109,7 +109,7 @@ export const GtWingFsiPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 12 | Coupled Multiphysics (One-Way FSI)"
+      chapterLabel="Chapter 12 · Coupled Multiphysics (One-Way FSI)"
       title="GT Swan-Neck Rear Wing: Coupled Structural Response"
       lead="How does an aerodynamic downforce load of 340 N at 200 km/h travel from a carbon-fiber wing element, through an eccentric curved aluminum swan-neck arch, down to four M8 trunk bolts? This chapter maps AK-Vortex 3D CFD surface pressures directly onto 2-material quadratic Tet10 meshes in CrucibleFEA."
     >
@@ -346,14 +346,14 @@ export const GtWingFsiPage: React.FC = () => {
             flutter without adding structural mass.
           </li>
           <li>
-            <strong>Filleting re-entrant junctions:</strong> While nominal swan-neck arch stress stays low (4.88--6.91
-            MPa), local corner stress at the unfilleted foot/clevis interface reaches 16.4--21.7 MPa. Production CNC
-            machining should include 3--4 mm blend radii at every pylon-to-foot and clevis transition.
+            <strong>Filleting re-entrant junctions:</strong> While nominal swan-neck arch stress stays low (4.88 to 6.91
+            MPa), local corner stress at the unfilleted foot/clevis interface reaches 16.4 to 21.7 MPa. Production CNC
+            machining should include 3 to 4 mm blend radii at every pylon-to-foot and clevis transition.
           </li>
           <li>
             <strong>Solid CFRP baseline vs. hollow prepreg layup:</strong> Modeling the mainplane as solid isotropic
             CFRP (14.6 kg total assembly) yields a stiff upper-bound baseline (SF &gt;= 40). Transitioning to a hollow
-            2 mm carbon skin over a Rohacell foam core would cut wing mass by roughly 60--70% while keeping tip
+            2 mm carbon skin over a Rohacell foam core would cut wing mass by roughly 60 to 70% while keeping tip
             deflections well inside the linear regime.
           </li>
         </ul>

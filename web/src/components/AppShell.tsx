@@ -2,15 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, BookOpen, Github, Moon, Search, Sun, X } from 'lucide-react';
-import { NAV_ITEMS, NavEntry } from '../lib/navItems';
+import { NAV_GROUPS, NAV_ITEMS, navReference } from '../lib/navItems';
+import { SITE_LINKS } from '../lib/siteLinks';
 import { CommandPalette } from './CommandPalette';
-
-const GROUPS: NavEntry['group'][] = [
-  'Introduction',
-  'Case Studies',
-  'Nonlinear & Modal Mechanics',
-  'Benchmarks & Verification',
-];
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
@@ -86,7 +80,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           {/* Center running chapter header (printed monograph style) */}
           <div className="hidden md:flex items-center gap-2 truncate px-4">
             <span className="font-mono text-[11px] text-[var(--ink-muted)]">
-              CH. {currentNav.chapter}
+              {currentNav.kind === 'section' ? currentNav.chapter : `CH. ${currentNav.chapter}`}
             </span>
             <span className="font-serif-body italic text-xs text-[var(--ink-secondary)] truncate">
               {currentNav.label}
@@ -105,13 +99,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </button>
 
             <a
-              href="https://github.com/ajeet-krish/FEA-studies"
+              href={SITE_LINKS.productRepo}
               target="_blank"
               rel="noreferrer"
+              aria-label="Open the CrucibleFEA solver repository"
               className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--rule-hairline)] bg-[var(--bg-plate)] px-2.5 py-1 font-sans-ui text-xs font-medium text-[var(--ink-primary)] transition hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)] active:translate-y-px"
             >
               <Github className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">GitHub</span>
+              <span className="hidden sm:inline">Solver Repo</span>
             </a>
 
             <button
@@ -165,7 +160,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </div>
 
               <nav className="mt-5 space-y-6">
-                {GROUPS.map((group) => {
+                {NAV_GROUPS.map((group) => {
                   const items = NAV_ITEMS.filter((i) => i.group === group);
                   return (
                     <div key={group} className="space-y-1.5">
@@ -217,10 +212,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)] group-hover:text-[var(--accent-blueprint)]">
                   <ArrowLeft className="h-3 w-3" />
-                  <span>Previous Chapter</span>
+                  <span>Previous</span>
                 </span>
                 <span className="font-serif-body text-sm font-medium text-[var(--ink-primary)] group-hover:underline">
-                  {prevNav.chapter}. {prevNav.label}
+                  {navReference(prevNav)}
                 </span>
               </Link>
             )}
@@ -232,14 +227,40 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 className="group inline-flex flex-col gap-0.5 sm:items-end"
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)] group-hover:text-[var(--accent-blueprint)]">
-                  <span>Next Chapter</span>
+                  <span>Next</span>
                   <ArrowRight className="h-3 w-3" />
                 </span>
                 <span className="font-serif-body text-sm font-medium text-[var(--ink-primary)] group-hover:underline">
-                  {nextNav.chapter}. {nextNav.label}
+                  {navReference(nextNav)}
                 </span>
               </Link>
             )}
+          </div>
+        </div>
+
+        <div className="mt-8 flex flex-col gap-2 border-t border-[var(--rule-hairline)] pt-4 font-mono text-[11px] text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a
+              href={SITE_LINKS.productRepo}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--accent-blueprint)] hover:underline"
+            >
+              CrucibleFEA solver repository
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href={SITE_LINKS.studiesRepo}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--accent-blueprint)] hover:underline"
+            >
+              FEA-studies source repository
+            </a>
+          </div>
+          <div>
+            Study solver pin: {SITE_LINKS.solverTagPinned} · Product reference:{' '}
+            {SITE_LINKS.productReferenceLabel}
           </div>
         </div>
       </footer>

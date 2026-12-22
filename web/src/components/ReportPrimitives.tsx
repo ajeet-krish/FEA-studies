@@ -93,11 +93,12 @@ export const MarginNote: React.FC<{
 );
 
 export const ReportSection: React.FC<{
+  id?: string;
   number: string;
   title: string;
   children: React.ReactNode;
-}> = ({ number, title, children }) => (
-  <section className="mx-auto max-w-[74ch] space-y-4 pt-2">
+}> = ({ id, number, title, children }) => (
+  <section id={id} className="mx-auto max-w-[74ch] space-y-4 scroll-mt-20 pt-2">
     <h2 className="border-b border-[var(--rule-hairline)] pb-1.5 font-serif-body text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
       <span className="mr-2 font-mono text-base text-[var(--accent-blueprint)]">{number}</span>
       {title}

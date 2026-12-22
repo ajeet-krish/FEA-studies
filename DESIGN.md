@@ -1,7 +1,9 @@
 # CrucibleFEA Design System (`DESIGN.md`)
 
-**Brand**: `CrucibleFEA: C++ 2D/3D Structural, Thermal, & Modal Finite Element Solver`
-**Repository**: `https://github.com/ajeet-krish/FEA-studies`
+**Brand**: `CrucibleFEA: Agent-First C++20 Finite Element Solver` (current product main; study pages are pinned to `crucible-fea` v1.0.0)
+**Primary Website**: `https://ajeet-krish.github.io/FEA-studies/`
+**Product Repository**: `https://github.com/ajeet-krish/crucible-fea`
+**Studies Repository**: `https://github.com/ajeet-krish/FEA-studies`
 **Aesthetic Direction**: Technical Paper & Margin Instrument (Archival engineering monograph inspired by LaTeX/ASME publications, Tufte, and Distill.pub, with zero SaaS stat boxes or badge pills).
 
 ## 1. Color System (Archival Paper & Blueprint Ink)
@@ -44,9 +46,11 @@ Rainbow / `jet` colormaps are strictly excluded.
 - **Mathematical Formulations**: `KaTeX` (unboxed, directly on paper).
 
 ## 3. Layout & Navigation Architecture
-- **Quiet Monograph Top Bar (`48px`)**: `Index` button (slide-over Chapter Index drawer), `CrucibleFEA` wordmark, centered italic running chapter header, `Search (Cmd+K)`, `GitHub`, Light/Dark toggle.
+- **Quiet Monograph Top Bar (`48px`)**: `Contents` button (slide-over table of contents drawer), `CrucibleFEA` wordmark, centered italic running chapter or section header, `Search (Cmd+K)`, `Solver Repo` primary button to the product repository, Light/Dark toggle.
+- **Three Sections**: `Solver` (chapter 00 product guide home), `Case Studies` (section landing plus chapters 01 to 12), and `Validation` (section landing plus chapters 13 to 18). Landing entries are unnumbered; deep pages keep global chapter numbers.
+- **Product Guide Layout**: The solver home may use a masthead CTA row, in-page section jump navigation, capability and verification booktabs tables, and hand-authored CSS or SVG pipeline schematics, all within the palette, typography, and exclusions below.
 - **Technical Paper Flow**: Centered single-column prose (`max-w-[74ch]`) with wide breakout bands (`max-w-5xl`) for Drafting-Frame 3D/2D viewports and paired static Matplotlib + interactive Recharts figures.
-- **Book-Style Pagination**: `Previous Chapter` and `Next Chapter` links at the bottom of every chapter.
+- **Book-Style Pagination**: `Previous` and `Next` links at the bottom of every page, followed by a quiet repository provenance footer naming the solver repo, studies repo, study solver pin, and product reference.
 
 ## 4. Drafting-Frame CAD Instrument
 - Sharp `1px` border (`rounded-none`), `8px` L-shaped coordinate crosshair tick marks in all 4 corners, zero heavy SaaS header bar.

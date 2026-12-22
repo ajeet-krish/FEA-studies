@@ -59,11 +59,11 @@ export const VerificationScalingPage: React.FC = () => {
 
   return (
     <MonographChapter
-      chapterLabel="Chapter 12 · Complete Report Card"
+      chapterLabel="Chapter 18 · Complete Report Card"
       title="20-Test Report Card, Solver Speed & Core Math"
       lead="All 20 accuracy benchmarks in one place, a speed comparison between our direct and multi-core solvers on large 3D models, and the core equations behind CrucibleFEA."
     >
-      <ReportSection number="12.1" title="How Fast Does the Solver Scale?">
+      <ReportSection number="18.1" title="How Fast Does the Solver Scale?">
         <p>
           As 3D models grow from hundreds to tens of thousands of unknowns, a direct equation solver slows down
           rapidly because of memory fill-in. On 3D brick meshes up to 12,177 unknowns, CrucibleFEA's multi-core
@@ -77,13 +77,13 @@ export const VerificationScalingPage: React.FC = () => {
           <StaticFigure
             src="./assets/images/pub/scaling_loglog_speedup.png"
             alt="Log-log solver complexity scaling and OpenMP PCG speedup"
-            figureNumber="Figure 12.1a"
+            figureNumber="Figure 18.1a"
             caption="Solve time vs. model size and speedup of the multi-core iterative solver over the direct solver."
           />
           <StaticFigure
             src="./assets/images/pub/vv_master_scorecard.png"
             alt="CrucibleFEA master verification accuracy scorecard"
-            figureNumber="Figure 12.1b"
+            figureNumber="Figure 18.1b"
             caption="Accuracy report card across textbook, conservation, and vibration tests (all well under the 5% engineering target)."
           />
         </div>
@@ -92,7 +92,7 @@ export const VerificationScalingPage: React.FC = () => {
       {scalingCases.length > 0 && (
         <BooktabsTable
           wide
-          tableNumber="Table 12.1"
+          tableNumber="Table 18.1"
           caption="Measured 3D solver speed: direct matrix solver vs. multi-core iterative solver."
           columns={[
             { key: 'mesh', header: 'Mesh Grid', mono: true },
@@ -111,17 +111,17 @@ export const VerificationScalingPage: React.FC = () => {
         />
       )}
 
-      <ReportSection number="12.2" title="Complete 20-Benchmark Scorecard">
+      <ReportSection number="18.2" title="Complete 20-Benchmark Scorecard">
         <p>
-          Table 12.2 lists all 20 verification benchmarks across 2D, 3D, heat, vibration, large bending, and contact
-          physics, backed by 77 automated Google Tests. Click Inspect on any row to open that model in the live 3D
-          viewer.
+          Table 18.2 lists all 20 verification benchmarks across 2D, 3D, heat, vibration, large bending, and contact
+          physics. These study benchmarks were generated with the pinned v1.0.0 solver; current product verification
+          counts live in the Validation landing. Click Inspect on any row to open that model in the live 3D viewer.
         </p>
       </ReportSection>
 
       <BooktabsTable
         wide
-        tableNumber="Table 12.2"
+        tableNumber="Table 18.2"
         caption="Complete accuracy scorecard across all 20 CrucibleFEA benchmarks."
         columns={[
           { key: 'name', header: 'Test Case' },
@@ -148,7 +148,7 @@ export const VerificationScalingPage: React.FC = () => {
         }))}
       />
 
-      <ReportSection number="12.3" title="Core Equations Behind the Solver">
+      <ReportSection number="18.3" title="Core Equations Behind the Solver">
         <p>
           For readers who want to see the underlying math, every virtual block's stiffness is integrated numerically
           before solving the global force-balance system and computing Von Mises stress (the combined stress used to
@@ -156,12 +156,12 @@ export const VerificationScalingPage: React.FC = () => {
         </p>
         <MathBlock
           tex={String.raw`\mathbf{K}^e = \int_{\Omega_e} \mathbf{B}^T \mathbf{D}\,\mathbf{B}\,d\Omega \approx \sum_{q=1}^{n_q} w_q\,\mathbf{B}(\boldsymbol{\xi}_q)^T \mathbf{D}\,\mathbf{B}(\boldsymbol{\xi}_q)\,|\det \mathbf{J}(\boldsymbol{\xi}_q)|`}
-          eqNumber="12.1"
+          eqNumber="18.1"
           caption="Block stiffness integration across 2D and 3D building blocks."
         />
         <MathBlock
           tex={String.raw`\mathbf{K}_{ff}\,\mathbf{u}_f = \mathbf{f}_f - \mathbf{K}_{fc}\,\bar{\mathbf{u}}_c, \qquad \sigma_{\text{vM}} = \sqrt{\frac{1}{2}\left[(\sigma_1-\sigma_2)^2 + (\sigma_2-\sigma_3)^2 + (\sigma_3-\sigma_1)^2\right]}`}
-          eqNumber="12.2"
+          eqNumber="18.2"
           caption="Solving for unknown displacements and combining 3D stresses into a single Von Mises yield check."
         />
       </ReportSection>

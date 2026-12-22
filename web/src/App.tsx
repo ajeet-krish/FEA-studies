@@ -3,6 +3,12 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const CaseStudiesPage = lazy(() =>
+  import('./pages/CaseStudiesPage').then((m) => ({ default: m.CaseStudiesPage }))
+);
+const ValidationPage = lazy(() =>
+  import('./pages/ValidationPage').then((m) => ({ default: m.ValidationPage }))
+);
 const LugBracketPage = lazy(() => import('./pages/LugBracketPage').then((m) => ({ default: m.LugBracketPage })));
 const NozzleThermoelasticPage = lazy(() =>
   import('./pages/NozzleThermoelasticPage').then((m) => ({ default: m.NozzleThermoelasticPage }))
@@ -63,6 +69,8 @@ export const App: React.FC = () => {
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/case-studies" element={<CaseStudiesPage />} />
+            <Route path="/validation" element={<ValidationPage />} />
             <Route path="/lug-bracket" element={<LugBracketPage />} />
             <Route path="/nozzle-thermoelastic" element={<NozzleThermoelasticPage />} />
             <Route path="/regen-chamber" element={<RegenChamberPage />} />

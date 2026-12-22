@@ -12,11 +12,11 @@ import {
 export const ContactPage: React.FC = () => {
   return (
     <MonographChapter
-      chapterLabel="Chapter 09 · Touching Surfaces"
+      chapterLabel="Chapter 15 · Touching Surfaces"
       title="Contact Mechanics (Stopping Parts Passing Through Each Other)"
       lead="When two real parts press together, they push back instead of passing through each other like ghosts. This test simulates a curved aluminum block squishing onto a rigid flat floor."
     >
-      <ReportSection number="9.1" title="The Non-Penetration Rule">
+      <ReportSection number="15.1" title="The Non-Penetration Rule">
         <p>
           In standard simulations, surfaces only feel forces you explicitly type in. If you push a curved block down onto
           a floor without contact detection, the virtual block will pass straight through the floor. Contact mechanics
@@ -25,7 +25,7 @@ export const ContactPage: React.FC = () => {
         </p>
         <MathBlock
           tex={String.raw`g_n(\mathbf{u}) = y_{\text{node}} + u_y - y_{\text{rigid}} \ge 0, \qquad \mathbf{K}_{\text{eff}} = \mathbf{K} + \sum_{i \in \mathcal{A}} k_p\,\mathbf{n}_i \mathbf{n}_i^T`}
-          eqNumber="9.1"
+          eqNumber="15.1"
           caption="Gap check ensuring the block stays above the floor, plus contact springs added only at touching nodes."
         />
       </ReportSection>
@@ -33,14 +33,14 @@ export const ContactPage: React.FC = () => {
       <WideBand>
         <FeaViewport
           datasetFile="contact.json"
-          figureNumber="Figure 9.1"
+          figureNumber="Figure 15.1"
           caption="Interactive stress view of the curved aluminum block pressed onto a flat floor with 50,000 N (about 5 tons) of downward force."
           defaultField="von_mises"
           defaultColormap="turbo"
         />
       </WideBand>
 
-      <ReportSection number="9.2" title="Automatic Contact Patch & Force Balance">
+      <ReportSection number="15.2" title="Automatic Contact Patch & Force Balance">
         <p>
           Starting with a trial guess, CrucibleFEA releases any points that try to stick/pull and locks in any points
           that try to sink into the floor. In just 5 iterations, the contact patch stabilizes cleanly: the middle 11 of
@@ -53,7 +53,7 @@ export const ContactPage: React.FC = () => {
       </ReportSection>
 
       <BooktabsTable
-        tableNumber="Table 9.1"
+        tableNumber="Table 15.1"
         caption="Contact patch convergence, overlap bound, and force balance check."
         columns={[
           { key: 'metric', header: 'Check' },
@@ -74,13 +74,13 @@ export const ContactPage: React.FC = () => {
           <StaticFigure
             src="./assets/images/pub/contact_interface_profile.png"
             alt="Bottom interface contact stress and normal displacement profile"
-            figureNumber="Figure 9.2"
+            figureNumber="Figure 15.2"
             caption="Contact pressure across the 11 touching center points and upward lift-off at the outer edges."
           />
           <StaticFigure
             src="./assets/images/contact/simulations/contact_stress_contour.png"
             alt="Static Matplotlib contact stress contour"
-            figureNumber="Figure 9.3"
+            figureNumber="Figure 15.3"
             caption="Stress map showing smooth compression spreading upward from the flattened contact zone."
           />
         </div>

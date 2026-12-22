@@ -1,11 +1,15 @@
-# CrucibleFEA Studies: Aerospace, Space and Robotics FEA Case Studies
+# CrucibleFEA Studies: Solver Product Portal and FEA Case Studies
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/20)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-lightgrey.svg)]()
 [![Product](https://img.shields.io/badge/Solver%20Product-crucible--fea-1B4965.svg)](https://github.com/ajeet-krish/crucible-fea)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Interactive Project Website: [https://ajeet-krish.github.io/FEA-studies/](https://ajeet-krish.github.io/FEA-studies/)
+**Primary point of contact for the CrucibleFEA solver:** [https://ajeet-krish.github.io/FEA-studies/](https://ajeet-krish.github.io/FEA-studies/)
+
+- [Solver Product Guide](https://ajeet-krish.github.io/FEA-studies/#/) explains the product, capabilities, architecture, verification, ecosystem, and repository links.
+- [Case Studies](https://ajeet-krish.github.io/FEA-studies/#/case-studies) indexes the twelve aerospace, space, robotics, and motorsport hardware studies.
+- [Validation & Verification](https://ajeet-krish.github.io/FEA-studies/#/validation) separates current product V&V benchmarks from six pinned study benchmark and method chapters.
 
 Solver product repository: [https://github.com/ajeet-krish/crucible-fea](https://github.com/ajeet-krish/crucible-fea)
 
@@ -13,9 +17,9 @@ Solver product repository: [https://github.com/ajeet-krish/crucible-fea](https:/
 
 Before aerospace, space, or robotics teams build physical hardware, they run computer simulations to make sure parts will not bend, crack, overheat, or shake apart. **Finite Element Analysis (FEA)** does this by dividing a 3D CAD part into thousands of tiny virtual building blocks (elements) and solving physics equations across all of them at once.
 
-**CrucibleFEA** is a 2D and 3D physics simulator written from scratch in C++20. Instead of relying on a commercial black-box tool, this project implements the full simulation pipeline directly: importing 3D CAD shapes, simulating mechanical forces, extreme heat, deep-space radiation, and natural vibration, and exporting interactive 3D visualizations for the web.
+**CrucibleFEA** is a deterministic, fail-closed finite element solver written from scratch in C++20 for structural, thermal, thermoelastic, buckling, plasticity, and contact mechanics, with built-in verification and one-way FSI/CHT coupling. The current product README describes an agent-first solver built for solo engineers, hardware startups, and AI coding agents: every job follows validate, plan, approval-gated run, and report, with compact JSON on stdout and fail-closed exit code 8 when a mandatory check fails. The product README reports 147 Google Tests plus the C ABI smoke test passing. The [Solver Product Guide](https://ajeet-krish.github.io/FEA-studies/#/) on the website is the primary product explanation; the standalone [crucible-fea](https://github.com/ajeet-krish/crucible-fea) repository owns the C++20 kernel, CLI, JSON contract, schemas, tests, reports, MCP wrapper, and product docs.
 
-The solver now lives in the standalone open-source product repository [crucible-fea](https://github.com/ajeet-krish/crucible-fea), which carries the C++20 kernel, CLI, verification, plots, reports, schemas, MCP wrapper and 104 automated tests. This repository contains the case-study drivers, CAD, generated results, portfolio narrative and interactive website, and consumes a pinned solver release through CMake.
+This repository owns the case-study drivers, CAD models, generated results, publication scripts, and the interactive website. Its study drivers consume a pinned solver release (`crucible-fea` v1.0.0) through CMake FetchContent. The twelve case studies and the study benchmark chapters on the website were generated with that pinned solver and are labeled with the pin; current product main may report newer capabilities and counts.
 
 ## Contents
 
@@ -26,6 +30,12 @@ The solver now lives in the standalone open-source product repository [crucible-
    - [4. Space Telescope Mount (Launch, Vibration & Heat Isolation)](#4-space-telescope-mount-launch-vibration--heat-isolation)
    - [5. Humanoid Robot Joint Housing](#5-humanoid-robot-joint-housing)
    - [6. CubeSat Spacecraft Vacuum Cooler](#6-cubesat-spacecraft-vacuum-cooler)
+   - [7. Hypersonic Titanium Grid Fin](#7-hypersonic-titanium-grid-fin)
+   - [8. Supercar Vented and Cross-Drilled Brake Rotor](#8-supercar-vented-and-cross-drilled-brake-rotor)
+   - [9. Monolithic Compliant Robotic Gripper](#9-monolithic-compliant-robotic-gripper)
+   - [10. Mars Rover Compliant Titanium Flex Wheel](#10-mars-rover-compliant-titanium-flex-wheel)
+   - [11. Motorsport Suspension Upright](#11-motorsport-suspension-upright)
+   - [12. GT Swan-Neck Rear Wing (One-Way FSI)](#12-gt-swan-neck-rear-wing-one-way-fsi)
 2. [How CrucibleFEA Works & Accuracy Checks](#how-cruciblefea-works--accuracy-checks)
    - [Virtual Building Blocks & Avoiding Stiffness Errors](#virtual-building-blocks--avoiding-stiffness-errors)
    - [Fast Solvers for Large 3D Parts](#fast-solvers-for-large-3d-parts)
@@ -38,7 +48,7 @@ The solver now lives in the standalone open-source product repository [crucible-
 
 ## Aerospace, Space & Robotics Case Studies
 
-All six hardware studies start from parametric 3D CAD models (`cad/*.geo` / `cad/*.step`), are divided into curved 10-node tetrahedral blocks (`T10`) for high accuracy, solved in C++20, and exported as 300-DPI charts and interactive 3D web models.
+All twelve hardware studies start from parametric 3D CAD models (`cad/*.geo` / `cad/*.step`), are divided into curved 10-node tetrahedral blocks (`T10`) for high accuracy, solved in C++20 with the pinned `crucible-fea` v1.0.0 release, and exported as 300-DPI charts and interactive 3D web models.
 
 ### 1. Aircraft Attachment Bracket (Lug Bracket)
 
@@ -144,7 +154,87 @@ All six hardware studies start from parametric 3D CAD models (`cad/*.geo` / `cad
 
 ![CubeSat Bimetallic Surface Temperature and Interface Stress](docs/assets/images/pub/cubesat_bimetallic_slice.png)
 
+### 7. Hypersonic Titanium Grid Fin
+
+**What it is:** A reusable-booster waffle-lattice steering fin machined from solid Ti-6Al-4V titanium.
+**The test:** Mach 4 reentry heating to 1,150 K stagnation air with radiative cooling, 85 kPa leading-edge pressure, 18 kPa internal cell drag, coupled thermal expansion, and 3D vibration extraction.
+**Why it matters:** A booster fin must survive glowing leading-edge heat and supersonic drag without fluttering or losing strength. The full study is on the website at [Chapter 07](https://ajeet-krish.github.io/FEA-studies/#/grid-fin).
+
+| Result | CrucibleFEA Value | What It Means in Plain English |
+| - | -: | - |
+| Leading-Edge / Shaft Temperature | 898 K / 320 K | Glowing leading edges while the bolted shaft stays cool |
+| Max Tip Deflection | 2.64 mm | Stiff waffle frame resists Mach 4 drag |
+| Peak Stress / Safety Margin | 182.1 MPa / 4.83x | Healthy margin below the Ti-6Al-4V bending limit |
+| First Natural Mode | 198.4 Hz | Clears the 20 to 120 Hz booster buffet band |
+
+### 8. Supercar Vented and Cross-Drilled Brake Rotor
+
+**What it is:** A G3000 cast-iron racing brake rotor with 18 internal cooling vanes, 24 spiral cross-drilled holes, and a 5-lug mounting hat.
+**The test:** A 3.0-second emergency stop from 200 mph at 260 kW, stepped every 0.30 seconds, with airflow and radiation cooling, 270 rad/s spin, and 7.5 kN caliper drag.
+**Why it matters:** The friction track heats to over 200 C while the hub stays near ambient, creating thermal shock around the cooling holes on top of spin stress. The full study is on the website at [Chapter 08](https://ajeet-krish.github.io/FEA-studies/#/brake-rotor).
+
+| Result | CrucibleFEA Value | What It Means in Plain English |
+| - | -: | - |
+| Peak Friction Track Temperature | 223.4 C | 196 C temperature jump in three seconds |
+| Wheel Hub Hat Temperature | 26.9 C | Vented hat keeps the wheel bearings cool |
+| Max Rotor Distortion | 0.43 mm | Outward thermal and centrifugal expansion |
+| Peak Combined Stress / Margin | 299.8 MPa / 1.07x | Thermal shock, spin, and caliper drag together |
+
+### 9. Monolithic Compliant Robotic Gripper
+
+**What it is:** A single-piece Ti-6Al-4V robot gripper with 2.8 mm living-hinge flexures and no gears, pins, or bearings.
+**The test:** The rear base is bolted down while 1,200 N pulls the central actuator pin, measuring jaw closure, stroke amplification, yield margin, and infinite-life fatigue margin.
+**Why it matters:** Compliant mechanisms promise zero backlash and no lubrication, but thin hinges must survive millions of cycles. The full study is on the website at [Chapter 09](https://ajeet-krish.github.io/FEA-studies/#/compliant-gripper).
+
+| Result | CrucibleFEA Value | What It Means in Plain English |
+| - | -: | - |
+| Actuator Pull Stroke | 0.43 mm | Backward travel of the central pull pin |
+| Total Jaw Pinch Closure | 3.22 mm | Combined inward travel of both jaw pads |
+| Motion Amplification | 7.55x | Jaws close 7.55 times farther than the actuator moves |
+| Peak Hinge Stress / Fatigue Margin | 234.9 MPa / 1.92x | Infinite-life Goodman margin for over 10 million cycles |
+
+### 10. Mars Rover Compliant Titanium Flex Wheel
+
+**What it is:** A 320 mm titanium wheel with 24 traction grousers, an 8-bolt hub, and six curved C-spring spokes that replace rubber tires.
+**The test:** The axle hub is held fixed while a 2,500 N radial rock strike and 600 N lateral slope load hit the bottom tread, followed by 3D modal extraction.
+**Why it matters:** Rubber cracks and deflates in the Martian cold, so curved titanium spokes must cushion impacts while keeping stress far below yield. The full study is on the website at [Chapter 10](https://ajeet-krish.github.io/FEA-studies/#/rover-wheel).
+
+| Result | CrucibleFEA Value | What It Means in Plain English |
+| - | -: | - |
+| Radial Rim Flex / Stiffness | 0.218 mm / 11,488 N/mm | Curved spokes act as built-in suspension |
+| Peak Stress / Safety Margin | 75.6 MPa / 11.6x | Large margin for sharp Martian rocks |
+| Mode 1 (Hub-Rim Axial) | 204.6 Hz | Lowest natural vibration mode of the wheel |
+| Modes 2 and 3 (Radial Bending) | 402.1 / 402.5 Hz | Symmetric six-spoke vibration pair |
+
+### 11. Motorsport Suspension Upright
+
+**What it is:** A CNC-machined 7075-T6 aluminum upright with upper and lower ball-joint bosses, a tapered steering arm, twin caliper ears, and triangular weight-relief pockets.
+**The test:** Simultaneous 8.5 kN (3g) bump, 4.2 kN (1.5g) cornering, and 4.2 kN (1.5g) braking loads, plus 3.6 kN caliper reaction and a wheel-bearing bore roundness check.
+**Why it matters:** Every tire force passes through the upright, and an out-of-round bearing bore binds the wheel. The full study is on the website at [Chapter 11](https://ajeet-krish.github.io/FEA-studies/#/suspension-upright).
+
+| Result | CrucibleFEA Value | What It Means in Plain English |
+| - | -: | - |
+| Max Upright Deflection | 0.302 mm | High stiffness preserves suspension alignment |
+| Peak Combined Stress | 91.8 MPa | Combined bump, cornering, and braking loadcase |
+| Safety Margin (Factor of Safety) | 5.48x | Wide fatigue and impact margin on 7075-T6 |
+| Bearing Bore Out-of-Roundness | 53.2 um | Bearing diameter distortion under 0.07 mm |
+
+### 12. GT Swan-Neck Rear Wing (One-Way FSI)
+
+**What it is:** A two-material half-span rear wing assembly with a quasi-isotropic CFRP wing and endplate bonded to a 6061-T6 aluminum swan-neck pylon, clevis, and mounting foot.
+**The test:** AK-Vortex 3D CFD surface pressures scaled to 200 km/h map onto quadratic Tet10 meshes for four variants (V1 to V4, 680 or 980 mm pylon stance, 8 or 12 deg angle of attack, optional Gurney) with 1g gravity.
+**Why it matters:** The swan-neck mount keeps the lower suction surface free of wakes while creating an eccentric load path into four trunk bolts. The full study is on the website at [Chapter 12](https://ajeet-krish.github.io/FEA-studies/#/gt-wing-fsi).
+
+| Result | CrucibleFEA Value | What It Means in Plain English |
+| - | -: | - |
+| Peak Tip Deflection (V1 to V4) | 0.38 mm to 0.62 mm | All variants pass the one-way FSI deflection gate |
+| Wingtip Twist | -0.08 to -0.11 deg | Small twist keeps aerodynamic load assumptions valid |
+| Aluminum Nominal Stress / Min Yield SF | 4.88 to 6.91 MPa / 40.0 | Concentrated at the swan-neck throat and clevis |
+| FSI Downforce Conservation Error | 1.53% to 2.31% | Mapped surface loads conserve integrated downforce |
+
 ## How CrucibleFEA Works & Accuracy Checks
+
+The implementation notes and benchmark results below describe the pinned `crucible-fea` v1.0.0 study suite. Current product main capabilities, verification benchmarks, exit codes, and ecosystem links are summarized on the website [Solver Product Guide](https://ajeet-krish.github.io/FEA-studies/#/); the [crucible-fea](https://github.com/ajeet-krish/crucible-fea) repository remains the source of truth for current solver behavior.
 
 Every piece of CrucibleFEA is built in clean C++20 header modules under `src/` and checked against textbook math before being trusted on complex 3D hardware.
 
@@ -241,10 +331,13 @@ With the remote published, plain `cmake -B build` fetches the pinned tag
 ./build/FEA_CubeSatRadiator
 ```
 
-The solver accuracy tests and 104 Google Test checks live in the product repo.
+The solver accuracy tests and automated test suite live in the product repo.
+Its current README reports 147 Google Tests plus the C ABI smoke test passing.
 This repo carries the published case-study narrative, generated study data, CAD
-and the interactive website. To run an agent-driven analysis directly on a
-mesh, install the product repo and use its `crucible` CLI or MCP server.
+and the interactive website, and keeps the study drivers pinned to `v1.0.0`
+unless `CRUCIBLE_FEA_TAG` is changed deliberately. To run an agent-driven
+analysis directly on a mesh, install the product repo and use its `crucible` CLI
+or MCP server.
 
 ### Regenerate charts, web data and preview the website
 
@@ -252,6 +345,9 @@ mesh, install the product repo and use its `crucible` CLI or MCP server.
 python3 scripts/run_all_sims.py
 python3 scripts/export_web_data.py
 python3 scripts/generate_publication_plots.py
+
+# Rebuild the website into docs/
+cd web && ./node_modules/.bin/tsc -b --pretty false && ./node_modules/.bin/vite build
 
 # Preview the interactive website locally
 python3 -m http.server -d docs 8765
